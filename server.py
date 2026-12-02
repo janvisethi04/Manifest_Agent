@@ -110,7 +110,7 @@ def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None
                 silence_duration_ms=550,
             )
         ),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-IN", "en-US"]),
         output_audio_transcription=types.AudioTranscriptionConfig(),
     )
 
