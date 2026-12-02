@@ -108,7 +108,7 @@ def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None
         ),
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(
-                silence_duration_ms=550,
+                silence_duration_ms=350,
             )
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
@@ -248,7 +248,7 @@ async def voice_ws(websocket: WebSocket):
             pending_user_chunks = []
             held_non_latin = False
 
-            async def flush_pending_user_tx():
+            def schedule_flush_user_tx():
                 nonlocal held_non_latin
                 if not pending_user_chunks:
                     held_non_latin = False
@@ -259,18 +259,25 @@ async def voice_ws(websocket: WebSocket):
                 held_non_latin = False
                 if not raw_tx:
                     return
-                if _has_non_latin_script(raw_tx):
-                    eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
-                    if eng_tx:
-                        if transcript_log and transcript_log[-1]["role"] == "user":
-                            transcript_log[-1]["text"] = eng_tx
-                        else:
-                            record_turn("user", eng_tx)
-                        await websocket.send_json({
-                            "type": "transcript" if was_held else "replace_user_transcript",
-                            "role": "user",
-                            "text": eng_tx,
-                        })
+
+                async def _bg_flush():
+                    if _has_non_latin_script(raw_tx):
+                        eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
+                        if eng_tx:
+                            if transcript_log and transcript_log[-1]["role"] == "user":
+                                transcript_log[-1]["text"] = eng_tx
+                            else:
+                                record_turn("user", eng_tx)
+                            try:
+                                await websocket.send_json({
+                                    "type": "transcript" if was_held else "replace_user_transcript",
+                                    "role": "user",
+                                    "text": eng_tx,
+                                })
+                            except Exception:
+                                pass
+
+                asyncio.create_task(_bg_flush())
 
             try:
                 while True:
@@ -302,7 +309,7 @@ async def voice_ws(websocket: WebSocket):
 
                         output_tx = getattr(server_content, "output_transcription", None)
                         if output_tx and getattr(output_tx, "text", None):
-                            await flush_pending_user_tx()
+                            schedule_flush_user_tx()
                             record_turn("hero", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
@@ -312,14 +319,14 @@ async def voice_ws(websocket: WebSocket):
 
                         model_turn = getattr(server_content, "model_turn", None)
                         if model_turn and getattr(model_turn, "parts", None):
-                            await flush_pending_user_tx()
+                            schedule_flush_user_tx()
                             for part in model_turn.parts:
                                 inline_data = getattr(part, "inline_data", None)
                                 if inline_data and getattr(inline_data, "data", None):
                                     await websocket.send_bytes(inline_data.data)
 
                         if getattr(server_content, "turn_complete", False):
-                            await flush_pending_user_tx()
+                            schedule_flush_user_tx()
                             await websocket.send_json({"type": "turn_complete"})
             except WebSocketDisconnect:
                 pass
