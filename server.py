@@ -164,7 +164,7 @@ async def voice_ws(websocket: WebSocket):
         await session.send_client_content(
             turns=types.Content(
                 role="user",
-                parts=[types.Part(text="Hey Hero, I just joined the call. Say hi warmly.")],
+                parts=[types.Part(text="Hey Hero, I just joined the call. Give a short, warm welcome in English.")],
             ),
             turn_complete=True,
         )

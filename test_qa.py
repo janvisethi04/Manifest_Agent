@@ -13,11 +13,11 @@ if not os.getenv("GEMINI_API_KEY"):
     load_dotenv(BASE_DIR.parent / "Manifest_2027-main" / ".env")
 
 USER_TURNS = [
-    "Hey Hero! Main Janvi hoon. Honestly 2027 ko leke thoda confused aur nervous hoon.",
-    "2026 mein ek tough time tha jab mera project deadline pe atak gaya tha, par maine raat bhar ruk ke usse khud debug karke launch kar diya.",
-    "2027 mein main dekhti hoon ki main apni ek cozy sea-facing balcony pe subah coffee pee rahi hoon, apna khud ka AI product run kar rahi hoon, aur bilkul calm feel kar rahi hoon.",
-    "Haha, us 2027 version ko main 'Calm Builder' ya 'Captain Janvi' bolna chahungi!",
-    "Haan yaar, ab kaafi clear aur ready lag raha hai. Thank you!",
+    "Hi Hero, I'm Janvi. Honestly samajh nahi aa raha 2027 ke baare mein kya bolun.",
+    "Well in 2026, I had a tough deadline where everything broke, and I stayed up all night debugging until I shipped it myself.",
+    "In 2027, I see myself sitting on my balcony in the morning, drinking coffee and reading a book, feeling super calm.",
+    "I think I'd call that version of me 'Captain Janvi' — someone steady and building her own thing.",
+    "Yes, that actually feels really clear and grounding now. Thank you!",
 ]
 
 
