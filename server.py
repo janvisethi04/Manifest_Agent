@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -111,9 +112,33 @@ def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None
                 silence_duration_ms=650,
             )
         ),
-        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-IN", "en-US"]),
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
         output_audio_transcription=types.AudioTranscriptionConfig(),
     )
+
+
+def _has_non_latin_script(text: str) -> bool:
+    return bool(re.search(r"[\u0900-\u0DFF\u0600-\u06FF]", text or ""))
+
+
+def _to_english_sync(api_key: str, text: str) -> str:
+    if not text or not _has_non_latin_script(text):
+        return text
+    try:
+        c = genai.Client(api_key=api_key)
+        resp = c.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=(
+                "Convert this phonetic speech-to-text transcript into natural English words "
+                "(it is English spoken with an Indian accent, mistakenly written in another script). "
+                "Return ONLY the English text, nothing else:\n" + text
+            ),
+        )
+        if getattr(resp, "text", None):
+            return resp.text.strip()
+    except Exception:
+        pass
+    return text
 
 
 async def open_live_session(client: genai.Client, config: types.LiveConnectConfig):
@@ -232,11 +257,14 @@ async def voice_ws(websocket: WebSocket):
 
                         input_tx = getattr(server_content, "input_transcription", None)
                         if input_tx and getattr(input_tx, "text", None):
-                            record_turn("user", input_tx.text)
+                            tx_text = input_tx.text
+                            if _has_non_latin_script(tx_text):
+                                tx_text = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, tx_text)
+                            record_turn("user", tx_text)
                             await websocket.send_json({
                                 "type": "transcript",
                                 "role": "user",
-                                "text": input_tx.text,
+                                "text": tx_text,
                             })
 
                         output_tx = getattr(server_content, "output_transcription", None)
