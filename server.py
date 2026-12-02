@@ -12,7 +12,7 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from google import genai
 from google.genai import types
@@ -49,6 +49,21 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 @app.get("/")
 async def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/favicon.ico")
+async def favicon():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0%" stop-color="#06b6d4"/><stop offset="55%" stop-color="#6366f1"/>'
+        '<stop offset="100%" stop-color="#ec4899"/></linearGradient></defs>'
+        '<circle cx="32" cy="32" r="30" fill="url(#g)"/>'
+        '<circle cx="32" cy="32" r="25" fill="#ffffff"/>'
+        '<text x="32" y="40" text-anchor="middle" font-family="Arial,sans-serif" '
+        'font-weight="700" font-size="26" fill="#6366f1">M</text></svg>'
+    )
+    return Response(content=svg, media_type="image/svg+xml")
 
 
 @app.get("/api/health")
