@@ -107,7 +107,8 @@ def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None
         ),
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(
-                silence_duration_ms=550,
+                start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
+                silence_duration_ms=650,
             )
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-IN", "en-US"]),

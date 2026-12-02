@@ -834,7 +834,7 @@
 
       const highPass = captureCtx.createBiquadFilter();
       highPass.type = "highpass";
-      highPass.frequency.value = 85;
+      highPass.frequency.value = 120;
       highPass.Q.value = 0.7;
 
       const workletCode = `
@@ -897,6 +897,9 @@
 
       let loudFrames = 0;
       let lastHeroEndTime = 0;
+      let gateHangover = 0;
+      const SILENCE_FRAME = new Int16Array(1024).buffer;
+
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -904,9 +907,10 @@
 
         if (isHeroSpeaking) {
           lastHeroEndTime = performance.now();
-          if (rms > 0.12) {
+          gateHangover = 0;
+          if (rms > 0.16) {
             loudFrames++;
-            if (loudFrames >= 4) {
+            if (loudFrames >= 5) {
               stopPlayback();
               activeBubble = { role: null, el: null };
               ws.send(buffer);
@@ -917,13 +921,26 @@
           return;
         }
 
-        if (performance.now() - lastHeroEndTime < 220) {
+        if (performance.now() - lastHeroEndTime < 250) {
           return;
         }
 
         loudFrames = 0;
-        setOrbSpeaking(false, rms * 3.5);
-        ws.send(buffer);
+        // Light noise gate (0.008) with ~770ms hangover to block quiet fan/room noise
+        // while keeping normal and soft human speech 100% intact.
+        if (rms >= 0.008) {
+          gateHangover = 12;
+        } else if (gateHangover > 0) {
+          gateHangover--;
+        }
+
+        if (gateHangover > 0) {
+          setOrbSpeaking(false, rms * 3.5);
+          ws.send(buffer);
+        } else {
+          setOrbSpeaking(false, 0);
+          ws.send(SILENCE_FRAME);
+        }
       };
 
       source.connect(highPass);
