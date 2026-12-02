@@ -207,10 +207,14 @@ async def voice_ws(websocket: WebSocket):
         await websocket.send_json({"type": "ready", "model": active_model, "voice": voice_name})
 
         # Trigger Hero's warm opening greeting right away
+        if user_name:
+            opener_text = f"Hey Hero, I'm {user_name} and I just joined the call. Give a warm welcome in English and start gently."
+        else:
+            opener_text = "Hey Hero, I just joined the call. Give a warm welcome in English and ask for my name first before asking about 2026 or 2027."
         await session.send_client_content(
             turns=types.Content(
                 role="user",
-                parts=[types.Part(text="Hey Hero, I just joined the call. Give a short, warm welcome in English.")],
+                parts=[types.Part(text=opener_text)],
             ),
             turn_complete=True,
         )
