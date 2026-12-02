@@ -70,7 +70,7 @@ def save_session_and_summarize(
                 f"Latest call:\n{convo_text}"
             )
             resp = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=prompt,
             )
             if getattr(resp, "text", None):
