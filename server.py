@@ -32,13 +32,13 @@ if not os.getenv("GEMINI_API_KEY"):
         load_dotenv(fallback_env)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-2.5-flash-native-audio-preview-09-2025").strip()
+DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
+    "gemini-3.8-live",
+    "gemini-2.5-flash-native-audio-preview-09-2025",
     "gemini-2.5-flash-native-audio-preview-12-2025",
     "gemini-2.5-flash-native-audio-latest",
-    "gemini-2.0-flash-live-001",
-    "gemini-2.0-flash-exp",
 ]
 
 app = FastAPI(title="Hero — Manifest 2027 Speech-to-Speech")
