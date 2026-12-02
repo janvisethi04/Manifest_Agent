@@ -704,7 +704,7 @@
             this._w = 0;
             this._count = 0;
             this._prebuffering = true;
-            this._minPrebuffer = 3600; // 150ms smooth lead-in
+            this._minPrebuffer = 2400; // 100ms smooth lead-in
             this._wasPlaying = false;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
@@ -920,7 +920,7 @@
           return;
         }
 
-        if (performance.now() - lastHeroEndTime < 180) {
+        if (performance.now() - lastHeroEndTime < 100) {
           return;
         }
 
