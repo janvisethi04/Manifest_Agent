@@ -127,7 +127,7 @@ def _to_english_sync(api_key: str, text: str) -> str:
     try:
         c = genai.Client(api_key=api_key)
         resp = c.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=(
                 "Convert this phonetic speech-to-text transcript into natural English words "
                 "(it is English spoken with an Indian accent, mistakenly written in another script). "
@@ -136,8 +136,8 @@ def _to_english_sync(api_key: str, text: str) -> str:
         )
         if getattr(resp, "text", None):
             return resp.text.strip()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Transliteration failed: %s", exc)
     return text
 
 
@@ -245,6 +245,25 @@ async def voice_ws(websocket: WebSocket):
                 logger.error("browser_to_gemini error: %s", exc)
 
         async def gemini_to_browser():
+            pending_user_chunks = []
+
+            async def flush_pending_user_tx():
+                if not pending_user_chunks:
+                    return
+                raw_tx = "".join(pending_user_chunks).strip()
+                pending_user_chunks.clear()
+                if not raw_tx:
+                    return
+                if _has_non_latin_script(raw_tx):
+                    eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
+                    if eng_tx and eng_tx != raw_tx:
+                        if transcript_log and transcript_log[-1]["role"] == "user":
+                            transcript_log[-1]["text"] = eng_tx
+                        await websocket.send_json({
+                            "type": "replace_user_transcript",
+                            "text": eng_tx,
+                        })
+
             try:
                 while True:
                     async for response in session.receive():
@@ -253,22 +272,24 @@ async def voice_ws(websocket: WebSocket):
                             continue
 
                         if getattr(server_content, "interrupted", False):
+                            pending_user_chunks.clear()
                             await websocket.send_json({"type": "interrupted"})
 
                         input_tx = getattr(server_content, "input_transcription", None)
                         if input_tx and getattr(input_tx, "text", None):
-                            tx_text = input_tx.text
-                            if _has_non_latin_script(tx_text):
-                                tx_text = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, tx_text)
-                            record_turn("user", tx_text)
-                            await websocket.send_json({
-                                "type": "transcript",
-                                "role": "user",
-                                "text": tx_text,
-                            })
+                            tx_text = re.sub(r"<noise>", "", input_tx.text, flags=re.IGNORECASE)
+                            if tx_text.strip():
+                                pending_user_chunks.append(tx_text)
+                                record_turn("user", tx_text)
+                                await websocket.send_json({
+                                    "type": "transcript",
+                                    "role": "user",
+                                    "text": tx_text,
+                                })
 
                         output_tx = getattr(server_content, "output_transcription", None)
                         if output_tx and getattr(output_tx, "text", None):
+                            await flush_pending_user_tx()
                             record_turn("hero", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
@@ -278,12 +299,14 @@ async def voice_ws(websocket: WebSocket):
 
                         model_turn = getattr(server_content, "model_turn", None)
                         if model_turn and getattr(model_turn, "parts", None):
+                            await flush_pending_user_tx()
                             for part in model_turn.parts:
                                 inline_data = getattr(part, "inline_data", None)
                                 if inline_data and getattr(inline_data, "data", None):
                                     await websocket.send_bytes(inline_data.data)
 
                         if getattr(server_content, "turn_complete", False):
+                            await flush_pending_user_tx()
                             await websocket.send_json({"type": "turn_complete"})
             except WebSocketDisconnect:
                 pass
