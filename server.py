@@ -265,7 +265,15 @@ async def voice_ws(websocket: WebSocket):
                 except Exception:
                     pass
 
-        await asyncio.gather(browser_to_gemini(), gemini_to_browser())
+        async def keepalive():
+            try:
+                while True:
+                    await asyncio.sleep(20)
+                    await websocket.send_json({"type": "ping"})
+            except Exception:
+                pass
+
+        await asyncio.gather(browser_to_gemini(), gemini_to_browser(), keepalive())
 
     except Exception as exc:
         logger.error("Voice session error: %s", exc)

@@ -1026,6 +1026,8 @@
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
           activeBubble = { role: null, el: null };
+        } else if (msg.type === "ping") {
+          // Keepalive frame from server
         } else if (msg.type === "error") {
           addSystemMsg("Error: " + msg.message);
           stopCall();
