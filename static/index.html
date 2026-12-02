@@ -609,6 +609,7 @@
     let playCtx = null;
     let playerNode = null;
     let isHeroSpeaking = false;
+    let awaitingGreeting = false;
 
     let activeBubble = { role: null, el: null };
 
@@ -665,13 +666,18 @@
 
     function setOrbSpeaking(speaking, level = 0) {
       if (speaking) {
+        awaitingGreeting = false;
         orb.classList.add("speaking");
         statusText.textContent = "Hero is Speaking";
       } else {
         orb.classList.remove("speaking");
-        statusText.textContent = isConnected
-          ? (isMuted ? "Mic Muted" : "Listening")
-          : "Ready to Begin";
+        if (awaitingGreeting) {
+          statusText.textContent = "Hero is Greeting...";
+        } else {
+          statusText.textContent = isConnected
+            ? (isMuted ? "Mic Muted" : "Listening")
+            : "Ready to Begin";
+        }
       }
       const scale = 1 + Math.min(level * 0.28, 0.2);
       orb.style.transform = `scale(${scale.toFixed(3)})`;
@@ -902,7 +908,7 @@
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
-        if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
+        if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
         if (isHeroSpeaking) {
@@ -939,6 +945,7 @@
         userEndedCall = true;
       }
       isConnected = false;
+      awaitingGreeting = false;
       stopPlayback();
 
       if (workletNode) {
@@ -1002,6 +1009,7 @@
         const msg = JSON.parse(event.data);
         if (msg.type === "ready") {
           isConnected = true;
+          awaitingGreeting = true;
           reconnectAttempts = 0;
           callBtn.disabled = false;
           callBtn.textContent = "End Call";
@@ -1011,7 +1019,7 @@
           sendBtn.disabled = false;
           nameInput.disabled = true;
           voiceSelect.disabled = true;
-          statusText.textContent = "Listening";
+          statusText.textContent = "Hero is Greeting...";
           statusPill.classList.add("live");
         } else if (msg.type === "transcript") {
           appendTranscript(msg.role, msg.text);
