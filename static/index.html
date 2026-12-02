@@ -760,9 +760,8 @@
               this._prebuffering = true;
               if (this._wasPlaying) {
                 this._emptyBlocks++;
-                // Wait ~320ms of empty buffer before flipping UI back to "Listening"
-                // so tiny network micro-gaps don't flicker mid-sentence
-                if (this._emptyBlocks >= 60) {
+                // Wait ~106ms of empty buffer before flipping UI back to "Listening"
+                if (this._emptyBlocks >= 20) {
                   this._wasPlaying = false;
                   this._emptyBlocks = 0;
                   this.port.postMessage({ playing: false, rms: 0 });
@@ -912,7 +911,6 @@
       URL.revokeObjectURL(blobUrl);
 
       let loudFrames = 0;
-      let lastHeroEndTime = 0;
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
@@ -920,7 +918,6 @@
         const { buffer, rms } = event.data;
 
         if (isHeroSpeaking) {
-          lastHeroEndTime = performance.now();
           if (rms > 0.14) {
             loudFrames++;
             if (loudFrames >= 4) {
@@ -931,10 +928,6 @@
           } else {
             loudFrames = 0;
           }
-          return;
-        }
-
-        if (performance.now() - lastHeroEndTime < 100) {
           return;
         }
 
