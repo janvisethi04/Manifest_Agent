@@ -710,8 +710,9 @@
             this._w = 0;
             this._count = 0;
             this._prebuffering = true;
-            this._minPrebuffer = 1920; // 80ms fast lead-in
+            this._minPrebuffer = 2400; // 100ms lead-in
             this._wasPlaying = false;
+            this._emptyBlocks = 0;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
 
@@ -758,11 +759,18 @@
               out.fill(0);
               this._prebuffering = true;
               if (this._wasPlaying) {
-                this._wasPlaying = false;
-                this.port.postMessage({ playing: false, rms: 0 });
+                this._emptyBlocks++;
+                // Wait ~320ms of empty buffer before flipping UI back to "Listening"
+                // so tiny network micro-gaps don't flicker mid-sentence
+                if (this._emptyBlocks >= 60) {
+                  this._wasPlaying = false;
+                  this._emptyBlocks = 0;
+                  this.port.postMessage({ playing: false, rms: 0 });
+                }
               }
               return true;
             }
+            this._emptyBlocks = 0;
 
             let sumSq = 0;
             for (let i = 0; i < out.length; i++) {
