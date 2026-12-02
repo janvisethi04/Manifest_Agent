@@ -698,7 +698,9 @@
         playCtx.resume();
       }
 
-      const pcm16 = new Int16Array(arrayBuffer);
+      const evenLen = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
+      if (evenLen <= 0) return;
+      const pcm16 = new Int16Array(arrayBuffer, 0, evenLen / 2);
       const float32 = new Float32Array(pcm16.length);
       let sumSq = 0;
       for (let i = 0; i < pcm16.length; i++) {
@@ -814,22 +816,31 @@
       URL.revokeObjectURL(blobUrl);
 
       let loudFrames = 0;
+      let lastHeroEndTime = 0;
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
         if (activeSources.length > 0) {
-          if (rms < 0.025) {
+          lastHeroEndTime = performance.now();
+          // Don't forward speaker echo to Gemini while Hero is talking;
+          // only interrupt if user speaks clearly & sustainedly (~250ms, rms > 0.12)
+          if (rms > 0.12) {
+            loudFrames++;
+            if (loudFrames >= 4) {
+              stopPlayback();
+              activeBubble = { role: null, el: null };
+              ws.send(buffer);
+            }
+          } else {
             loudFrames = 0;
-            return;
           }
-          loudFrames++;
-          if (loudFrames >= 3 && rms > 0.09) {
-            stopPlayback();
-            activeBubble = { role: null, el: null };
-          }
-          ws.send(buffer);
+          return;
+        }
+
+        // 250ms cooldown after Hero finishes so speaker tail-echo isn't sent as user input
+        if (performance.now() - lastHeroEndTime < 250) {
           return;
         }
 
