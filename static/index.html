@@ -746,18 +746,29 @@
 
       const workletCode = `
         class PcmProcessor extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._buf = new Int16Array(1024);
+            this._idx = 0;
+            this._sumSq = 0;
+          }
           process(inputs) {
             const input = inputs[0];
             if (input && input[0]) {
               const float32 = input[0];
-              const pcm16 = new Int16Array(float32.length);
-              let sumSq = 0;
               for (let i = 0; i < float32.length; i++) {
                 const s = Math.max(-1, Math.min(1, float32[i]));
-                pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                sumSq += s * s;
+                this._buf[this._idx++] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                this._sumSq += s * s;
+                if (this._idx >= this._buf.length) {
+                  const out = this._buf;
+                  const rms = Math.sqrt(this._sumSq / out.length);
+                  this.port.postMessage({ buffer: out.buffer, rms }, [out.buffer]);
+                  this._buf = new Int16Array(1024);
+                  this._idx = 0;
+                  this._sumSq = 0;
+                }
               }
-              this.port.postMessage({ buffer: pcm16.buffer, rms: Math.sqrt(sumSq / float32.length) }, [pcm16.buffer]);
             }
             return true;
           }
@@ -769,23 +780,30 @@
       await captureCtx.audioWorklet.addModule(blobUrl);
       URL.revokeObjectURL(blobUrl);
 
-      let vadConsecutive = 0;
+      let loudFrames = 0;
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
-        if (rms > 0.035) {
-          vadConsecutive++;
-          if (vadConsecutive >= 3 && activeSources.length > 0) {
+
+        // While Hero is speaking, guard against laptop speaker echo / soft room noise
+        // triggering false mid-sentence interruptions on Gemini or locally.
+        if (activeSources.length > 0) {
+          if (rms < 0.045) {
+            loudFrames = 0;
+            return; // Don't forward faint speaker echo while Hero is talking
+          }
+          loudFrames++;
+          // Only cut local playback if user genuinely speaks loudly for ~190ms (3 x 64ms)
+          if (loudFrames >= 3 && rms > 0.11) {
             stopPlayback();
             activeBubble = { role: null, el: null };
           }
         } else {
-          vadConsecutive = 0;
-        }
-        if (activeSources.length === 0) {
+          loudFrames = 0;
           setOrbSpeaking(false, rms * 2.5);
         }
+
         ws.send(buffer);
       };
 
