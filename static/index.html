@@ -605,8 +605,8 @@
     let workletNode = null;
 
     let playCtx = null;
-    let nextPlayTime = 0;
-    let activeSources = [];
+    let playerNode = null;
+    let isHeroSpeaking = false;
 
     let activeBubble = { role: null, el: null };
 
@@ -680,60 +680,140 @@
     }
 
     function stopPlayback() {
-      for (const src of activeSources) {
-        try { src.stop(); } catch (_) {}
-      }
-      activeSources = [];
-      if (playCtx) {
-        nextPlayTime = playCtx.currentTime;
+      isHeroSpeaking = false;
+      if (playerNode) {
+        playerNode.port.postMessage({ type: "clear" });
       }
       setOrbSpeaking(false, 0);
     }
 
-    function playPcm24k(arrayBuffer) {
-      if (!playCtx) {
-        playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-      }
+    async function initPlayer() {
+      playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
       if (playCtx.state === "suspended") {
+        await playCtx.resume();
+      }
+      const playerCode = `
+        class PcmPlayer extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._cap = 24000 * 30; // 30s ring buffer at 24kHz
+            this._ring = new Float32Array(this._cap);
+            this._r = 0;
+            this._w = 0;
+            this._count = 0;
+            this._prebuffering = true;
+            this._minPrebuffer = 3600; // 150ms smooth lead-in
+            this._wasPlaying = false;
+            this._ratio = 24000 / sampleRate;
+            this._phase = 0;
+
+            this.port.onmessage = (e) => {
+              if (e.data && e.data.type === "clear") {
+                this._r = 0;
+                this._w = 0;
+                this._count = 0;
+                this._prebuffering = true;
+                this._phase = 0;
+                if (this._wasPlaying) {
+                  this._wasPlaying = false;
+                  this.port.postMessage({ playing: false, rms: 0 });
+                }
+                return;
+              }
+              if (e.data && e.data.samples) {
+                const arr = e.data.samples;
+                for (let i = 0; i < arr.length; i++) {
+                  if (this._count < this._cap) {
+                    this._ring[this._w] = arr[i];
+                    this._w = (this._w + 1) % this._cap;
+                    this._count++;
+                  }
+                }
+              }
+            };
+          }
+
+          process(inputs, outputs) {
+            const out = outputs[0] && outputs[0][0];
+            if (!out) return true;
+
+            if (this._prebuffering) {
+              if (this._count >= this._minPrebuffer) {
+                this._prebuffering = false;
+              } else {
+                out.fill(0);
+                return true;
+              }
+            }
+
+            if (this._count === 0) {
+              out.fill(0);
+              this._prebuffering = true;
+              if (this._wasPlaying) {
+                this._wasPlaying = false;
+                this.port.postMessage({ playing: false, rms: 0 });
+              }
+              return true;
+            }
+
+            let sumSq = 0;
+            for (let i = 0; i < out.length; i++) {
+              if (this._count > 0) {
+                const s = this._ring[this._r];
+                out[i] = s;
+                sumSq += s * s;
+                if (Math.abs(this._ratio - 1) < 0.01) {
+                  this._r = (this._r + 1) % this._cap;
+                  this._count--;
+                } else {
+                  this._phase += this._ratio;
+                  while (this._phase >= 1 && this._count > 0) {
+                    this._r = (this._r + 1) % this._cap;
+                    this._count--;
+                    this._phase -= 1;
+                  }
+                }
+              } else {
+                out[i] = 0;
+              }
+            }
+
+            const rms = Math.sqrt(sumSq / out.length);
+            if (!this._wasPlaying) {
+              this._wasPlaying = true;
+            }
+            this.port.postMessage({ playing: true, rms });
+            return true;
+          }
+        }
+        registerProcessor("pcm-player", PcmPlayer);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([playerCode], { type: "application/javascript" }));
+      await playCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+
+      playerNode = new AudioWorkletNode(playCtx, "pcm-player");
+      playerNode.port.onmessage = (e) => {
+        const { playing, rms } = e.data;
+        isHeroSpeaking = playing;
+        setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
+      };
+      playerNode.connect(playCtx.destination);
+    }
+
+    function playPcm24k(arrayBuffer) {
+      if (!playerNode) return;
+      if (playCtx && playCtx.state === "suspended") {
         playCtx.resume();
       }
-
       const evenLen = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
       if (evenLen <= 0) return;
       const pcm16 = new Int16Array(arrayBuffer, 0, evenLen / 2);
       const float32 = new Float32Array(pcm16.length);
-      let sumSq = 0;
       for (let i = 0; i < pcm16.length; i++) {
-        const s = pcm16[i] / 32768.0;
-        float32[i] = s;
-        sumSq += s * s;
+        float32[i] = pcm16[i] / 32768.0;
       }
-      const rms = Math.sqrt(sumSq / (pcm16.length || 1));
-
-      const audioBuffer = playCtx.createBuffer(1, float32.length, 24000);
-      audioBuffer.getChannelData(0).set(float32);
-
-      const src = playCtx.createBufferSource();
-      src.buffer = audioBuffer;
-      src.connect(playCtx.destination);
-
-      const now = playCtx.currentTime;
-      if (nextPlayTime < now) {
-        // 140ms jitter buffer lead-in prevents choppy/stuttering audio over network
-        nextPlayTime = now + (activeSources.length === 0 ? 0.14 : 0.04);
-      }
-      src.start(nextPlayTime);
-      nextPlayTime += audioBuffer.duration;
-
-      activeSources.push(src);
-      setOrbSpeaking(true, rms * 3);
-
-      src.onended = () => {
-        activeSources = activeSources.filter((s) => s !== src);
-        if (activeSources.length === 0) {
-          setOrbSpeaking(false, 0);
-        }
-      };
+      playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
     }
 
     async function startMicCapture() {
@@ -822,10 +902,8 @@
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
-        if (activeSources.length > 0) {
+        if (isHeroSpeaking) {
           lastHeroEndTime = performance.now();
-          // Don't forward speaker echo to Gemini while Hero is talking;
-          // only interrupt if user speaks clearly & sustainedly (~250ms, rms > 0.12)
           if (rms > 0.12) {
             loudFrames++;
             if (loudFrames >= 4) {
@@ -839,8 +917,7 @@
           return;
         }
 
-        // 250ms cooldown after Hero finishes so speaker tail-echo isn't sent as user input
-        if (performance.now() - lastHeroEndTime < 250) {
+        if (performance.now() - lastHeroEndTime < 220) {
           return;
         }
 
@@ -865,6 +942,14 @@
       if (captureCtx) {
         try { captureCtx.close(); } catch (_) {}
         captureCtx = null;
+      }
+      if (playerNode) {
+        try { playerNode.disconnect(); } catch (_) {}
+        playerNode = null;
+      }
+      if (playCtx) {
+        try { playCtx.close(); } catch (_) {}
+        playCtx = null;
       }
       if (micStream) {
         micStream.getTracks().forEach((t) => t.stop());
@@ -895,6 +980,7 @@
       statusText.textContent = "Connecting...";
 
       try {
+        await initPlayer();
         await startMicCapture();
       } catch (err) {
         addSystemMsg("Mic permission denied or unavailable. Please allow microphone access.");
@@ -967,7 +1053,7 @@
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
       muteBtn.textContent = isMuted ? "Unmute" : "Mute";
-      setOrbSpeaking(activeSources.length > 0, 0);
+      setOrbSpeaking(isHeroSpeaking, 0);
     });
 
     textForm.addEventListener("submit", (e) => {
