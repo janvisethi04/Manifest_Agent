@@ -744,6 +744,12 @@
       captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
       const source = captureCtx.createMediaStreamSource(micStream);
 
+      // 100 Hz High-Pass Filter strips fan, AC, and desk rumble before speech detection
+      const highPass = captureCtx.createBiquadFilter();
+      highPass.type = "highpass";
+      highPass.frequency.value = 100;
+      highPass.Q.value = 0.7;
+
       const workletCode = `
         class PcmProcessor extends AudioWorkletProcessor {
           constructor() {
@@ -781,6 +787,9 @@
       URL.revokeObjectURL(blobUrl);
 
       let loudFrames = 0;
+      let gateHangover = 0;
+      const SILENCE_FRAME = new Int16Array(1024).buffer;
+
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -789,6 +798,7 @@
         // While Hero is speaking, guard against laptop speaker echo / soft room noise
         // triggering false mid-sentence interruptions on Gemini or locally.
         if (activeSources.length > 0) {
+          gateHangover = 0;
           if (rms < 0.045) {
             loudFrames = 0;
             return; // Don't forward faint speaker echo while Hero is talking
@@ -799,15 +809,29 @@
             stopPlayback();
             activeBubble = { role: null, el: null };
           }
-        } else {
-          loudFrames = 0;
-          setOrbSpeaking(false, rms * 2.5);
+          ws.send(buffer);
+          return;
         }
 
-        ws.send(buffer);
+        loudFrames = 0;
+        // Adaptive noise gate with ~450ms (7 x 64ms) hangover so word endings don't clip
+        if (rms >= 0.018) {
+          gateHangover = 7;
+        } else if (gateHangover > 0) {
+          gateHangover--;
+        }
+
+        if (gateHangover > 0) {
+          setOrbSpeaking(false, rms * 2.5);
+          ws.send(buffer);
+        } else {
+          setOrbSpeaking(false, 0);
+          ws.send(SILENCE_FRAME);
+        }
       };
 
-      source.connect(workletNode);
+      source.connect(highPass);
+      highPass.connect(workletNode);
       workletNode.connect(captureCtx.destination);
     }
 
