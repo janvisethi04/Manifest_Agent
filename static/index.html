@@ -1031,6 +1031,11 @@
           statusPill.classList.add("live");
         } else if (msg.type === "transcript") {
           appendTranscript(msg.role, msg.text);
+        } else if (msg.type === "replace_user_transcript") {
+          const userMsgs = messagesEl.querySelectorAll(".msg.user");
+          if (userMsgs.length > 0) {
+            userMsgs[userMsgs.length - 1].textContent = msg.text;
+          }
         } else if (msg.type === "interrupted") {
           stopPlayback();
           activeBubble = { role: null, el: null };
