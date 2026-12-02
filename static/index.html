@@ -711,17 +711,24 @@
             this._count = 0;
             this._prebuffering = true;
             this._minPrebuffer = 2400; // 100ms lead-in
+            this._prebufWait = 0;
             this._wasPlaying = false;
             this._emptyBlocks = 0;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
 
             this.port.onmessage = (e) => {
+              if (e.data && e.data.type === "flush") {
+                this._prebuffering = false;
+                return;
+              }
               if (e.data && e.data.type === "clear") {
                 this._r = 0;
                 this._w = 0;
                 this._count = 0;
                 this._prebuffering = true;
+                this._prebufWait = 0;
+                this._emptyBlocks = 0;
                 this._phase = 0;
                 if (this._wasPlaying) {
                   this._wasPlaying = false;
@@ -746,9 +753,12 @@
             const out = outputs[0] && outputs[0][0];
             if (!out) return true;
 
-            if (this._prebuffering) {
-              if (this._count >= this._minPrebuffer) {
+            if (this._prebuffering && this._count > 0) {
+              this._prebufWait++;
+              // Start playing once 100ms is buffered OR after ~120ms wait so tail chunks never deadlock
+              if (this._count >= this._minPrebuffer || this._prebufWait >= 22) {
                 this._prebuffering = false;
+                this._prebufWait = 0;
               } else {
                 out.fill(0);
                 return true;
@@ -757,19 +767,23 @@
 
             if (this._count === 0) {
               out.fill(0);
-              this._prebuffering = true;
+              this._prebufWait = 0;
               if (this._wasPlaying) {
                 this._emptyBlocks++;
                 // Wait ~106ms of empty buffer before flipping UI back to "Listening"
                 if (this._emptyBlocks >= 20) {
                   this._wasPlaying = false;
+                  this._prebuffering = true;
                   this._emptyBlocks = 0;
                   this.port.postMessage({ playing: false, rms: 0 });
                 }
+              } else {
+                this._prebuffering = true;
               }
               return true;
             }
             this._emptyBlocks = 0;
+            this._prebufWait = 0;
 
             let sumSq = 0;
             for (let i = 0; i < out.length; i++) {
@@ -1034,6 +1048,7 @@
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
           activeBubble = { role: null, el: null };
+          if (playerNode) playerNode.port.postMessage({ type: "flush" });
         } else if (msg.type === "ping") {
           // Keepalive frame from server
         } else if (msg.type === "error") {
