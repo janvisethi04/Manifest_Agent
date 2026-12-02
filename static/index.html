@@ -1053,6 +1053,7 @@
         if (!userEndedCall && reconnectAttempts < 3) {
           reconnectAttempts++;
           isConnected = false;
+          stopPlayback();
           statusText.textContent = "Reconnecting...";
           addSystemMsg(`Connection dropped (code ${event.code || "unknown"}). Reconnecting (${reconnectAttempts}/3)...`);
           setTimeout(() => {
@@ -1060,10 +1061,10 @@
           }, 1000);
           return;
         }
-        if (isConnected) {
-          addSystemMsg("Call ended.");
-          stopCall(true);
+        if (!userEndedCall) {
+          addSystemMsg("Connection closed. Please click Start Voice Call again.");
         }
+        stopCall(true);
       };
 
       ws.onerror = () => {
