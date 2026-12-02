@@ -599,6 +599,8 @@
     let ws = null;
     let isConnected = false;
     let isMuted = false;
+    let userEndedCall = false;
+    let reconnectAttempts = 0;
 
     let captureCtx = null;
     let micStream = null;
@@ -948,7 +950,10 @@
       workletNode.connect(captureCtx.destination);
     }
 
-    function stopCall() {
+    function stopCall(fromUser = true) {
+      if (fromUser) {
+        userEndedCall = true;
+      }
       isConnected = false;
       stopPlayback();
 
@@ -992,20 +997,7 @@
       setOrbSpeaking(false, 0);
     }
 
-    async function startCall() {
-      callBtn.disabled = true;
-      statusText.textContent = "Connecting...";
-
-      try {
-        await initPlayer();
-        await startMicCapture();
-      } catch (err) {
-        addSystemMsg("Mic permission denied or unavailable. Please allow microphone access.");
-        callBtn.disabled = false;
-        statusText.textContent = "Mic Error";
-        return;
-      }
-
+    function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/ws/voice`);
       ws.binaryType = "arraybuffer";
@@ -1026,6 +1018,7 @@
         const msg = JSON.parse(event.data);
         if (msg.type === "ready") {
           isConnected = true;
+          reconnectAttempts = 0;
           callBtn.disabled = false;
           callBtn.textContent = "End Call";
           callBtn.className = "btn-end";
@@ -1047,21 +1040,49 @@
           // Keepalive frame from server
         } else if (msg.type === "error") {
           addSystemMsg("Error: " + msg.message);
-          stopCall();
+          stopCall(false);
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
+        if (!userEndedCall && reconnectAttempts < 3) {
+          reconnectAttempts++;
+          isConnected = false;
+          statusText.textContent = "Reconnecting...";
+          addSystemMsg(`Connection dropped (code ${event.code || "unknown"}). Reconnecting (${reconnectAttempts}/3)...`);
+          setTimeout(() => {
+            if (!userEndedCall) connectWebSocket();
+          }, 1000);
+          return;
+        }
         if (isConnected) {
           addSystemMsg("Call ended.");
-          stopCall();
+          stopCall(true);
         }
       };
 
       ws.onerror = () => {
-        addSystemMsg("Connection error.");
-        stopCall();
+        // Handled by onclose reconnect logic
       };
+    }
+
+    async function startCall() {
+      userEndedCall = false;
+      reconnectAttempts = 0;
+      callBtn.disabled = true;
+      statusText.textContent = "Connecting...";
+
+      try {
+        await initPlayer();
+        await startMicCapture();
+      } catch (err) {
+        addSystemMsg("Mic permission denied or unavailable. Please allow microphone access.");
+        callBtn.disabled = false;
+        statusText.textContent = "Mic Error";
+        return;
+      }
+
+      connectWebSocket();
     }
 
     callBtn.addEventListener("click", () => {
