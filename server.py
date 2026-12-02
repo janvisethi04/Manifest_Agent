@@ -128,13 +128,14 @@ def _to_english_sync(api_key: str, text: str) -> str:
         resp = c.models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=(
-                "Convert this phonetic speech-to-text transcript into natural English words "
-                "(it is English spoken with an Indian accent, mistakenly written in another script). "
-                "Return ONLY the English text, nothing else:\n" + text
+                "Convert this speech-to-text into natural English ONLY. "
+                "If it is Indian-accented English written phonetically in Devanagari/other script, "
+                "restore the exact English words. If it is Hindi/another language, translate it to "
+                "clean English. Return ONLY the plain English text with no quotes:\n" + text
             ),
         )
         if getattr(resp, "text", None):
-            return resp.text.strip()
+            return resp.text.strip().strip('"').strip("'")
     except Exception as exc:
         logger.warning("Transliteration failed: %s", exc)
     return text
@@ -245,21 +246,29 @@ async def voice_ws(websocket: WebSocket):
 
         async def gemini_to_browser():
             pending_user_chunks = []
+            held_non_latin = False
 
             async def flush_pending_user_tx():
+                nonlocal held_non_latin
                 if not pending_user_chunks:
+                    held_non_latin = False
                     return
                 raw_tx = "".join(pending_user_chunks).strip()
                 pending_user_chunks.clear()
+                was_held = held_non_latin
+                held_non_latin = False
                 if not raw_tx:
                     return
                 if _has_non_latin_script(raw_tx):
                     eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
-                    if eng_tx and eng_tx != raw_tx:
+                    if eng_tx:
                         if transcript_log and transcript_log[-1]["role"] == "user":
                             transcript_log[-1]["text"] = eng_tx
+                        else:
+                            record_turn("user", eng_tx)
                         await websocket.send_json({
-                            "type": "replace_user_transcript",
+                            "type": "transcript" if was_held else "replace_user_transcript",
+                            "role": "user",
                             "text": eng_tx,
                         })
 
@@ -272,6 +281,7 @@ async def voice_ws(websocket: WebSocket):
 
                         if getattr(server_content, "interrupted", False):
                             pending_user_chunks.clear()
+                            held_non_latin = False
                             await websocket.send_json({"type": "interrupted"})
 
                         input_tx = getattr(server_content, "input_transcription", None)
@@ -279,12 +289,16 @@ async def voice_ws(websocket: WebSocket):
                             tx_text = re.sub(r"<noise>", "", input_tx.text, flags=re.IGNORECASE)
                             if tx_text.strip():
                                 pending_user_chunks.append(tx_text)
-                                record_turn("user", tx_text)
-                                await websocket.send_json({
-                                    "type": "transcript",
-                                    "role": "user",
-                                    "text": tx_text,
-                                })
+                                if _has_non_latin_script(tx_text) or held_non_latin:
+                                    # Hold non-English script until converted to English
+                                    held_non_latin = True
+                                else:
+                                    record_turn("user", tx_text)
+                                    await websocket.send_json({
+                                        "type": "transcript",
+                                        "role": "user",
+                                        "text": tx_text,
+                                    })
 
                         output_tx = getattr(server_content, "output_transcription", None)
                         if output_tx and getattr(output_tx, "text", None):
