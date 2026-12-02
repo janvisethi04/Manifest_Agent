@@ -497,10 +497,21 @@
       await captureCtx.audioWorklet.addModule(blobUrl);
       URL.revokeObjectURL(blobUrl);
 
+      let vadConsecutive = 0;
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
+        // Client-side VAD for instant (<10ms) local barge-in when user speaks over Hero
+        if (rms > 0.035) {
+          vadConsecutive++;
+          if (vadConsecutive >= 3 && activeSources.length > 0) {
+            stopPlayback();
+            activeBubble = { role: null, el: null };
+          }
+        } else {
+          vadConsecutive = 0;
+        }
         if (activeSources.length === 0) {
           setOrbSpeaking(false, rms * 2.5);
         }

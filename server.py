@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from google import genai
 from google.genai import types
 
+from memory import load_user_memory, save_session_and_summarize
 from prompts import HERO_SYSTEM_INSTRUCTION
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
@@ -59,10 +60,27 @@ async def health():
     }
 
 
+@app.get("/api/memory/{user_name}")
+async def get_memory(user_name: str):
+    data = load_user_memory(user_name)
+    return {
+        "user_name": data.get("user_name"),
+        "has_memory": bool(data.get("summary")),
+        "summary": data.get("summary", ""),
+        "session_count": len(data.get("sessions", [])),
+    }
+
+
 def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None) -> types.LiveConnectConfig:
     instruction = HERO_SYSTEM_INSTRUCTION
     if user_name:
         instruction += f"\n\nCONTEXT:\nThe user's name is {user_name}. Greet them warmly by name."
+        mem = load_user_memory(user_name)
+        if mem.get("summary"):
+            instruction += (
+                "\n\nPREVIOUS CONVERSATION MEMORY (use naturally without sounding robotic):\n"
+                f"{mem['summary']}"
+            )
 
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
@@ -128,6 +146,16 @@ async def voice_ws(websocket: WebSocket):
 
     ctx = None
     session = None
+    transcript_log = []
+
+    def record_turn(role: str, text: str):
+        if not text:
+            return
+        if transcript_log and transcript_log[-1]["role"] == role:
+            transcript_log[-1]["text"] += text
+        else:
+            transcript_log.append({"role": role, "text": text})
+
     try:
         ctx, session, active_model = await open_live_session(client, config)
         await websocket.send_json({"type": "ready", "model": active_model, "voice": voice_name})
@@ -155,6 +183,7 @@ async def voice_ws(websocket: WebSocket):
                         data = json.loads(message["text"])
                         msg_type = data.get("type")
                         if msg_type == "text" and data.get("text"):
+                            record_turn("user", data["text"])
                             await session.send_client_content(
                                 turns=types.Content(
                                     role="user",
@@ -182,6 +211,7 @@ async def voice_ws(websocket: WebSocket):
 
                         input_tx = getattr(server_content, "input_transcription", None)
                         if input_tx and getattr(input_tx, "text", None):
+                            record_turn("user", input_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
                                 "role": "user",
@@ -190,6 +220,7 @@ async def voice_ws(websocket: WebSocket):
 
                         output_tx = getattr(server_content, "output_transcription", None)
                         if output_tx and getattr(output_tx, "text", None):
+                            record_turn("hero", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
                                 "role": "hero",
@@ -223,6 +254,16 @@ async def voice_ws(websocket: WebSocket):
         except Exception:
             pass
     finally:
+        if transcript_log:
+            try:
+                await asyncio.to_thread(
+                    save_session_and_summarize,
+                    GEMINI_API_KEY,
+                    user_name,
+                    transcript_log,
+                )
+            except Exception as exc:
+                logger.warning("Failed to save session memory: %s", exc)
         if ctx is not None:
             try:
                 await ctx.__aexit__(None, None, None)
