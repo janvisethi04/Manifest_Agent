@@ -716,7 +716,10 @@
       src.connect(playCtx.destination);
 
       const now = playCtx.currentTime;
-      if (nextPlayTime < now) nextPlayTime = now + 0.02;
+      if (nextPlayTime < now) {
+        // 140ms jitter buffer lead-in prevents choppy/stuttering audio over network
+        nextPlayTime = now + (activeSources.length === 0 ? 0.14 : 0.04);
+      }
       src.start(nextPlayTime);
       nextPlayTime += audioBuffer.duration;
 
@@ -742,9 +745,11 @@
       });
 
       captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      if (captureCtx.state === "suspended") {
+        await captureCtx.resume();
+      }
       const source = captureCtx.createMediaStreamSource(micStream);
 
-      // Gentle 85 Hz High-Pass Filter strips fan/AC rumble without attenuating human voice
       const highPass = captureCtx.createBiquadFilter();
       highPass.type = "highpass";
       highPass.frequency.value = 85;
@@ -757,23 +762,45 @@
             this._buf = new Int16Array(1024);
             this._idx = 0;
             this._sumSq = 0;
+            this._ratio = sampleRate / 16000;
+            this._phase = 0;
           }
           process(inputs) {
             const input = inputs[0];
             if (input && input[0]) {
               const float32 = input[0];
-              for (let i = 0; i < float32.length; i++) {
-                const s = Math.max(-1, Math.min(1, float32[i]));
-                this._buf[this._idx++] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                this._sumSq += s * s;
-                if (this._idx >= this._buf.length) {
-                  const out = this._buf;
-                  const rms = Math.sqrt(this._sumSq / out.length);
-                  this.port.postMessage({ buffer: out.buffer, rms }, [out.buffer]);
-                  this._buf = new Int16Array(1024);
-                  this._idx = 0;
-                  this._sumSq = 0;
+              if (Math.abs(this._ratio - 1) < 0.01) {
+                for (let i = 0; i < float32.length; i++) {
+                  const s = Math.max(-1, Math.min(1, float32[i]));
+                  this._buf[this._idx++] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                  this._sumSq += s * s;
+                  if (this._idx >= this._buf.length) {
+                    const out = this._buf;
+                    const rms = Math.sqrt(this._sumSq / out.length);
+                    this.port.postMessage({ buffer: out.buffer, rms }, [out.buffer]);
+                    this._buf = new Int16Array(1024);
+                    this._idx = 0;
+                    this._sumSq = 0;
+                  }
                 }
+              } else {
+                // Downsample to 16kHz if hardware forced 44.1kHz / 48kHz
+                while (this._phase < float32.length) {
+                  const idx = Math.floor(this._phase);
+                  const s = Math.max(-1, Math.min(1, float32[idx]));
+                  this._buf[this._idx++] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                  this._sumSq += s * s;
+                  if (this._idx >= this._buf.length) {
+                    const out = this._buf;
+                    const rms = Math.sqrt(this._sumSq / out.length);
+                    this.port.postMessage({ buffer: out.buffer, rms }, [out.buffer]);
+                    this._buf = new Int16Array(1024);
+                    this._idx = 0;
+                    this._sumSq = 0;
+                  }
+                  this._phase += this._ratio;
+                }
+                this._phase -= float32.length;
               }
             }
             return true;
@@ -787,24 +814,18 @@
       URL.revokeObjectURL(blobUrl);
 
       let loudFrames = 0;
-      let gateHangover = 0;
-      const SILENCE_FRAME = new Int16Array(1024).buffer;
-
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
-        // While Hero is speaking, rely on browser echoCancellation + a light guard
-        // against faint room noise, while letting real interruptions pass through.
         if (activeSources.length > 0) {
-          gateHangover = 0;
-          if (rms < 0.02) {
+          if (rms < 0.025) {
             loudFrames = 0;
             return;
           }
           loudFrames++;
-          if (loudFrames >= 3 && rms > 0.08) {
+          if (loudFrames >= 3 && rms > 0.09) {
             stopPlayback();
             activeBubble = { role: null, el: null };
           }
@@ -813,20 +834,8 @@
         }
 
         loudFrames = 0;
-        // Very light noise gate (0.004) with ~640ms hangover so soft speech is never dropped
-        if (rms >= 0.004) {
-          gateHangover = 10;
-        } else if (gateHangover > 0) {
-          gateHangover--;
-        }
-
-        if (gateHangover > 0) {
-          setOrbSpeaking(false, rms * 3.5);
-          ws.send(buffer);
-        } else {
-          setOrbSpeaking(false, 0);
-          ws.send(SILENCE_FRAME);
-        }
+        setOrbSpeaking(false, rms * 3.5);
+        ws.send(buffer);
       };
 
       source.connect(highPass);
