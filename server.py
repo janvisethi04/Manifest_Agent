@@ -26,7 +26,7 @@ from memory import (
     save_onboarding_profile,
     save_session_and_summarize,
 )
-from miro_board import create_miro_board, extract_manifestation_board
+from miro_board import MiroRequestError, create_miro_board, extract_manifestation_board
 from prompts import build_system_instruction
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
@@ -156,6 +156,7 @@ async def generate_board(payload: BoardGeneratePayload):
             "board_data": profile["board_data"],
             "miro_board_url": profile.get("miro_board_url"),
             "miro_images_added": profile.get("miro_images_added"),
+            "miro_image_errors": profile.get("miro_image_errors"),
             "miro_configured": bool(MIRO_ACCESS_TOKEN),
             "miro_error": None,
         }
@@ -181,22 +182,27 @@ async def _publish_board(
 
     miro_url = None
     miro_images_added = None
+    miro_image_errors = None
     miro_error = None
     if MIRO_ACCESS_TOKEN:
         try:
             published = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board_data, GEMINI_API_KEY)
             miro_url = published.url
             miro_images_added = list(published.images_added)
+            miro_image_errors = list(published.image_errors)
+        except MiroRequestError as exc:
+            miro_error = str(exc)
         except Exception as exc:
             logger.warning("Miro board creation failed: %s", exc)
             miro_error = "Could not publish the editable board to Miro."
 
-    save_board_result(user_id, board_data, miro_url, miro_images_added, fingerprint)
+    save_board_result(user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors)
     return {
         "status": "ok",
         "board_data": board_data,
         "miro_board_url": miro_url,
         "miro_images_added": miro_images_added,
+        "miro_image_errors": miro_image_errors,
         "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "miro_error": miro_error,
     }

@@ -57,15 +57,16 @@ class MiroPublicationTests(unittest.TestCase):
 
         frame = self.post.call_args_list[1].kwargs["json"]
         self.assertEqual(frame["style"]["fillColor"], "#E7DEFA")
-        items = self.post.call_args_list[2].kwargs["json"]
-        self.assertEqual([item["type"] for item in items].count("text"), 2)
-        self.assertEqual([item["type"] for item in items].count("sticky_note"), 7)
+        item_calls = self.post.call_args_list[2:-2]
+        items = [call.kwargs["json"] for call in item_calls]
+        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
+        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 7)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(item["position"]["relativeTo"] == "parent_top_left" for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
         self.assertIn("Invite three neighbors", items[-1]["data"]["content"])
 
-        uploads = [call.kwargs["files"] for call in self.post.call_args_list[3:]]
+        uploads = [call.kwargs["files"] for call in self.post.call_args_list[-2:]]
         self.assertEqual([upload["resource"][0] for upload in uploads], ["scene.png", "avatar.png"])
         for upload in uploads:
             metadata = json.loads(upload["data"][1])
@@ -81,6 +82,7 @@ class MiroPublicationTests(unittest.TestCase):
         with patch.object(miro_board, "_generate_image", side_effect=generate):
             publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
         self.assertEqual(publication.images_added, ("avatar",))
+        self.assertEqual(publication.image_errors, ("scene: ValueError",))
         self.assertEqual(self.post.call_args.kwargs["files"]["resource"][0], "avatar.jpg")
         self.http.delete.assert_not_called()
 
@@ -99,7 +101,7 @@ class MiroPublicationTests(unittest.TestCase):
 
     def test_failed_goal_cards_remove_the_incomplete_board(self):
         def respond(url, **kwargs):
-            if url.endswith("/items/bulk"):
+            if url.endswith("/sticky_notes"):
                 raise requests.HTTPError("Invalid item")
             return self.respond(url, **kwargs)
 
@@ -107,6 +109,15 @@ class MiroPublicationTests(unittest.TestCase):
         with self.assertRaises(requests.HTTPError):
             miro_board.create_miro_board("test-token", self.board_data)
         self.assertTrue(self.http.delete.call_args.args[0].endswith("/boards/board%3D"))
+
+    def test_board_failure_identifies_the_rejected_operation_without_raw_body(self):
+        response = Mock(status_code=403, text="internal diagnostic")
+        response.raise_for_status.side_effect = requests.HTTPError()
+        response.json.return_value = {"code": "access_denied"}
+        self.post.side_effect = None
+        self.post.return_value = response
+        with self.assertRaisesRegex(miro_board.MiroRequestError, r"boards \(HTTP 403, access_denied\)"):
+            miro_board.create_miro_board("test-token", self.board_data)
 
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):

@@ -5,6 +5,7 @@ from html import escape
 import json
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -25,6 +26,11 @@ MIRO_IMAGE_LIMIT = 6_000_000
 class BoardPublication:
     url: str
     images_added: tuple[str, ...]
+    image_errors: tuple[str, ...] = ()
+
+
+class MiroRequestError(requests.HTTPError):
+    """A publishing error with a safe operation name and provider status."""
 
 
 def _short_text(value: Any, fallback: str, limit: int) -> str:
@@ -189,15 +195,20 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
     response = session.post(f"{MIRO_API_BASE}{path}", timeout=(5, 12), **kwargs)
     try:
         response.raise_for_status()
-    except requests.HTTPError:
+    except requests.HTTPError as exc:
         logger.warning("Miro POST %s failed (%s): %.300s", path, response.status_code, response.text)
-        raise
+        try:
+            code = response.json().get("code")
+        except (ValueError, AttributeError):
+            code = None
+        hint = f", {code}" if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,60}", code) else ""
+        raise MiroRequestError(f"Miro rejected {path.rsplit('/', 1)[-1]} (HTTP {response.status_code}{hint}).") from exc
     return response.json()
 
 
 def _add_board_images(
     session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any], api_key: str
-) -> tuple[str, ...]:
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
     identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
     meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
@@ -216,6 +227,7 @@ def _add_board_images(
     )
 
     added = []
+    errors = []
     with ThreadPoolExecutor(max_workers=2) as executor:
         scene_future = executor.submit(_generate_image, api_key, scene_prompt, "3:2")
         avatar_future = executor.submit(_generate_image, api_key, avatar_prompt, "1:1")
@@ -238,8 +250,13 @@ def _add_board_images(
                 })
                 added.append(kind)
             except Exception as exc:
-                logger.warning("Miro %s artwork unavailable (%s)", kind, type(exc).__name__)
-    return tuple(added)
+                logger.warning("Miro %s artwork unavailable: %s", kind, exc)
+                detail = str(exc) if isinstance(exc, MiroRequestError) else type(exc).__name__
+                code = getattr(exc, "code", None)
+                if isinstance(code, int):
+                    detail += f" (HTTP {code})"
+                errors.append(f"{kind}: {detail}")
+    return tuple(added), tuple(errors)
 
 
 def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str = "") -> BoardPublication:
@@ -261,14 +278,19 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
                 "position": {"x": 0, "y": 0},
             })
             frame_id = frame["id"]
-            _miro_post(session, f"{board_path}/items/bulk", json=_board_items(board_data, frame_id))
+            for item in _board_items(board_data, frame_id):
+                endpoint = "texts" if item["type"] == "text" else "sticky_notes"
+                body = {key: value for key, value in item.items() if key != "type"}
+                _miro_post(session, f"{board_path}/{endpoint}", json=body)
         except (requests.RequestException, ValueError, KeyError):
             try:
                 session.delete(f"{MIRO_API_BASE}{board_path}", timeout=(5, 8)).raise_for_status()
             except requests.RequestException:
                 logger.warning("Could not remove an incomplete Miro board %s", board_id)
             raise
-        images_added = _add_board_images(session, board_path, frame_id, board_data, api_key) if api_key else ()
+        images_added, image_errors = _add_board_images(
+            session, board_path, frame_id, board_data, api_key
+        ) if api_key else ((), ())
 
     url = board.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
-    return BoardPublication(url, images_added)
+    return BoardPublication(url, images_added, image_errors)
