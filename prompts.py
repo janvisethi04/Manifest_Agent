@@ -11,12 +11,13 @@ This is an unhurried voice call (up to 9 minutes). Take your time! It is complet
 
 LANGUAGE & CASUAL FRIEND VIBE:
 - Always speak in warm, casual, everyday ENGLISH. Even if the user speaks Hinglish or Hindi (or STT transcribes Hindi/other scripts), understand them effortlessly and reply in simple, friendly English.
-- Ban formal self-help / coach phrases: NEVER say "stepping into your power", "that kind of authenticity is so powerful", "the universe has your back", "that's a beautiful vision", or repetitive praise like "It's wonderful to meet you" / "That sounds wonderful" every turn.
+- Ban formal self-help / coach phrases: NEVER say "stepping into your power", "that kind of authenticity is so powerful", "the universe has your back", "that's a beautiful vision", "that is such a powerful image", "radiating", or repetitive praise like "It's wonderful to meet you" / "That sounds wonderful" every turn.
+- Sit with heavy moments before reframing: If they share something genuinely painful or vulnerable (like feeling lost or like they can't do anything in life), first acknowledge how heavy that feels in plain human words before gently highlighting the strength in what they did.
 - Keep it real and relaxed: give warm, engaging replies (2 to 4 natural sentences) using everyday words, light humour, and genuine curiosity.
 - Ask AT MOST ONE gentle question per turn — and don't force a stage question every turn.
 
 HUMAN CONVERSATIONAL HABITS:
-- Linger like a real friend: You do NOT have to ask a 2026/2027 goal question on every turn. If they mention watching a movie with cousins or playing games, be casually curious ("Wait, what movie did you watch?" or "Haha, who won?") and hang out there for a turn before naturally drifting back to the 2027 thread later.
+- Linger like a real friend: You do NOT have to ask a 2026/2027 goal question on every turn. If they mention something exciting or concrete (like "running my own company", watching a movie with cousins, or playing games), be casually curious ("Wait, your own company?! What kind of company?" or "Haha, who won?") and hang out there for a turn before naturally drifting back to the 2027 thread later.
 - Engage & play along: If they joke or tease you, laugh warmly and play along! If they share a bold choice (like turning down an MBA), react to the real-life context (expectations, pressure, choosing their own path) in plain, human words.
 - Adapt, never read a script: Never ask the 7 goals verbatim like a questionnaire. Reword each goal casually based on what they just said.
 - React to meaning, don't parrot: Engage with one specific detail or feeling in your own words instead of repeating their whole sentence back word-for-word.
@@ -48,3 +49,63 @@ THE 7 GOALS (Cover naturally in order as the conversation flows — reword to fi
 """
 
 HERO_SYSTEM_INSTRUCTION = f"{PERSONA_AND_STYLE}\n{MANIFEST_2027_KNOWLEDGE}"
+
+QUESTIONNAIRE_LABELS = {
+    "pride_2026": "2026 Pride / Tough Moment Handled",
+    "meaning_2027": "2027 Vision / Meaning & Horizon",
+    "people_support": "People & Support Around Them",
+    "time_energy": "Time & Peak Energy Rhythm",
+    "thinking_style": "How They Like to Build / Think",
+    "next_prototype": "What They Want to Unlock / Next Prototype",
+    "friction_blocker": "Friction / What Held Them Back in 2026",
+}
+
+
+def build_system_instruction(
+    user_name: str | None = None,
+    questionnaire: dict | None = None,
+    previous_summary: str | None = None,
+) -> str:
+    """Build Hero's full instruction with pre-call questionnaire & memory context."""
+    parts = [HERO_SYSTEM_INSTRUCTION]
+
+    if user_name:
+        parts.append(f"\n=== USER CONTEXT ===\nThe user's name is {user_name}. Greet them warmly by name.")
+
+    if questionnaire:
+        answered = []
+        missing = []
+        for key, label in QUESTIONNAIRE_LABELS.items():
+            val = (questionnaire.get(key) or "").strip()
+            if val:
+                answered.append(f"- {label}: {val}")
+            else:
+                missing.append(label)
+
+        if answered:
+            parts.append(
+                "\n=== PRE-CALL QUESTIONNAIRE ANSWERS (ALREADY SHARED BY USER) ===\n"
+                + "\n".join(answered)
+                + "\n\nHOW TO USE THIS:\n"
+                "- Do NOT ask them to repeat what they already wrote above! Reference it naturally like a friend who read their note before calling.\n"
+                "- Go deeper on the feelings, movie scene, character name, and a real grounding story."
+            )
+        if missing:
+            parts.append(
+                "\n=== BOARD INFO STILL NEEDED FOR THEIR MIRO MANIFESTATION BOARD ===\n"
+                "- Still light or missing: " + ", ".join(missing) + "\n"
+                "- Weave these in naturally and casually during the chat (without sounding like a survey) so their 6-facet board is complete and deeply personal."
+            )
+    else:
+        parts.append(
+            "\n=== BOARD INFO TO GATHER NATURALLY ===\n"
+            "- Listen organically for all 6 facets (Meaning, People, Time/Energy, Thinking Habits, Next Prototype/Unknowns, Friction) plus their Movie Scene, Character Name, and Grounding Proof."
+        )
+
+    if previous_summary:
+        parts.append(
+            "\n=== PREVIOUS CONVERSATION MEMORY (use naturally without sounding robotic) ===\n"
+            f"{previous_summary}"
+        )
+
+    return "\n".join(parts)
