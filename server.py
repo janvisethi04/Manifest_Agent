@@ -357,13 +357,14 @@ async def voice_ws(websocket: WebSocket):
         # Trigger Hero's warm opening greeting right away
         if effective_name and has_questionnaire:
             opener_text = (
-                f"Hey Hero, I'm {effective_name}. I just filled out my 2026 & 2027 reflection "
-                "before joining. Give a warm, casual welcome in English acknowledging one thing I shared."
+                f"Hey Hero, it's {effective_name}. I'm here for the chat. "
+                "Say hi briefly in English. If it feels natural, mention one concrete detail "
+                "I shared. Let me lead from there."
             )
         elif effective_name:
-            opener_text = f"Hey Hero, I'm {effective_name} and I just joined the call. Give a warm welcome in English and start gently."
+            opener_text = f"Hey Hero, I'm {effective_name}. Say hi casually in English and let me get settled."
         else:
-            opener_text = "Hey Hero, I just joined the call. Give a warm welcome in English and ask for my name first before asking about 2026 or 2027."
+            opener_text = "Hey Hero, I just joined. Say hi casually in English."
         await session.send_client_content(
             turns=types.Content(
                 role="user",
