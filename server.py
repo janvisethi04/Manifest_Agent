@@ -358,8 +358,8 @@ async def voice_ws(websocket: WebSocket):
         if effective_name and has_questionnaire:
             opener_text = (
                 f"Hey Hero, it's {effective_name}. I'm here for the chat. "
-                "Say hi briefly in English. If it feels natural, mention one concrete detail "
-                "I shared. Let me lead from there."
+                "Say hi briefly in English and build on one thing I shared. If there's a natural "
+                "opening, ask one easy question about a missing detail for my vision."
             )
         elif effective_name:
             opener_text = f"Hey Hero, I'm {effective_name}. Say hi casually in English and let me get settled."

@@ -145,6 +145,25 @@ class MiroPublicationTests(unittest.TestCase):
             miro_board.create_miro_board("test-token", self.board_data)
 
 
+class BoardConversationTests(unittest.TestCase):
+    def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
+        prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
+        self.assertIn("If you have a goal but no concrete scene", prompt)
+        self.assertIn("If the vision is clear but the next step is missing", prompt)
+        self.assertIn("Do NOT ask them to repeat what they already wrote", prompt)
+        self.assertIn("If they say they are done", prompt)
+
+    def test_last_stated_call_action_and_time_survive_the_board_fallback(self):
+        transcript = [
+            {"role": "user", "text": "I could start by cleaning the worktable."},
+            {"role": "hero", "text": "My next step is suggesting a new class."},
+            {"role": "user", "text": "Maybe the only next step is texting three neighbors this weekend."},
+            {"role": "hero", "text": "My next step is starting a studio."},
+        ]
+        board = miro_board.extract_manifestation_board("", PROFILE, transcript)
+        self.assertEqual(board["facets"]["unknowns_and_edges"], "texting three neighbors this weekend")
+
+
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_and_repeated_requests_reuse_the_same_miro_board(self):
         email = "maya@example.com"

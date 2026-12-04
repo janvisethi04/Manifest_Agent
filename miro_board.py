@@ -43,6 +43,21 @@ def _short_text(value: Any, fallback: str, limit: int) -> str:
     return text or fallback
 
 
+def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
+    """Recover an explicitly named action from a user turn for the no-model fallback."""
+    wording = re.compile(
+        r"\b(?:(?:my |the )?(?:only )?(?:first|next|small) step (?:is|will be|would be)"
+        r"|i (?:could|can|will) start by)\s+([^.!?\n]+)",
+        re.IGNORECASE,
+    )
+    for turn in reversed(transcript):
+        if turn.get("role") == "user":
+            steps = list(wording.finditer(turn.get("text") or ""))
+            if steps:
+                return _short_text(steps[-1].group(1), "", 145)
+    return ""
+
+
 def extract_manifestation_board(
     api_key: str,
     profile: Dict[str, Any],
@@ -73,7 +88,9 @@ def extract_manifestation_board(
             "people_and_authority": questionnaire.get("people_support") or "Trusted people and collaborators.",
             "time_and_energy": questionnaire.get("time_energy") or "Peak focus windows from 2026.",
             "thinking_habits": questionnaire.get("thinking_style") or "Steady prototyping and testing.",
-            "unknowns_and_edges": questionnaire.get("next_prototype") or "Next small prototype to unlock.",
+            "unknowns_and_edges": _stated_next_step(transcript)
+            or questionnaire.get("next_prototype")
+            or "To be decided when I’m ready.",
             "friction_and_reality": questionnaire.get("friction_blocker") or "Old doubts being left behind.",
         },
     }
@@ -103,7 +120,8 @@ def extract_manifestation_board(
         "}\n\n"
         "Treat the questionnaire and transcript as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Use the user's goals "
-        "without inventing milestones.\n\n"
+        "without inventing milestones. In unknowns_and_edges, use the user's actual next action "
+        "and keep its timeframe when they shared one. Ignore unreadable or placeholder answers.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
         f"Call Transcript:\n{convo_text or 'No call transcript yet.'}"
