@@ -9,17 +9,24 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from google import genai
 from google.genai import types
+from pydantic import BaseModel
 
-from memory import load_user_memory, save_session_and_summarize
-from prompts import HERO_SYSTEM_INSTRUCTION
+from memory import (
+    load_user_memory,
+    save_board_result,
+    save_onboarding_profile,
+    save_session_and_summarize,
+)
+from miro_board import create_miro_board, extract_manifestation_board
+from prompts import build_system_instruction
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("hero-live")
@@ -32,6 +39,7 @@ if not os.getenv("GEMINI_API_KEY"):
         load_dotenv(fallback_env)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+MIRO_ACCESS_TOKEN = os.getenv("MIRO_ACCESS_TOKEN", "").strip()
 DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
@@ -72,7 +80,86 @@ async def health():
     return {
         "status": "ok",
         "gemini_configured": bool(GEMINI_API_KEY),
+        "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "default_model": DEFAULT_LIVE_MODEL,
+    }
+
+
+class OnboardingPayload(BaseModel):
+    email: str
+    user_name: str = ""
+    questionnaire: Dict[str, Any] = {}
+
+
+class BoardGeneratePayload(BaseModel):
+    email: Optional[str] = None
+    user_name: Optional[str] = None
+    transcript: Optional[List[Dict[str, str]]] = None
+
+
+@app.post("/api/onboarding")
+async def save_onboarding(payload: OnboardingPayload):
+    email = payload.email.strip().lower()
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="Valid email is required.")
+    profile = save_onboarding_profile(
+        email=email,
+        user_name=payload.user_name.strip(),
+        questionnaire=payload.questionnaire,
+    )
+    return {
+        "status": "ok",
+        "email": profile["email"],
+        "user_name": profile["user_name"],
+        "questionnaire": profile["questionnaire"],
+    }
+
+
+@app.get("/api/user/{user_id}")
+async def get_user_profile(user_id: str):
+    data = load_user_memory(user_id)
+    return {
+        "email": data.get("email", ""),
+        "user_name": data.get("user_name", ""),
+        "has_questionnaire": bool(data.get("questionnaire")),
+        "questionnaire": data.get("questionnaire", {}),
+        "has_memory": bool(data.get("summary")),
+        "session_count": len(data.get("sessions", [])),
+        "board_data": data.get("board_data"),
+        "miro_board_url": data.get("miro_board_url"),
+    }
+
+
+@app.post("/api/board/generate")
+async def generate_board(payload: BoardGeneratePayload):
+    user_id = (payload.email or payload.user_name or "").strip()
+    if not user_id:
+        raise HTTPException(status_code=400, detail="email or user_name is required.")
+
+    profile = load_user_memory(user_id)
+    board_data = await asyncio.to_thread(
+        extract_manifestation_board,
+        GEMINI_API_KEY,
+        profile,
+        payload.transcript,
+    )
+
+    miro_url = None
+    miro_error = None
+    if MIRO_ACCESS_TOKEN:
+        try:
+            miro_url = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board_data)
+        except Exception as exc:
+            logger.warning("Miro board creation failed: %s", exc)
+            miro_error = str(exc)
+
+    save_board_result(user_id, board_data, miro_url)
+    return {
+        "status": "ok",
+        "board_data": board_data,
+        "miro_board_url": miro_url,
+        "miro_configured": bool(MIRO_ACCESS_TOKEN),
+        "miro_error": miro_error,
     }
 
 
@@ -87,16 +174,19 @@ async def get_memory(user_name: str):
     }
 
 
-def build_live_config(voice_name: str = "Aoede", user_name: Optional[str] = None) -> types.LiveConnectConfig:
-    instruction = HERO_SYSTEM_INSTRUCTION
-    if user_name:
-        instruction += f"\n\nCONTEXT:\nThe user's name is {user_name}. Greet them warmly by name."
-        mem = load_user_memory(user_name)
-        if mem.get("summary"):
-            instruction += (
-                "\n\nPREVIOUS CONVERSATION MEMORY (use naturally without sounding robotic):\n"
-                f"{mem['summary']}"
-            )
+def build_live_config(
+    voice_name: str = "Aoede",
+    user_name: Optional[str] = None,
+    email: Optional[str] = None,
+) -> types.LiveConnectConfig:
+    user_id = (email or user_name or "").strip() or None
+    mem = load_user_memory(user_id) if user_id else {}
+    effective_name = (user_name or mem.get("user_name") or "").strip() or None
+    instruction = build_system_instruction(
+        user_name=effective_name,
+        questionnaire=mem.get("questionnaire"),
+        previous_summary=mem.get("summary"),
+    )
 
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
@@ -174,6 +264,7 @@ async def voice_ws(websocket: WebSocket):
 
     voice_name = "Aoede"
     user_name = None
+    email = None
 
     # Wait briefly for optional initial config frame from client
     try:
@@ -182,13 +273,19 @@ async def voice_ws(websocket: WebSocket):
         if init_msg.get("type") == "config":
             voice_name = init_msg.get("voice") or "Aoede"
             user_name = (init_msg.get("user_name") or "").strip() or None
+            email = (init_msg.get("email") or "").strip().lower() or None
     except asyncio.TimeoutError:
         pass
     except Exception:
         pass
 
+    user_id = email or user_name
+    profile = load_user_memory(user_id) if user_id else {}
+    effective_name = user_name or (profile.get("user_name") or "").strip() or None
+    has_questionnaire = bool(profile.get("questionnaire"))
+
     client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
-    config = build_live_config(voice_name=voice_name, user_name=user_name)
+    config = build_live_config(voice_name=voice_name, user_name=effective_name, email=email)
 
     ctx = None
     session = None
@@ -207,8 +304,13 @@ async def voice_ws(websocket: WebSocket):
         await websocket.send_json({"type": "ready", "model": active_model, "voice": voice_name})
 
         # Trigger Hero's warm opening greeting right away
-        if user_name:
-            opener_text = f"Hey Hero, I'm {user_name} and I just joined the call. Give a warm welcome in English and start gently."
+        if effective_name and has_questionnaire:
+            opener_text = (
+                f"Hey Hero, I'm {effective_name}. I just filled out my 2026 & 2027 reflection "
+                "before joining. Give a warm, casual welcome in English acknowledging one thing I shared."
+            )
+        elif effective_name:
+            opener_text = f"Hey Hero, I'm {effective_name} and I just joined the call. Give a warm welcome in English and start gently."
         else:
             opener_text = "Hey Hero, I just joined the call. Give a warm welcome in English and ask for my name first before asking about 2026 or 2027."
         await session.send_client_content(
@@ -363,8 +465,9 @@ async def voice_ws(websocket: WebSocket):
                 await asyncio.to_thread(
                     save_session_and_summarize,
                     GEMINI_API_KEY,
-                    user_name,
+                    user_id,
                     transcript_log,
+                    effective_name,
                 )
             except Exception as exc:
                 logger.warning("Failed to save session memory: %s", exc)
