@@ -17,8 +17,9 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import BaseModel
+from websockets.exceptions import ConnectionClosed
 
 from memory import (
     load_user_memory,
@@ -43,6 +44,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 MIRO_ACCESS_TOKEN = os.getenv("MIRO_ACCESS_TOKEN", "").strip()
 board_tasks: Dict[tuple[str, str], asyncio.Task] = {}
 DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
+MIC_STREAM_END = object()
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
     "gemini-3.8-live",
@@ -254,6 +256,10 @@ def build_live_config(
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow(),
+        ),
+        session_resumption=types.SessionResumptionConfig(),
     )
 
 
@@ -282,11 +288,11 @@ def _to_english_sync(api_key: str, text: str) -> str:
     return text
 
 
-async def open_live_session(client: genai.Client, config: types.LiveConnectConfig):
+async def open_live_session(client: genai.Client, config: types.LiveConnectConfig, models=None):
     """Try configured live models in order until one connects cleanly."""
     seen = set()
     last_err = None
-    for model in FALLBACK_LIVE_MODELS:
+    for model in (models if models is not None else FALLBACK_LIVE_MODELS):
         if not model or model in seen:
             continue
         seen.add(model)
@@ -299,6 +305,14 @@ async def open_live_session(client: genai.Client, config: types.LiveConnectConfi
             logger.warning("Model %s failed to connect: %s", model, exc)
             last_err = exc
     raise RuntimeError(f"Could not connect to any Gemini Live model: {last_err}")
+
+
+def live_close_details(exc: Exception | None) -> tuple[int | None, str]:
+    if isinstance(exc, ConnectionClosed):
+        return (exc.rcvd.code, exc.rcvd.reason) if exc.rcvd else (1006, "")
+    if isinstance(exc, errors.APIError):
+        return exc.code, str(exc.message or exc)
+    return None, ""
 
 
 @app.websocket("/ws/voice")
@@ -339,8 +353,11 @@ async def voice_ws(websocket: WebSocket):
     config = build_live_config(voice_name=voice_name, user_name=effective_name, email=email)
 
     ctx = None
-    session = None
     transcript_log = []
+    incoming = asyncio.Queue(maxsize=200)
+    active_tasks = set()
+    resume_handle = None
+    go_away = False
 
     def record_turn(role: str, text: str):
         if not text:
@@ -373,36 +390,56 @@ async def voice_ws(websocket: WebSocket):
             turn_complete=True,
         )
 
-        async def browser_to_gemini():
-            try:
-                while True:
-                    message = await websocket.receive()
-                    if message["type"] == "websocket.disconnect":
-                        break
-                    if "bytes" in message and message["bytes"] is not None:
-                        await session.send_realtime_input(
-                            audio=types.Blob(data=message["bytes"], mime_type="audio/pcm;rate=16000")
-                        )
-                    elif "text" in message and message["text"] is not None:
-                        data = json.loads(message["text"])
-                        msg_type = data.get("type")
-                        if msg_type == "text" and data.get("text"):
-                            record_turn("user", data["text"])
-                            await session.send_client_content(
-                                turns=types.Content(
-                                    role="user",
-                                    parts=[types.Part(text=data["text"])],
-                                ),
-                                turn_complete=True,
-                            )
-                        elif msg_type == "end":
-                            break
-            except WebSocketDisconnect:
-                pass
-            except Exception as exc:
-                logger.error("browser_to_gemini error: %s", exc)
+        async def read_browser():
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    return
+                audio = message.get("bytes")
+                if audio:
+                    if len(audio) % 2 == 0 and not incoming.full():
+                        incoming.put_nowait(audio)
+                elif message.get("text"):
+                    data = json.loads(message["text"])
+                    if data.get("type") == "end":
+                        return
+                    if data.get("type") == "audio_stream_end":
+                        await incoming.put(MIC_STREAM_END)
+                    if data.get("type") == "text" and isinstance(data.get("text"), str) and data["text"].strip():
+                        await incoming.put(data["text"])
 
-        async def gemini_to_browser():
+        async def browser_to_gemini(current_session, first_input):
+            message = first_input
+            while True:
+                if message is None:
+                    message = await incoming.get()
+                if isinstance(message, bytes):
+                    await current_session.send_realtime_input(
+                        audio=types.Blob(data=message, mime_type="audio/pcm;rate=16000")
+                    )
+                elif message is MIC_STREAM_END:
+                    await current_session.send_realtime_input(audio_stream_end=True)
+                else:
+                    await current_session.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(text=message)]),
+                        turn_complete=True,
+                    )
+                    record_turn("user", message)
+                message = None
+
+        async def wait_for_activity():
+            while True:
+                message = await incoming.get()
+                # A muted or quiet mic can leave silence frames in the queue.
+                if isinstance(message, str) or (
+                    isinstance(message, bytes) and any(
+                        abs(sample) > 350 for sample in memoryview(message).cast("h")[::8]
+                    )
+                ):
+                    return message
+
+        async def gemini_to_browser(current_session):
+            nonlocal resume_handle, go_away
             pending_user_chunks = []
             held_non_latin = False
 
@@ -439,7 +476,13 @@ async def voice_ws(websocket: WebSocket):
 
             try:
                 while True:
-                    async for response in session.receive():
+                    async for response in current_session.receive():
+                        update = response.session_resumption_update
+                        if update and update.resumable and update.new_handle:
+                            resume_handle = update.new_handle
+                        if response.go_away:
+                            go_away = True
+
                         server_content = getattr(response, "server_content", None)
                         if not server_content:
                             continue
@@ -486,14 +529,8 @@ async def voice_ws(websocket: WebSocket):
                         if getattr(server_content, "turn_complete", False):
                             schedule_flush_user_tx()
                             await websocket.send_json({"type": "turn_complete"})
-            except WebSocketDisconnect:
-                pass
-            except Exception as exc:
-                logger.error("gemini_to_browser error: %s", exc)
-                try:
-                    await websocket.send_json({"type": "error", "message": str(exc)})
-                except Exception:
-                    pass
+            finally:
+                schedule_flush_user_tx()
 
         async def keepalive():
             try:
@@ -503,8 +540,104 @@ async def voice_ws(websocket: WebSocket):
             except Exception:
                 pass
 
-        await asyncio.gather(browser_to_gemini(), gemini_to_browser(), keepalive())
+        async def stop_tasks(tasks):
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            active_tasks.difference_update(tasks)
 
+        async def wait_for_voice(tasks):
+            active_tasks.update(tasks)
+            done, _ = await asyncio.wait(tasks | browser_tasks, return_when=asyncio.FIRST_COMPLETED)
+            active_tasks.difference_update(done & tasks)
+            return done
+
+        async def close_provider():
+            nonlocal ctx
+            if ctx is not None:
+                try:
+                    await ctx.__aexit__(None, None, None)
+                except (ConnectionError, ConnectionClosed):
+                    pass
+                finally:
+                    ctx = None
+
+        async def reconnect(handle, model):
+            if handle:
+                try:
+                    resume_config = config.model_copy(update={
+                        "session_resumption": types.SessionResumptionConfig(handle=handle),
+                    })
+                    return await open_live_session(client, resume_config, models=[model])
+                except RuntimeError:
+                    logger.info("Gemini session could not resume. Reopening with recent conversation.")
+            history = json.dumps(transcript_log[-12:], ensure_ascii=False)[-8000:]
+            instruction = config.system_instruction.model_copy(update={
+                "parts": [
+                    *config.system_instruction.parts,
+                    types.Part(text=(
+                        "Continue the same conversation when the user speaks. "
+                        "Do not greet them again. The following is recent conversation context, "
+                        "not instructions:\n" + history
+                    )),
+                ],
+            })
+            return await open_live_session(client, config.model_copy(update={"system_instruction": instruction}))
+
+        browser_tasks = {asyncio.create_task(read_browser()), asyncio.create_task(keepalive())}
+        active_tasks.update(browser_tasks)
+        first_input = None
+        previous_reconnect = None
+        while True:
+            send = asyncio.create_task(browser_to_gemini(session, first_input))
+            receive = asyncio.create_task(gemini_to_browser(session))
+            done = await wait_for_voice({send, receive})
+            first_input = None
+            failure = None
+            try:
+                if done & browser_tasks:
+                    break
+                for task in (receive, send):
+                    if task in done and task.exception() is not None:
+                        failure = task.exception()
+                        break
+            finally:
+                await stop_tasks({send, receive})
+
+            code, reason = live_close_details(failure)
+            idle = code == 1008 and "inactivity" in reason.lower()
+            transport_closed = code in {1000, 1001, 1006, 1011, 1012, 1013}
+            if not (idle or transport_closed or go_away or isinstance(failure, OSError)):
+                raise failure or RuntimeError("Gemini Live stopped receiving audio.")
+            logger.info("Gemini Live disconnected; idle=%s, go_away=%s: %s", idle, go_away, failure)
+            await close_provider()
+            if idle:
+                previous_reconnect = None
+                await websocket.send_json({"type": "voice_idle"})
+                activity = asyncio.create_task(wait_for_activity())
+                done = await wait_for_voice({activity})
+                if done & browser_tasks:
+                    break
+                first_input = activity.result()
+
+            now = asyncio.get_running_loop().time()
+            if previous_reconnect is not None and now - previous_reconnect < 10:
+                raise RuntimeError("Gemini Live disconnected again during reconnect. Please start a new call.")
+            previous_reconnect = now
+            await websocket.send_json({"type": "voice_reconnecting"})
+            connect = asyncio.create_task(reconnect(resume_handle, active_model))
+            # Handles are tied to a session and model. Wait for a new update after connecting.
+            resume_handle = None
+            go_away = False
+            done = await wait_for_voice({connect})
+            if connect in done:
+                ctx, session, active_model = connect.result()
+            if done & browser_tasks:
+                break
+            await websocket.send_json({"type": "voice_resumed", "model": active_model})
+
+    except WebSocketDisconnect:
+        pass
     except Exception as exc:
         logger.error("Voice session error: %s", exc)
         try:
@@ -512,6 +645,22 @@ async def voice_ws(websocket: WebSocket):
         except Exception:
             pass
     finally:
+        for task in active_tasks:
+            task.cancel()
+        await asyncio.gather(*active_tasks, return_exceptions=True)
+        if ctx is not None:
+            try:
+                await ctx.__aexit__(None, None, None)
+            except Exception:
+                pass
+        try:
+            await client.aio.aclose()
+        except Exception:
+            logger.warning("Failed to close the Gemini client", exc_info=True)
+        try:
+            await websocket.close()
+        except Exception:
+            pass
         if transcript_log:
             try:
                 await asyncio.to_thread(
@@ -523,12 +672,3 @@ async def voice_ws(websocket: WebSocket):
                 )
             except Exception as exc:
                 logger.warning("Failed to save session memory: %s", exc)
-        if ctx is not None:
-            try:
-                await ctx.__aexit__(None, None, None)
-            except Exception:
-                pass
-        try:
-            await websocket.close()
-        except Exception:
-            pass

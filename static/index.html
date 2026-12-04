@@ -828,6 +828,7 @@
     let playerNode = null;
     let isHeroSpeaking = false;
     let awaitingGreeting = false;
+    let voiceReconnecting = false;
 
     let activeBubble = { role: null, el: null };
     let currentEmail = "";
@@ -1153,7 +1154,9 @@
         statusText.textContent = "Hero is Speaking";
       } else {
         orb.classList.remove("speaking");
-        if (awaitingGreeting) {
+        if (voiceReconnecting) {
+          statusText.textContent = "Reconnecting Hero…";
+        } else if (awaitingGreeting) {
           statusText.textContent = "Hero is Greeting...";
         } else {
           statusText.textContent = isConnected
@@ -1443,6 +1446,7 @@
       }
       isConnected = false;
       awaitingGreeting = false;
+      voiceReconnecting = false;
       stopPlayback();
 
       if (workletNode) {
@@ -1496,11 +1500,12 @@
 
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${proto}//${location.host}/ws/voice`);
-      ws.binaryType = "arraybuffer";
+      const socket = new WebSocket(`${proto}//${location.host}/ws/voice`);
+      ws = socket;
+      socket.binaryType = "arraybuffer";
 
-      ws.onopen = () => {
-        ws.send(JSON.stringify({
+      socket.onopen = () => {
+        socket.send(JSON.stringify({
           type: "config",
           voice: voiceSelect.value,
           user_name: nameInput.value.trim(),
@@ -1508,7 +1513,8 @@
         }));
       };
 
-      ws.onmessage = (event) => {
+      socket.onmessage = (event) => {
+        if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
           playPcm24k(event.data);
           return;
@@ -1517,6 +1523,7 @@
         if (msg.type === "ready") {
           isConnected = true;
           awaitingGreeting = true;
+          voiceReconnecting = false;
           reconnectAttempts = 0;
           callBtn.disabled = false;
           callBtn.textContent = "End Call";
@@ -1547,6 +1554,18 @@
         } else if (msg.type === "turn_complete") {
           activeBubble = { role: null, el: null };
           if (playerNode) playerNode.port.postMessage({ type: "flush" });
+          if (awaitingGreeting) {
+            awaitingGreeting = false;
+            setOrbSpeaking(isHeroSpeaking);
+          }
+        } else if (msg.type === "voice_idle" || msg.type === "voice_reconnecting") {
+          awaitingGreeting = false;
+          voiceReconnecting = msg.type === "voice_reconnecting";
+          activeBubble = { role: null, el: null };
+          stopPlayback();
+        } else if (msg.type === "voice_resumed") {
+          voiceReconnecting = false;
+          setOrbSpeaking(false);
         } else if (msg.type === "ping") {
           // Keepalive frame from server
         } else if (msg.type === "error") {
@@ -1555,7 +1574,8 @@
         }
       };
 
-      ws.onclose = (event) => {
+      socket.onclose = (event) => {
+        if (ws !== socket) return;
         if (!userEndedCall && reconnectAttempts < 3) {
           reconnectAttempts++;
           isConnected = false;
@@ -1570,10 +1590,10 @@
         if (!userEndedCall) {
           addSystemMsg("Connection closed. Please click Start Voice Call again.");
         }
-        stopCall(true);
+        stopCall(false);
       };
 
-      ws.onerror = () => {
+      socket.onerror = () => {
         // Handled by onclose reconnect logic
       };
     }
@@ -1600,7 +1620,7 @@
     }
 
     callBtn.addEventListener("click", () => {
-      if (isConnected) stopCall();
+      if (ws) stopCall();
       else if (!callCompleted) startCall();
     });
 
@@ -1608,6 +1628,9 @@
 
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
+      if (isMuted && ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "audio_stream_end" }));
+      }
       muteBtn.textContent = isMuted ? "Unmute" : "Mute";
       setOrbSpeaking(isHeroSpeaking, 0);
     });
