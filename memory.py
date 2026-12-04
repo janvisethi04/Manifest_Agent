@@ -1,7 +1,7 @@
 """
-Lightweight persistent user memory & session transcript store for Hero (Manifest 2027).
-Stores call transcripts and distills a warm, human summary (past proof, 2027 scene,
-future identity, and 6-facet context) so Hero remembers the user across sessions.
+Lightweight persistent user profile, questionnaire, transcript, and board store
+for Hero (Manifest 2027). Keyed by email (with fallback to user_name) so every
+user's context, memory, and Manifestation Board stay isolated.
 """
 import json
 import re
@@ -15,40 +15,103 @@ SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
 
 
-def _safe_user_key(user_name: Optional[str]) -> str:
-    raw = (user_name or "guest").strip().lower()
-    cleaned = re.sub(r"[^a-z0-9_-]+", "_", raw).strip("_")
+def _safe_user_key(user_id: Optional[str]) -> str:
+    raw = (user_id or "guest").strip().lower()
+    cleaned = re.sub(r"[^a-z0-9_.-]+", "_", raw).strip("_.")
     return cleaned or "guest"
 
 
-def load_user_memory(user_name: Optional[str]) -> Dict[str, Any]:
-    path = SESSIONS_DIR / f"{_safe_user_key(user_name)}.json"
+def _profile_path(user_id: Optional[str]) -> Path:
+    return SESSIONS_DIR / f"{_safe_user_key(user_id)}.json"
+
+
+def load_user_memory(user_id: Optional[str]) -> Dict[str, Any]:
+    """Load full user profile by email (or fallback user_name)."""
+    path = _profile_path(user_id)
     if not path.exists():
-        return {"user_name": user_name or "Guest", "summary": "", "sessions": []}
+        return {
+            "email": user_id if (user_id and "@" in user_id) else "",
+            "user_name": "" if (user_id and "@" in user_id) else (user_id or "Guest"),
+            "questionnaire": {},
+            "summary": "",
+            "sessions": [],
+            "board_data": None,
+            "miro_board_url": None,
+        }
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.setdefault("email", "")
+        data.setdefault("user_name", "Guest")
+        data.setdefault("questionnaire", {})
+        data.setdefault("summary", "")
+        data.setdefault("sessions", [])
+        data.setdefault("board_data", None)
+        data.setdefault("miro_board_url", None)
+        return data
     except Exception:
-        return {"user_name": user_name or "Guest", "summary": "", "sessions": []}
+        return {
+            "email": "",
+            "user_name": user_id or "Guest",
+            "questionnaire": {},
+            "summary": "",
+            "sessions": [],
+            "board_data": None,
+            "miro_board_url": None,
+        }
+
+
+def save_onboarding_profile(
+    email: str,
+    user_name: str,
+    questionnaire: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Save or update a user's email, name, and pre-call questionnaire."""
+    data = load_user_memory(email)
+    data["email"] = email.strip().lower()
+    if user_name and user_name.strip():
+        data["user_name"] = user_name.strip()
+    data["questionnaire"] = questionnaire or {}
+    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    _profile_path(email).write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return data
+
+
+def save_board_result(
+    user_id: Optional[str],
+    board_data: Dict[str, Any],
+    miro_board_url: Optional[str],
+) -> Dict[str, Any]:
+    """Persist extracted 6-facet board JSON and Miro board URL for the user."""
+    data = load_user_memory(user_id)
+    data["board_data"] = board_data
+    if miro_board_url:
+        data["miro_board_url"] = miro_board_url
+    data["board_updated_at"] = datetime.now(timezone.utc).isoformat()
+    _profile_path(user_id).write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return data
 
 
 def save_session_and_summarize(
     api_key: str,
-    user_name: Optional[str],
+    user_id: Optional[str],
     transcript: List[Dict[str, str]],
+    user_name: Optional[str] = None,
 ) -> Optional[str]:
     """Persist the call transcript and update the user's cross-session memory summary."""
     if not transcript or len(transcript) < 2:
         return None
 
-    key = _safe_user_key(user_name)
-    path = SESSIONS_DIR / f"{key}.json"
-    data = load_user_memory(user_name)
-    data["user_name"] = user_name or data.get("user_name") or "Guest"
+    data = load_user_memory(user_id)
+    if user_name and user_name.strip():
+        data["user_name"] = user_name.strip()
     data["sessions"].append({
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "transcript": transcript,
     })
-    # Keep last 10 sessions
     data["sessions"] = data["sessions"][-10:]
 
     convo_text = "\n".join(
@@ -79,5 +142,7 @@ def save_session_and_summarize(
         except Exception:
             pass
 
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    _profile_path(user_id).write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     return summary
