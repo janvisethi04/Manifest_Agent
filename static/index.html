@@ -819,6 +819,12 @@
     let isMuted = false;
     let userEndedCall = false;
     let reconnectAttempts = 0;
+    let reconnectTimer = null;
+    let voiceCallId = null;
+    let voiceSocketAttempt = 0;
+    let voiceWasReady = false;
+    let awaitingReply = false;
+    let receivedReplyAudio = false;
 
     let captureCtx = null;
     let micStream = null;
@@ -914,6 +920,7 @@
       if (isConnected) return;
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
+      voiceCallId = null;
       sessionTranscript = [];
       messagesEl.innerHTML = "";
       if (emptyState) {
@@ -1441,8 +1448,11 @@
     }
 
     function stopCall(fromUser = true) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       if (fromUser) {
         userEndedCall = true;
+        voiceCallId = null;
       }
       isConnected = false;
       awaitingGreeting = false;
@@ -1471,19 +1481,20 @@
       }
       if (ws) {
         try {
-          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
+          if (fromUser && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
           ws.close();
         } catch (_) {}
         ws = null;
       }
 
-      callBtn.textContent = "Start Voice Call";
+      callBtn.disabled = false;
+      callBtn.textContent = voiceCallId && voiceWasReady ? "Resume Call" : "Start Voice Call";
       callBtn.className = "btn-call";
       muteBtn.disabled = true;
       textInput.disabled = true;
       sendBtn.disabled = true;
-      nameInput.disabled = false;
-      voiceSelect.disabled = false;
+      nameInput.disabled = Boolean(voiceCallId && voiceWasReady);
+      voiceSelect.disabled = nameInput.disabled;
       statusText.textContent = "Ready to Begin";
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
@@ -1498,9 +1509,23 @@
       }
     }
 
+    function voiceHistorySnapshot() {
+      let remaining = 64000;
+      const snapshot = [];
+      for (let i = sessionTranscript.length - 1; i >= 0 && snapshot.length < 200 && remaining; i--) {
+        const turn = sessionTranscript[i];
+        const text = turn.text.slice(-remaining);
+        snapshot.push({ role: turn.role, text });
+        remaining -= text.length;
+      }
+      return snapshot.reverse();
+    }
+
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(`${proto}//${location.host}/ws/voice`);
+      const attempt = ++voiceSocketAttempt;
+      const resuming = voiceWasReady;
       ws = socket;
       socket.binaryType = "arraybuffer";
 
@@ -1510,19 +1535,28 @@
           voice: voiceSelect.value,
           user_name: nameInput.value.trim(),
           email: currentEmail,
+          call_id: voiceCallId,
+          attempt,
+          ...(resuming ? {
+            resume: true,
+            awaiting_reply: awaitingReply,
+            transcript: voiceHistorySnapshot(),
+          } : {}),
         }));
       };
 
       socket.onmessage = (event) => {
         if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
+          if (event.data.byteLength) receivedReplyAudio = true;
           playPcm24k(event.data);
           return;
         }
         const msg = JSON.parse(event.data);
         if (msg.type === "ready") {
           isConnected = true;
-          awaitingGreeting = true;
+          voiceWasReady = true;
+          awaitingGreeting = !msg.resumed;
           voiceReconnecting = false;
           reconnectAttempts = 0;
           callBtn.disabled = false;
@@ -1533,9 +1567,13 @@
           sendBtn.disabled = false;
           nameInput.disabled = true;
           voiceSelect.disabled = true;
-          statusText.textContent = "Hero is Greeting...";
           statusPill.classList.add("live");
+          setOrbSpeaking(false);
         } else if (msg.type === "transcript") {
+          if (msg.role === "user") {
+            awaitingReply = true;
+            receivedReplyAudio = false;
+          }
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
           const userMsgs = messagesEl.querySelectorAll(".msg.user");
@@ -1549,9 +1587,12 @@
             }
           }
         } else if (msg.type === "interrupted") {
+          receivedReplyAudio = false;
           stopPlayback();
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
+          if (receivedReplyAudio) awaitingReply = false;
+          receivedReplyAudio = false;
           activeBubble = { role: null, el: null };
           if (playerNode) playerNode.port.postMessage({ type: "flush" });
           if (awaitingGreeting) {
@@ -1567,28 +1608,36 @@
           voiceReconnecting = false;
           setOrbSpeaking(false);
         } else if (msg.type === "ping") {
-          // Keepalive frame from server
+          if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "pong" }));
         } else if (msg.type === "error") {
           addSystemMsg("Error: " + msg.message);
           stopCall(false);
         }
       };
 
-      socket.onclose = (event) => {
+      socket.onclose = () => {
         if (ws !== socket) return;
-        if (!userEndedCall && reconnectAttempts < 3) {
+        if (!userEndedCall && reconnectAttempts < 5) {
           reconnectAttempts++;
           isConnected = false;
+          awaitingGreeting = false;
+          receivedReplyAudio = false;
+          voiceReconnecting = true;
+          activeBubble = { role: null, el: null };
+          textInput.disabled = true;
+          sendBtn.disabled = true;
           stopPlayback();
-          statusText.textContent = "Reconnecting...";
-          addSystemMsg(`Connection dropped (code ${event.code || "unknown"}). Reconnecting (${reconnectAttempts}/3)...`);
-          setTimeout(() => {
-            if (!userEndedCall) connectWebSocket();
-          }, 1000);
+          const delay = 1000 * 2 ** (reconnectAttempts - 1) + Math.random() * 500;
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (ws === socket && !userEndedCall) connectWebSocket();
+          }, delay);
           return;
         }
         if (!userEndedCall) {
-          addSystemMsg("Connection closed. Please click Start Voice Call again.");
+          addSystemMsg(voiceWasReady
+            ? "Connection closed. Select Resume Call to pick up where you left off."
+            : "Connection closed. Please click Start Voice Call again.");
         }
         stopCall(false);
       };
@@ -1601,8 +1650,15 @@
     async function startCall() {
       userEndedCall = false;
       reconnectAttempts = 0;
-      sessionTranscript = [];
-      callTurnCount = 0;
+      if (!voiceCallId || !voiceWasReady) {
+        voiceCallId = crypto.randomUUID();
+        voiceSocketAttempt = 0;
+        voiceWasReady = false;
+        awaitingReply = false;
+        receivedReplyAudio = false;
+        sessionTranscript = [];
+        callTurnCount = 0;
+      }
       callBtn.disabled = true;
       statusText.textContent = "Connecting...";
 
@@ -1610,6 +1666,7 @@
         await initPlayer();
         await startMicCapture();
       } catch (err) {
+        stopCall(false);
         addSystemMsg("Mic permission denied or unavailable. Please allow microphone access.");
         callBtn.disabled = false;
         statusText.textContent = "Mic Error";
@@ -1642,6 +1699,8 @@
       stopPlayback();
       activeBubble = { role: null, el: null };
       appendTranscript("user", text);
+      awaitingReply = true;
+      receivedReplyAudio = false;
       activeBubble = { role: null, el: null };
       ws.send(JSON.stringify({ type: "text", text }));
       textInput.value = "";

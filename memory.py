@@ -122,6 +122,9 @@ def save_session_and_summarize(
     user_id: Optional[str],
     transcript: List[Dict[str, str]],
     user_name: Optional[str] = None,
+    *,
+    call_id: Optional[str] = None,
+    attempt: int = 1,
 ) -> Optional[str]:
     """Persist the call transcript and update the user's cross-session memory summary."""
     if not transcript or len(transcript) < 2:
@@ -131,8 +134,22 @@ def save_session_and_summarize(
         data = load_user_memory(user_id)
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
+        sessions = data["sessions"]
         session = {"timestamp": datetime.now(timezone.utc).isoformat(), "transcript": transcript}
-        data["sessions"] = [*data["sessions"], session][-10:]
+        if call_id is not None:
+            session.update(call_id=call_id, attempt=attempt)
+        existing_index = next(
+            (index for index, saved in enumerate(sessions) if call_id is not None and saved.get("call_id") == call_id),
+            None,
+        )
+        if existing_index is None:
+            data["sessions"] = [*sessions, session][-10:]
+        else:
+            existing = sessions[existing_index]
+            if existing.get("attempt", 1) >= attempt:
+                return data.get("summary")
+            session["timestamp"] = existing["timestamp"]
+            sessions[existing_index] = session
         _write_profile(user_id, data)
 
     convo_text = "\n".join(

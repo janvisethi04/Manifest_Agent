@@ -1,11 +1,15 @@
 import asyncio
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from google.genai import errors, types
 
+import memory
 import server
 
 
@@ -58,7 +62,7 @@ class VoiceRecoveryTests(unittest.TestCase):
         with (
             patch.object(server, "GEMINI_API_KEY", "test-key"),
             patch.object(server, "open_live_session", open_session),
-            patch.object(server, "save_session_and_summarize", side_effect=lambda *args: saved.set()) as save,
+            patch.object(server, "save_session_and_summarize", side_effect=lambda *args, **kwargs: saved.set()) as save,
             TestClient(server.app) as client,
         ):
             with client.websocket_connect("/ws/voice") as ws:
@@ -97,3 +101,71 @@ class VoiceRecoveryTests(unittest.TestCase):
             resumed_context.__aexit__.assert_awaited_once()
             save.assert_called_once()
             self.assertIn({"role": "user", "text": "I am back now."}, save.call_args.args[2])
+
+    def test_abnormal_browser_close_reopens_the_call_with_its_context(self):
+        call_id = str(uuid4())
+        initial = LiveSession()
+        resumed = LiveSession()
+        initial_closed = Event()
+        saved = Event()
+        anchor = "I named the studio Copper Fern."
+        history = [{"role": "hero", "text": " I heard you."}, {"role": "user", "text": anchor}]
+        open_session = AsyncMock(side_effect=[
+            (AsyncMock(), initial, "gemini-3.8-live"),
+            (AsyncMock(), resumed, "gemini-3.8-live"),
+        ])
+
+        def save_transcript(*args, **kwargs):
+            (initial_closed if kwargs["attempt"] == 1 else saved).set()
+
+        with (
+            patch.object(server, "GEMINI_API_KEY", "test-key"),
+            patch.object(server, "open_live_session", open_session),
+            patch.object(server, "save_session_and_summarize", side_effect=save_transcript) as save,
+            TestClient(server.app) as client,
+        ):
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id})
+                self.assertFalse(ws.receive_json()["resumed"])
+                self.assertEqual(ws.receive_json()["role"], "hero")
+                self.assertEqual(ws.receive_bytes(), b"\x01\x00")
+                self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.send_json({"type": "text", "text": anchor})
+                self.assertEqual(ws.receive_json()["role"], "hero")
+                self.assertEqual(ws.receive_bytes(), b"\x01\x00")
+                self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.close(code=1006)
+                ws.receive()
+                self.assertTrue(initial_closed.wait(2))
+
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({
+                    "type": "config", "call_id": call_id, "attempt": 2, "resume": True,
+                    "transcript": history, "awaiting_reply": False,
+                })
+                self.assertTrue(ws.receive_json()["resumed"])
+                question = "What did I name it?"
+                ws.send_json({"type": "text", "text": question})
+                self.assertEqual(ws.receive_json()["role"], "hero")
+                self.assertEqual(ws.receive_bytes(), b"\x01\x00")
+                self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+                self.assertTrue(saved.wait(2))
+
+        self.assertEqual(resumed.prompts, [question])
+        self.assertIn(anchor, open_session.await_args.args[1].system_instruction.parts[-1].text)
+        self.assertIn(anchor, save.call_args.args[2][1]["text"])
+        self.assertEqual(save.call_args.kwargs, {"call_id": call_id, "attempt": 2})
+
+    def test_latest_reconnect_transcript_supersedes_a_late_disconnected_save(self):
+        original = [{"role": "hero", "text": "Hello."}, {"role": "user", "text": "Copper Fern."}]
+        final = [*original, {"role": "hero", "text": "You chose Copper Fern."}]
+        with TemporaryDirectory() as directory, patch.object(memory, "SESSIONS_DIR", Path(directory)):
+            memory.save_session_and_summarize("", "test@example.com", original, call_id="call", attempt=1)
+            memory.save_session_and_summarize("", "test@example.com", final, call_id="call", attempt=2)
+            memory.save_session_and_summarize("", "test@example.com", original, call_id="call", attempt=1)
+            sessions = memory.load_user_memory("test@example.com")["sessions"]
+
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["transcript"], final)
