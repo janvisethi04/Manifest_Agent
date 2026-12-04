@@ -494,6 +494,159 @@
       font-size: 1rem;
       padding: 0;
     }
+
+    /* Onboarding Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+    }
+
+    .modal-step-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      color: var(--indigo);
+      background: #eef2ff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .modal-card h2 {
+      font-size: 1.24rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .modal-sub {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .field-group {
+      margin-bottom: 13px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+
+    .field-input, .field-textarea {
+      width: 100%;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      color: var(--text);
+      outline: none;
+    }
+
+    .field-input:focus, .field-textarea:focus {
+      border-color: var(--indigo);
+      background: #fff;
+    }
+
+    .field-textarea {
+      min-height: 60px;
+      resize: vertical;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn-ghost {
+      background: var(--surface-soft);
+      color: var(--muted);
+      padding: 11px 16px;
+      border: 1px solid var(--border);
+    }
+
+    .modal-error {
+      color: var(--danger);
+      font-size: 0.82rem;
+      margin-top: 8px;
+      display: none;
+    }
+
+    /* Post-Call Manifestation Board Card */
+    .board-card {
+      margin-top: 10px;
+      padding: 16px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #f5f3ff 0%, #ecfeff 100%);
+      border: 1px solid rgba(99, 102, 241, 0.2);
+    }
+
+    .board-card h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #1e1b4b;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .board-grid { grid-template-columns: 1fr; }
+    }
+
+    .board-facet {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 0.79rem;
+      line-height: 1.4;
+    }
+
+    .board-facet strong {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--indigo);
+      margin-bottom: 2px;
+    }
   </style>
 </head>
 <body>
@@ -557,6 +710,11 @@
             <option value="Charon">Charon (Grounded)</option>
           </select>
         </div>
+        <div style="text-align:center;">
+          <button id="editOnboardingBtn" type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-radius:999px;">
+            Edit 2026–2027 Reflection
+          </button>
+        </div>
       </div>
     </section>
 
@@ -576,6 +734,67 @@
       </form>
     </section>
   </main>
+
+  <!-- 2-Step Email & Questionnaire Modal -->
+  <div id="onboardingModal" class="modal-backdrop">
+    <div class="modal-card">
+      <!-- Step 1: Email -->
+      <div id="stepEmail">
+        <span class="modal-step-tag">STEP 1 OF 2 · YOUR PRIVATE SPACE</span>
+        <h2>Before we dream out loud</h2>
+        <p class="modal-sub">Enter your email so Hero remembers your 2026–2027 story and saves your personal Manifestation Board.</p>
+        <form id="emailForm">
+          <div class="field-group">
+            <label for="emailInput">Email Address</label>
+            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" required />
+          </div>
+          <div id="emailError" class="modal-error">Please enter a valid email address.</div>
+          <div class="modal-actions">
+            <button id="skipModalBtn" type="button" class="btn-ghost">Skip for now</button>
+            <button id="emailNextBtn" type="submit" class="btn-call" style="flex:0 0 auto; padding:11px 22px;">Next →</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Step 2: 2026 & 2027 Questionnaire -->
+      <div id="stepQuestions" style="display:none;">
+        <span class="modal-step-tag">STEP 2 OF 2 · QUICK REFLECTION</span>
+        <h2>Share a little context for Hero</h2>
+        <p class="modal-sub">Short, honest answers are perfect—this helps Hero know you before the call begins and build your Miro board.</p>
+        <form id="questionnaireForm">
+          <div class="field-group">
+            <label for="qName">What should Hero call you?</label>
+            <input id="qName" class="field-input" type="text" placeholder="Your first name" required />
+          </div>
+          <div class="field-group">
+            <label for="qPride2026">1. What's one moment from 2026 you're proud of (or got through)?</label>
+            <textarea id="qPride2026" class="field-textarea" placeholder="Even something quiet or tough you handled..."></textarea>
+          </div>
+          <div class="field-group">
+            <label for="qMeaning2027">2. What do you want 2027 to feel like or stand for?</label>
+            <textarea id="qMeaning2027" class="field-textarea" placeholder="Peace, building your own thing, deeper relationships..."></textarea>
+          </div>
+          <div class="field-group">
+            <label for="qPeople">3. Who are the key people around you in this (family, friends, mentors)?</label>
+            <input id="qPeople" class="field-input" type="text" placeholder="e.g. my sister, cousins, a mentor..." />
+          </div>
+          <div class="field-group">
+            <label for="qTime">4. When do you feel your best energy (mornings, late nights, weekends)?</label>
+            <input id="qTime" class="field-input" type="text" placeholder="e.g. quiet Sunday mornings before 10 AM" />
+          </div>
+          <div class="field-group">
+            <label for="qFriction">5. What doubt or habit held you back in 2026?</label>
+            <input id="qFriction" class="field-input" type="text" placeholder="e.g. overthinking, waiting for the right time..." />
+          </div>
+          <div id="qError" class="modal-error">Could not save your reflection. Please try again.</div>
+          <div class="modal-actions">
+            <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
+            <button id="startCallFromModalBtn" type="submit" class="btn-call" style="flex:1;">Start the Call →</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 
   <script>
     const callBtn = document.getElementById("callBtn");
@@ -612,6 +831,120 @@
     let awaitingGreeting = false;
 
     let activeBubble = { role: null, el: null };
+    let currentEmail = "";
+    let callTurnCount = 0;
+    let sessionTranscript = [];
+
+    const onboardingModal = document.getElementById("onboardingModal");
+    const stepEmail = document.getElementById("stepEmail");
+    const stepQuestions = document.getElementById("stepQuestions");
+    const emailForm = document.getElementById("emailForm");
+    const emailInput = document.getElementById("emailInput");
+    const emailError = document.getElementById("emailError");
+    const emailNextBtn = document.getElementById("emailNextBtn");
+    const skipModalBtn = document.getElementById("skipModalBtn");
+    const questionnaireForm = document.getElementById("questionnaireForm");
+    const qName = document.getElementById("qName");
+    const qPride2026 = document.getElementById("qPride2026");
+    const qMeaning2027 = document.getElementById("qMeaning2027");
+    const qPeople = document.getElementById("qPeople");
+    const qTime = document.getElementById("qTime");
+    const qFriction = document.getElementById("qFriction");
+    const qError = document.getElementById("qError");
+    const qBackBtn = document.getElementById("qBackBtn");
+    const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
+    const editOnboardingBtn = document.getElementById("editOnboardingBtn");
+
+    editOnboardingBtn.addEventListener("click", () => {
+      if (isConnected) return;
+      stepEmail.style.display = currentEmail ? "none" : "block";
+      stepQuestions.style.display = currentEmail ? "block" : "none";
+      onboardingModal.classList.remove("hidden");
+    });
+
+    skipModalBtn.addEventListener("click", () => {
+      onboardingModal.classList.add("hidden");
+    });
+
+    qBackBtn.addEventListener("click", () => {
+      stepQuestions.style.display = "none";
+      stepEmail.style.display = "block";
+    });
+
+    emailForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      emailError.style.display = "none";
+      const email = emailInput.value.trim().toLowerCase();
+      if (!email || !email.includes("@")) {
+        emailError.style.display = "block";
+        return;
+      }
+      currentEmail = email;
+      emailNextBtn.disabled = true;
+      emailNextBtn.textContent = "Loading...";
+      try {
+        const res = await fetch(`/api/user/${encodeURIComponent(email)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.user_name) {
+            qName.value = data.user_name;
+            nameInput.value = data.user_name;
+          }
+          const q = data.questionnaire || {};
+          if (q.pride_2026) qPride2026.value = q.pride_2026;
+          if (q.meaning_2027) qMeaning2027.value = q.meaning_2027;
+          if (q.people_support) qPeople.value = q.people_support;
+          if (q.time_energy) qTime.value = q.time_energy;
+          if (q.friction_blocker) qFriction.value = q.friction_blocker;
+          memoryBadge.style.display = data.has_memory ? "inline-block" : "none";
+        }
+      } catch (_) {}
+      emailNextBtn.disabled = false;
+      emailNextBtn.textContent = "Next →";
+      stepEmail.style.display = "none";
+      stepQuestions.style.display = "block";
+    });
+
+    questionnaireForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      qError.style.display = "none";
+      const userName = qName.value.trim();
+      if (!userName) {
+        qError.textContent = "Please enter your name.";
+        qError.style.display = "block";
+        return;
+      }
+      nameInput.value = userName;
+      startCallFromModalBtn.disabled = true;
+      startCallFromModalBtn.textContent = "Starting Call...";
+
+      try {
+        const res = await fetch("/api/onboarding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: currentEmail,
+            user_name: userName,
+            questionnaire: {
+              pride_2026: qPride2026.value.trim(),
+              meaning_2027: qMeaning2027.value.trim(),
+              people_support: qPeople.value.trim(),
+              time_energy: qTime.value.trim(),
+              friction_blocker: qFriction.value.trim(),
+            },
+          }),
+        });
+        if (!res.ok) throw new Error("Failed to save onboarding");
+        onboardingModal.classList.add("hidden");
+        startCallFromModalBtn.disabled = false;
+        startCallFromModalBtn.textContent = "Start the Call →";
+        startCall();
+      } catch (err) {
+        qError.style.display = "block";
+        startCallFromModalBtn.disabled = false;
+        startCallFromModalBtn.textContent = "Start the Call →";
+      }
+    });
 
     nameInput.addEventListener("blur", async () => {
       const name = nameInput.value.trim();
@@ -644,6 +977,12 @@
     function appendTranscript(role, text) {
       if (!text) return;
       hideEmpty();
+      if (sessionTranscript.length > 0 && sessionTranscript[sessionTranscript.length - 1].role === role) {
+        sessionTranscript[sessionTranscript.length - 1].text += text;
+      } else {
+        sessionTranscript.push({ role, text });
+        callTurnCount++;
+      }
       if (activeBubble.role === role && activeBubble.el) {
         activeBubble.el.textContent += text;
       } else {
@@ -654,6 +993,58 @@
         activeBubble = { role, el: div };
       }
       messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function renderManifestationBoard() {
+      const userId = currentEmail || nameInput.value.trim();
+      if (!userId || sessionTranscript.length < 2) return;
+
+      const card = document.createElement("div");
+      card.className = "board-card";
+      card.innerHTML = `<h3>✨ Creating your 2027 Manifestation Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Synthesizing your reflection and conversation into 6 facets.</p>`;
+      messagesEl.appendChild(card);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      try {
+        const res = await fetch("/api/board/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: currentEmail || null,
+            user_name: nameInput.value.trim() || null,
+            transcript: sessionTranscript,
+          }),
+        });
+        if (!res.ok) throw new Error("Board generation failed");
+        const data = await res.json();
+        const b = data.board_data || {};
+        const f = b.facets || {};
+
+        let linkHtml = "";
+        if (data.miro_board_url) {
+          linkHtml = `<div style="margin:10px 0;"><a href="${data.miro_board_url}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 16px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;font-size:0.84rem;font-weight:600;text-decoration:none;">Open Your Miro Board →</a></div>`;
+        } else {
+          linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">Board preview ready (add MIRO_ACCESS_TOKEN on server to auto-publish to Miro).</p>`;
+        }
+
+        card.innerHTML = `
+          <h3>✨ ${b.user_name || "Your"}'s 2027 Board — "${b.character_name || ""}"</h3>
+          <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${b.movie_scene || ""}</p>
+          <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${b.grounding_story || ""}</p>
+          ${linkHtml}
+          <div class="board-grid">
+            <div class="board-facet"><strong>1. Meaning & Horizon</strong>${f.meaning_and_horizon || ""}</div>
+            <div class="board-facet"><strong>2. People & Support</strong>${f.people_and_authority || ""}</div>
+            <div class="board-facet"><strong>3. Time & Energy</strong>${f.time_and_energy || ""}</div>
+            <div class="board-facet"><strong>4. Thinking Habits</strong>${f.thinking_habits || ""}</div>
+            <div class="board-facet"><strong>5. Unknowns & Next Step</strong>${f.unknowns_and_edges || ""}</div>
+            <div class="board-facet"><strong>6. Friction & Reality</strong>${f.friction_and_reality || ""}</div>
+          </div>
+        `;
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      } catch (err) {
+        card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
+      }
     }
 
     function updateWave(level) {
@@ -1001,6 +1392,9 @@
       statusText.textContent = "Ready to Begin";
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
+      if (fromUser && sessionTranscript.length >= 2) {
+        renderManifestationBoard();
+      }
     }
 
     function connectWebSocket() {
@@ -1013,6 +1407,7 @@
           type: "config",
           voice: voiceSelect.value,
           user_name: nameInput.value.trim(),
+          email: currentEmail,
         }));
       };
 
@@ -1042,6 +1437,12 @@
           const userMsgs = messagesEl.querySelectorAll(".msg.user");
           if (userMsgs.length > 0) {
             userMsgs[userMsgs.length - 1].textContent = msg.text;
+          }
+          for (let i = sessionTranscript.length - 1; i >= 0; i--) {
+            if (sessionTranscript[i].role === "user") {
+              sessionTranscript[i].text = msg.text;
+              break;
+            }
           }
         } else if (msg.type === "interrupted") {
           stopPlayback();
@@ -1083,6 +1484,8 @@
     async function startCall() {
       userEndedCall = false;
       reconnectAttempts = 0;
+      sessionTranscript = [];
+      callTurnCount = 0;
       callBtn.disabled = true;
       statusText.textContent = "Connecting...";
 
