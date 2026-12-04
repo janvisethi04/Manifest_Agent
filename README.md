@@ -21,4 +21,4 @@ A real-time, human-like Speech-to-Speech manifestation companion powered by **Ge
 
 Set `MIRO_ACCESS_TOKEN` with the Miro `boards:write` scope in the server environment. Hero uses the existing `GEMINI_API_KEY` for the two images. The Gemini project must have access to the image model, which defaults to `gemini-3.1-flash-image`. Set `GEMINI_IMAGE_MODEL` to override it with a compatible Gemini image model.
 
-If the image model has no available quota or fails, Hero uses the Gemini text model to create personalized illustrations, renders them as PNGs, and uploads them to Miro. The editable cards remain available if an image still cannot be published. The app shows a preview if Miro publishing fails.
+If the image model has no available quota or fails, Hero draws the scene and fictional avatar locally as PNGs, using the goal theme and explicitly mentioned outfit colors. This fallback uses no image-generation quota. The editable cards remain available if an image still cannot be published. The app shows a preview if Miro publishing fails.

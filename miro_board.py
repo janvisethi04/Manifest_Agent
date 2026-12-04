@@ -256,7 +256,12 @@ def _add_board_images(
                 generation_errors[kind] = f"{kind}: {detail}"
                 logger.warning("Using illustration fallback for %s (%s)", kind, detail)
 
-    fallback = generate_illustrations(api_key, context, tuple(generation_errors)) if generation_errors else {}
+    fallback = {}
+    if generation_errors:
+        try:
+            fallback = generate_illustrations(context, tuple(generation_errors))
+        except (RuntimeError, ValueError) as exc:
+            logger.warning("Could not render local artwork (%s)", type(exc).__name__)
     for kind, image in fallback.items():
         images[kind] = (image, "image/png")
 

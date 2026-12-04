@@ -94,17 +94,9 @@ class MiroPublicationTests(unittest.TestCase):
         class QuotaError(Exception):
             code = 429
 
-        svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle fill="#6D42B2" cx="100" cy="100" r="60"/></svg>'
-        with patch.object(miro_board, "_generate_image", side_effect=QuotaError()), \
-                patch.object(board_artwork.genai, "Client") as factory:
-            sdk = factory.return_value.__enter__.return_value
-            sdk.models.generate_content.return_value = SimpleNamespace(
-                text=json.dumps({"scene": svg, "avatar": svg})
-            )
+        with patch.object(miro_board, "_generate_image", side_effect=QuotaError()):
             publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
 
-        self.assertEqual(sdk.models.generate_content.call_count, 1)
-        self.assertIn("Saturday pottery classes", sdk.models.generate_content.call_args.kwargs["contents"])
         self.assertEqual(publication.images_added, ("scene", "avatar"))
         self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
         self.assertEqual(publication.image_errors, ())
@@ -112,13 +104,12 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertTrue(all(image.startswith(b"\x89PNG\r\n\x1a\n") for image in uploads))
         self.assertEqual([unpack(">II", image[16:24]) for image in uploads], [(900, 600), (720, 720)])
 
-    def test_renderer_rejects_unsupported_elements_and_external_paint(self):
-        for drawing in (
-            '<svg><text x="0">Unsupported element</text></svg>',
-            '<svg><rect fill="url(https://example.com/paint)" width="100" height="100"/></svg>',
-        ):
-            with self.subTest(drawing=drawing), self.assertRaises(ValueError):
-                board_artwork._render_png(drawing, (100, 100))
+    def test_local_artwork_changes_with_the_goal_and_mentioned_outfit_color(self):
+        pottery = board_artwork.generate_illustrations("Pottery classes in a blue apron", ("scene", "avatar"))
+        music = board_artwork.generate_illustrations("Music and guitar", ("scene",))
+        green = board_artwork.generate_illustrations("Pottery classes in a green apron", ("avatar",))
+        self.assertNotEqual(pottery["scene"], music["scene"])
+        self.assertNotEqual(pottery["avatar"], green["avatar"])
 
     def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
         response = SimpleNamespace(parts=[
