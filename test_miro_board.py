@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from struct import unpack
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
+import board_artwork
 import memory
 import miro_board
 import server
@@ -80,12 +82,43 @@ class MiroPublicationTests(unittest.TestCase):
                 raise ValueError("No image")
             return b"avatar", "image/jpeg"
 
-        with patch.object(miro_board, "_generate_image", side_effect=generate):
+        with patch.object(miro_board, "_generate_image", side_effect=generate), \
+                patch.object(miro_board, "generate_illustrations", return_value={}):
             publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
         self.assertEqual(publication.images_added, ("avatar",))
         self.assertEqual(publication.image_errors, ("scene: ValueError",))
         self.assertEqual(self.post.call_args.kwargs["files"]["resource"][0], "avatar.jpg")
         self.http.delete.assert_not_called()
+
+    def test_image_quota_failure_uploads_personalized_fallback_artwork(self):
+        class QuotaError(Exception):
+            code = 429
+
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle fill="#6D42B2" cx="100" cy="100" r="60"/></svg>'
+        with patch.object(miro_board, "_generate_image", side_effect=QuotaError()), \
+                patch.object(board_artwork.genai, "Client") as factory:
+            sdk = factory.return_value.__enter__.return_value
+            sdk.models.generate_content.return_value = SimpleNamespace(
+                text=json.dumps({"scene": svg, "avatar": svg})
+            )
+            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
+
+        self.assertEqual(sdk.models.generate_content.call_count, 1)
+        self.assertIn("Saturday pottery classes", sdk.models.generate_content.call_args.kwargs["contents"])
+        self.assertEqual(publication.images_added, ("scene", "avatar"))
+        self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
+        self.assertEqual(publication.image_errors, ())
+        uploads = [call.kwargs["files"]["resource"][1] for call in self.post.call_args_list[-2:]]
+        self.assertTrue(all(image.startswith(b"\x89PNG\r\n\x1a\n") for image in uploads))
+        self.assertEqual([unpack(">II", image[16:24]) for image in uploads], [(900, 600), (720, 720)])
+
+    def test_renderer_rejects_unsupported_elements_and_external_paint(self):
+        for drawing in (
+            '<svg><text x="0">Unsupported element</text></svg>',
+            '<svg><rect fill="url(https://example.com/paint)" width="100" height="100"/></svg>',
+        ):
+            with self.subTest(drawing=drawing), self.assertRaises(ValueError):
+                board_artwork._render_png(drawing, (100, 100))
 
     def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
         response = SimpleNamespace(parts=[

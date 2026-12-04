@@ -13,6 +13,8 @@ import requests
 from google import genai
 from google.genai import types
 
+from board_artwork import generate_illustrations
+
 logger = logging.getLogger("hero-miro")
 
 MIRO_API_BASE = "https://api.miro.com/v2"
@@ -27,6 +29,7 @@ class BoardPublication:
     url: str
     images_added: tuple[str, ...]
     image_errors: tuple[str, ...] = ()
+    illustrated_images: tuple[str, ...] = ()
 
 
 class MiroRequestError(requests.HTTPError):
@@ -217,7 +220,7 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
 
 def _add_board_images(
     session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any], api_key: str
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
     identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
     meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
@@ -235,37 +238,56 @@ def _add_board_images(
         "or other personal traits. No lettering or collage. " + context
     )
 
-    added = []
-    errors = []
+    images = {}
+    generation_errors = {}
     with ThreadPoolExecutor(max_workers=2) as executor:
-        scene_future = executor.submit(_generate_image, api_key, scene_prompt, "3:2")
-        avatar_future = executor.submit(_generate_image, api_key, avatar_prompt, "1:1")
-        for kind, label, alt, future, x, width, height in (
-            ("scene", "2027 goal scene", "Illustration of the setting for this vision", scene_future, 700, 1230, 820),
-            ("avatar", "Future-self avatar", "Fictional portrait of the future self", avatar_future, 2700, 820, 820),
-        ):
+        pending = {
+            "scene": executor.submit(_generate_image, api_key, scene_prompt, "3:2"),
+            "avatar": executor.submit(_generate_image, api_key, avatar_prompt, "1:1"),
+        }
+        for kind, future in pending.items():
             try:
-                image, mime_type = future.result()
-                metadata = {
-                    "data": {"title": label, "altText": alt},
-                    "position": {"x": x, "y": 690},
-                    "geometry": {"width": width, "height": height},
-                    "parent": {"id": frame_id},
-                }
-                extension = "png" if mime_type == "image/png" else "jpg"
-                _miro_post(session, f"{board_path}/images", files={
-                    "data": (None, json.dumps(metadata), "application/json"),
-                    "resource": (f"{kind}.{extension}", image, mime_type),
-                })
-                added.append(kind)
+                images[kind] = future.result()
             except Exception as exc:
-                logger.warning("Miro %s artwork unavailable: %s", kind, exc)
-                detail = str(exc) if isinstance(exc, MiroRequestError) else type(exc).__name__
+                detail = type(exc).__name__
                 code = getattr(exc, "code", None)
                 if isinstance(code, int):
                     detail += f" (HTTP {code})"
-                errors.append(f"{kind}: {detail}")
-    return tuple(added), tuple(errors)
+                generation_errors[kind] = f"{kind}: {detail}"
+                logger.warning("Using illustration fallback for %s (%s)", kind, detail)
+
+    fallback = generate_illustrations(api_key, context, tuple(generation_errors)) if generation_errors else {}
+    for kind, image in fallback.items():
+        images[kind] = (image, "image/png")
+
+    added = []
+    errors = []
+    for kind, label, alt, x, width in (
+        ("scene", "2027 goal scene", "Illustration of the setting for this vision", 700, 1230),
+        ("avatar", "Future-self avatar", "Fictional portrait of the future self", 2700, 820),
+    ):
+        if kind not in images:
+            errors.append(generation_errors[kind])
+            continue
+        image, mime_type = images[kind]
+        metadata = {
+            "data": {"title": label, "altText": alt},
+            "position": {"x": x, "y": 690},
+            "geometry": {"width": width},
+            "parent": {"id": frame_id},
+        }
+        extension = "png" if mime_type == "image/png" else "jpg"
+        try:
+            _miro_post(session, f"{board_path}/images", files={
+                "data": (None, json.dumps(metadata), "application/json"),
+                "resource": (f"{kind}.{extension}", image, mime_type),
+            })
+            added.append(kind)
+        except (requests.RequestException, ValueError) as exc:
+            detail = str(exc) if isinstance(exc, MiroRequestError) else type(exc).__name__
+            errors.append(f"{kind}: {detail}")
+    illustrated = tuple(kind for kind in added if kind in fallback)
+    return tuple(added), tuple(errors), illustrated
 
 
 def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str = "") -> BoardPublication:
@@ -297,9 +319,9 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
             except requests.RequestException:
                 logger.warning("Could not remove an incomplete Miro board %s", board_id)
             raise
-        images_added, image_errors = _add_board_images(
+        images_added, image_errors, illustrated = _add_board_images(
             session, board_path, frame_id, board_data, api_key
-        ) if api_key else ((), ())
+        ) if api_key else ((), (), ())
 
     url = board.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
-    return BoardPublication(url, images_added, image_errors)
+    return BoardPublication(url, images_added, image_errors, illustrated)

@@ -101,6 +101,7 @@ def save_board_result(
     miro_images_added: Optional[List[str]] = None,
     fingerprint: Optional[str] = None,
     miro_image_errors: Optional[List[str]] = None,
+    miro_illustrated_images: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Persist extracted 6-facet board JSON and Miro board URL for the user."""
     with profile_lock:
@@ -109,6 +110,7 @@ def save_board_result(
         data["miro_board_url"] = miro_board_url
         data["miro_images_added"] = miro_images_added
         data["miro_image_errors"] = miro_image_errors
+        data["miro_illustrated_images"] = miro_illustrated_images
         data["board_fingerprint"] = fingerprint
         data["board_updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(user_id, data)

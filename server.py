@@ -157,6 +157,7 @@ async def generate_board(payload: BoardGeneratePayload):
             "miro_board_url": profile.get("miro_board_url"),
             "miro_images_added": profile.get("miro_images_added"),
             "miro_image_errors": profile.get("miro_image_errors"),
+            "miro_illustrated_images": profile.get("miro_illustrated_images"),
             "miro_configured": bool(MIRO_ACCESS_TOKEN),
             "miro_error": None,
         }
@@ -183,6 +184,7 @@ async def _publish_board(
     miro_url = None
     miro_images_added = None
     miro_image_errors = None
+    miro_illustrated_images = None
     miro_error = None
     if MIRO_ACCESS_TOKEN:
         try:
@@ -190,19 +192,23 @@ async def _publish_board(
             miro_url = published.url
             miro_images_added = list(published.images_added)
             miro_image_errors = list(published.image_errors)
+            miro_illustrated_images = list(published.illustrated_images)
         except MiroRequestError as exc:
             miro_error = str(exc)
         except Exception as exc:
             logger.warning("Miro board creation failed: %s", exc)
             miro_error = "Could not publish the editable board to Miro."
 
-    save_board_result(user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors)
+    save_board_result(
+        user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors, miro_illustrated_images
+    )
     return {
         "status": "ok",
         "board_data": board_data,
         "miro_board_url": miro_url,
         "miro_images_added": miro_images_added,
         "miro_image_errors": miro_image_errors,
+        "miro_illustrated_images": miro_illustrated_images,
         "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "miro_error": miro_error,
     }
