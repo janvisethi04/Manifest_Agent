@@ -711,8 +711,8 @@
           </select>
         </div>
         <div style="text-align:center;">
-          <button id="editOnboardingBtn" type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-radius:999px;">
-            Edit 2026–2027 Reflection
+          <button id="editOnboardingBtn" type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-radius:999px; display:none;">
+            Start New Session
           </button>
         </div>
       </div>
@@ -749,8 +749,7 @@
             <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" required />
           </div>
           <div id="emailError" class="modal-error">Please enter a valid email address.</div>
-          <div class="modal-actions">
-            <button id="skipModalBtn" type="button" class="btn-ghost">Skip for now</button>
+          <div class="modal-actions" style="justify-content:flex-end;">
             <button id="emailNextBtn" type="submit" class="btn-call" style="flex:0 0 auto; padding:11px 22px;">Next →</button>
           </div>
         </form>
@@ -842,7 +841,6 @@
     const emailInput = document.getElementById("emailInput");
     const emailError = document.getElementById("emailError");
     const emailNextBtn = document.getElementById("emailNextBtn");
-    const skipModalBtn = document.getElementById("skipModalBtn");
     const questionnaireForm = document.getElementById("questionnaireForm");
     const qName = document.getElementById("qName");
     const qPride2026 = document.getElementById("qPride2026");
@@ -855,15 +853,78 @@
     const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
     const editOnboardingBtn = document.getElementById("editOnboardingBtn");
 
+    const VISIT_KEY = "hero_visit_state";
+    let callCompleted = false;
+
+    function saveVisitState(extra = {}) {
+      try {
+        const prev = JSON.parse(sessionStorage.getItem(VISIT_KEY) || "{}");
+        sessionStorage.setItem(VISIT_KEY, JSON.stringify({
+          ...prev,
+          email: currentEmail,
+          userName: nameInput.value.trim(),
+          callCompleted,
+          transcript: sessionTranscript,
+          ...extra,
+        }));
+      } catch (_) {}
+    }
+
+    function restoreVisitState() {
+      try {
+        const raw = sessionStorage.getItem(VISIT_KEY);
+        if (!raw) return;
+        const st = JSON.parse(raw);
+        if (!st || !st.email) return;
+
+        currentEmail = st.email;
+        if (st.userName) nameInput.value = st.userName;
+        onboardingModal.classList.add("hidden");
+
+        if (Array.isArray(st.transcript) && st.transcript.length > 0) {
+          hideEmpty();
+          sessionTranscript = st.transcript;
+          st.transcript.forEach((t) => {
+            const div = document.createElement("div");
+            div.className = `msg ${t.role}`;
+            div.textContent = t.text;
+            messagesEl.appendChild(div);
+          });
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        if (st.callCompleted) {
+          callCompleted = true;
+          callBtn.disabled = true;
+          callBtn.textContent = "Call Completed";
+          callBtn.className = "btn-call";
+          statusText.textContent = "Session Complete";
+          editOnboardingBtn.style.display = "inline-block";
+          if (st.boardData) {
+            renderBoardCardFromData(st.boardData, st.miroBoardUrl);
+          }
+        }
+      } catch (_) {}
+    }
+
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
-      stepEmail.style.display = currentEmail ? "none" : "block";
-      stepQuestions.style.display = currentEmail ? "block" : "none";
+      sessionStorage.removeItem(VISIT_KEY);
+      callCompleted = false;
+      sessionTranscript = [];
+      messagesEl.innerHTML = "";
+      if (emptyState) {
+        emptyState.style.display = "block";
+        messagesEl.appendChild(emptyState);
+      }
+      callBtn.disabled = false;
+      callBtn.textContent = "Start Voice Call";
+      callBtn.className = "btn-call";
+      statusText.textContent = "Ready to Begin";
+      editOnboardingBtn.style.display = "none";
+      stepEmail.style.display = "block";
+      stepQuestions.style.display = "none";
       onboardingModal.classList.remove("hidden");
-    });
-
-    skipModalBtn.addEventListener("click", () => {
-      onboardingModal.classList.add("hidden");
     });
 
     qBackBtn.addEventListener("click", () => {
@@ -935,6 +996,8 @@
           }),
         });
         if (!res.ok) throw new Error("Failed to save onboarding");
+        callCompleted = false;
+        saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null });
         onboardingModal.classList.add("hidden");
         startCallFromModalBtn.disabled = false;
         startCallFromModalBtn.textContent = "Start the Call →";
@@ -995,6 +1058,36 @@
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
+    function renderBoardCardFromData(b, miroUrl, targetCard = null) {
+      const card = targetCard || document.createElement("div");
+      card.className = "board-card";
+      const f = (b && b.facets) || {};
+      let linkHtml = "";
+      if (miroUrl) {
+        linkHtml = `<div style="margin:10px 0;"><a href="${miroUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 16px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;font-size:0.84rem;font-weight:600;text-decoration:none;">Open Your Miro Board →</a></div>`;
+      } else {
+        linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">Board preview ready (add MIRO_ACCESS_TOKEN on server to auto-publish to Miro).</p>`;
+      }
+      card.innerHTML = `
+        <h3>✨ ${(b && b.user_name) || "Your"}'s 2027 Board — "${(b && b.character_name) || ""}"</h3>
+        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${(b && b.movie_scene) || ""}</p>
+        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${(b && b.grounding_story) || ""}</p>
+        ${linkHtml}
+        <div class="board-grid">
+          <div class="board-facet"><strong>1. Meaning & Horizon</strong>${f.meaning_and_horizon || ""}</div>
+          <div class="board-facet"><strong>2. People & Support</strong>${f.people_and_authority || ""}</div>
+          <div class="board-facet"><strong>3. Time & Energy</strong>${f.time_and_energy || ""}</div>
+          <div class="board-facet"><strong>4. Thinking Habits</strong>${f.thinking_habits || ""}</div>
+          <div class="board-facet"><strong>5. Unknowns & Next Step</strong>${f.unknowns_and_edges || ""}</div>
+          <div class="board-facet"><strong>6. Friction & Reality</strong>${f.friction_and_reality || ""}</div>
+        </div>
+      `;
+      if (!targetCard) {
+        messagesEl.appendChild(card);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    }
+
     async function renderManifestationBoard() {
       const userId = currentEmail || nameInput.value.trim();
       if (!userId || sessionTranscript.length < 2) return;
@@ -1018,29 +1111,8 @@
         if (!res.ok) throw new Error("Board generation failed");
         const data = await res.json();
         const b = data.board_data || {};
-        const f = b.facets || {};
-
-        let linkHtml = "";
-        if (data.miro_board_url) {
-          linkHtml = `<div style="margin:10px 0;"><a href="${data.miro_board_url}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 16px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;font-size:0.84rem;font-weight:600;text-decoration:none;">Open Your Miro Board →</a></div>`;
-        } else {
-          linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">Board preview ready (add MIRO_ACCESS_TOKEN on server to auto-publish to Miro).</p>`;
-        }
-
-        card.innerHTML = `
-          <h3>✨ ${b.user_name || "Your"}'s 2027 Board — "${b.character_name || ""}"</h3>
-          <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${b.movie_scene || ""}</p>
-          <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${b.grounding_story || ""}</p>
-          ${linkHtml}
-          <div class="board-grid">
-            <div class="board-facet"><strong>1. Meaning & Horizon</strong>${f.meaning_and_horizon || ""}</div>
-            <div class="board-facet"><strong>2. People & Support</strong>${f.people_and_authority || ""}</div>
-            <div class="board-facet"><strong>3. Time & Energy</strong>${f.time_and_energy || ""}</div>
-            <div class="board-facet"><strong>4. Thinking Habits</strong>${f.thinking_habits || ""}</div>
-            <div class="board-facet"><strong>5. Unknowns & Next Step</strong>${f.unknowns_and_edges || ""}</div>
-            <div class="board-facet"><strong>6. Friction & Reality</strong>${f.friction_and_reality || ""}</div>
-          </div>
-        `;
+        renderBoardCardFromData(b, data.miro_board_url, card);
+        saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null });
         messagesEl.scrollTop = messagesEl.scrollHeight;
       } catch (err) {
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
@@ -1393,6 +1465,12 @@
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
       if (fromUser && sessionTranscript.length >= 2) {
+        callCompleted = true;
+        callBtn.disabled = true;
+        callBtn.textContent = "Call Completed";
+        statusText.textContent = "Session Complete";
+        editOnboardingBtn.style.display = "inline-block";
+        saveVisitState({ callCompleted: true });
         renderManifestationBoard();
       }
     }
@@ -1504,8 +1582,10 @@
 
     callBtn.addEventListener("click", () => {
       if (isConnected) stopCall();
-      else startCall();
+      else if (!callCompleted) startCall();
     });
+
+    restoreVisitState();
 
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
