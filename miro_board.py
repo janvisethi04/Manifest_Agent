@@ -147,7 +147,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "data": {"content": f"<p>{escape(content)}</p>"},
             "style": {"fontFamily": "caveat", "fontSize": font_size, "color": "#382052", "textAlign": "center"},
             "geometry": {"width": width},
-            "position": {"x": x, "y": 160, "relativeTo": "parent_top_left"},
+            "position": {"x": x, "y": 160},
             "parent": {"id": frame_id},
         })
 
@@ -167,7 +167,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{content}</p>", "shape": "square"},
             "style": {"fillColor": color, "textAlign": "center"},
             "geometry": {"width": width},
-            "position": {"x": x, "y": y, "relativeTo": "parent_top_left"},
+            "position": {"x": x, "y": y},
             "parent": {"id": frame_id},
         })
     return items
@@ -198,11 +198,20 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
     except requests.HTTPError as exc:
         logger.warning("Miro POST %s failed (%s): %.300s", path, response.status_code, response.text)
         try:
-            code = response.json().get("code")
-        except (ValueError, AttributeError):
-            code = None
-        hint = f", {code}" if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,60}", code) else ""
-        raise MiroRequestError(f"Miro rejected {path.rsplit('/', 1)[-1]} (HTTP {response.status_code}{hint}).") from exc
+            details = response.json()
+        except ValueError:
+            details = {}
+        details = details if isinstance(details, dict) else {}
+        code = details.get("code")
+        hints = [code] if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,60}", code) else []
+        context = details.get("context")
+        if isinstance(context, dict) and isinstance(context.get("fields"), list):
+            for entry in context["fields"][:3]:
+                field = entry.get("field") if isinstance(entry, dict) else None
+                if isinstance(field, str) and re.fullmatch(r"[a-zA-Z0-9_.\[\]-]{1,60}", field):
+                    hints.append(field)
+        suffix = f", {', '.join(hints)}" if hints else ""
+        raise MiroRequestError(f"Miro rejected {path.rsplit('/', 1)[-1]} (HTTP {response.status_code}{suffix}).") from exc
     return response.json()
 
 
@@ -239,7 +248,7 @@ def _add_board_images(
                 image, mime_type = future.result()
                 metadata = {
                     "data": {"title": label, "altText": alt},
-                    "position": {"x": x, "y": 690, "relativeTo": "parent_top_left"},
+                    "position": {"x": x, "y": 690},
                     "geometry": {"width": width, "height": height},
                     "parent": {"id": frame_id},
                 }

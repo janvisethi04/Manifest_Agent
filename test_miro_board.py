@@ -62,7 +62,7 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
         self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 7)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
-        self.assertTrue(all(item["position"]["relativeTo"] == "parent_top_left" for item in items))
+        self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
         self.assertIn("Invite three neighbors", items[-1]["data"]["content"])
 
@@ -71,6 +71,7 @@ class MiroPublicationTests(unittest.TestCase):
         for upload in uploads:
             metadata = json.loads(upload["data"][1])
             self.assertEqual(metadata["parent"]["id"], "frame-1")
+            self.assertEqual(set(metadata["position"]), {"x", "y"})
             self.assertTrue(metadata["data"]["altText"])
 
     def test_failed_image_keeps_the_other_image_and_the_editable_board(self):
