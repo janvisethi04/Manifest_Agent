@@ -424,13 +424,25 @@ async def voice_ws(websocket: WebSocket):
         else:
             transcript_log.append({"role": role, "text": text})
 
+    async def close_provider():
+        nonlocal ctx
+        provider_context, ctx = ctx, None
+        if provider_context is None:
+            return
+        try:
+            await asyncio.wait_for(provider_context.__aexit__(None, None, None), timeout=5)
+        except Exception as exc:
+            logger.warning(
+                "Gemini Live close failed call_id=%s attempt=%s error=%s", call_id, attempt, type(exc).__name__,
+            )
+
     try:
         logger.info("Voice browser connected call_id=%s attempt=%s resumed=%s", call_id, attempt, continuing)
         initial_config = with_voice_history(config, transcript_log) if continuing else config
         ctx, session, active_model = await open_live_session(client, initial_config)
         await websocket.send_json({
             "type": "ready", "model": active_model, "voice": voice_name,
-            "resumed": continuing, "call_id": call_id,
+            "resumed": continuing, "call_id": call_id, "attempt": attempt,
         })
 
         # Trigger Hero's warm opening greeting right away
@@ -620,16 +632,6 @@ async def voice_ws(websocket: WebSocket):
             active_tasks.difference_update(done & tasks)
             return done
 
-        async def close_provider():
-            nonlocal ctx
-            if ctx is not None:
-                try:
-                    await ctx.__aexit__(None, None, None)
-                except (ConnectionError, ConnectionClosed):
-                    pass
-                finally:
-                    ctx = None
-
         async def reconnect(handle, model):
             if handle:
                 try:
@@ -712,19 +714,15 @@ async def voice_ws(websocket: WebSocket):
         for task in active_tasks:
             task.cancel()
         await asyncio.gather(*active_tasks, return_exceptions=True)
-        if ctx is not None:
-            try:
-                await ctx.__aexit__(None, None, None)
-            except Exception:
-                pass
-        try:
-            await client.aio.aclose()
-        except Exception:
-            logger.warning("Failed to close the Gemini client", exc_info=True)
         try:
             await websocket.close()
         except Exception:
             pass
+        await close_provider()
+        try:
+            await client.aio.aclose()
+        except Exception:
+            logger.warning("Failed to close the Gemini client", exc_info=True)
         if transcript_log:
             try:
                 await asyncio.to_thread(
