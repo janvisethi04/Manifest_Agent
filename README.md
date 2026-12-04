@@ -3,6 +3,8 @@
 A real-time, human-like Speech-to-Speech manifestation companion powered by **Gemini Live API** (`google-genai`) and **FastAPI WebSockets**.
 
 ## Features
+
+- **Editable Miro vision board:** After the call, Hero turns the questionnaire and conversation into a lavender Miro frame with an affirmation, editable goal cards, a generated vision-scene image, and an illustrated future-self avatar.
 - **Native Speech-to-Speech:** Low-latency bidirectional audio (16kHz PCM mic -> Gemini Live -> 24kHz PCM voice) with instant barge-in interruption.
 - **Voice + Text Hybrid:** Speak naturally or type in **English or Hinglish** anytime during the call.
 - **2026 -> 2027 Bridge:** Guides you through real past proof, a lived-in 2027 movie scene, a grounded future identity, and a warm mirror + 15-day continuity close—without stiff forms or preachy lectures.
@@ -14,3 +16,9 @@ A real-time, human-like Speech-to-Speech manifestation companion powered by **Ge
    .\.venv\Scripts\uvicorn.exe server:app --host 127.0.0.1 --port 8000
    ```
 3. Open `http://127.0.0.1:8000` in your browser and click **Start Call**.
+
+### Miro publishing
+
+Set `MIRO_ACCESS_TOKEN` with the Miro `boards:write` scope in the server environment. Hero uses the existing `GEMINI_API_KEY` for the two images. The Gemini project must have access to the image model, which defaults to `gemini-3.1-flash-image`. Set `GEMINI_IMAGE_MODEL` to override it with a compatible Gemini image model.
+
+The app shows a preview if the Miro publish fails. If image generation or upload fails, the editable Miro goal cards and any successfully uploaded artwork remain available.

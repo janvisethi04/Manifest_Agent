@@ -4,6 +4,7 @@ Bridges browser WebSocket audio/text to Gemini Live API for natural,
 human-like, real-time voice conversations in English and Hinglish.
 """
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -40,6 +41,7 @@ if not os.getenv("GEMINI_API_KEY"):
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 MIRO_ACCESS_TOKEN = os.getenv("MIRO_ACCESS_TOKEN", "").strip()
+board_tasks: Dict[tuple[str, str], asyncio.Task] = {}
 DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
@@ -127,37 +129,74 @@ async def get_user_profile(user_id: str):
         "session_count": len(data.get("sessions", [])),
         "board_data": data.get("board_data"),
         "miro_board_url": data.get("miro_board_url"),
+        "miro_images_added": data.get("miro_images_added"),
     }
 
 
 @app.post("/api/board/generate")
 async def generate_board(payload: BoardGeneratePayload):
-    user_id = (payload.email or payload.user_name or "").strip()
+    user_id = (payload.email or payload.user_name or "").strip().lower()
     if not user_id:
         raise HTTPException(status_code=400, detail="email or user_name is required.")
 
     profile = load_user_memory(user_id)
+    transcript = payload.transcript
+    if transcript is None:
+        sessions = profile.get("sessions") or []
+        transcript = sessions[-1].get("transcript", []) if sessions else []
+    inputs = [profile.get("user_name"), profile.get("questionnaire"), transcript]
+    fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    if (
+        profile.get("board_fingerprint") == fingerprint
+        and profile.get("board_data")
+        and (profile.get("miro_board_url") or not MIRO_ACCESS_TOKEN)
+    ):
+        return {
+            "status": "ok",
+            "board_data": profile["board_data"],
+            "miro_board_url": profile.get("miro_board_url"),
+            "miro_images_added": profile.get("miro_images_added"),
+            "miro_configured": bool(MIRO_ACCESS_TOKEN),
+            "miro_error": None,
+        }
+
+    task_key = (user_id, fingerprint)
+    task = board_tasks.get(task_key)
+    if task is None:
+        task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint))
+        board_tasks[task_key] = task
+        task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
+    return await asyncio.shield(task)
+
+
+async def _publish_board(
+    user_id: str, profile: Dict[str, Any], transcript: List[Dict[str, str]], fingerprint: str
+) -> Dict[str, Any]:
     board_data = await asyncio.to_thread(
         extract_manifestation_board,
         GEMINI_API_KEY,
         profile,
-        payload.transcript,
+        transcript,
     )
 
     miro_url = None
+    miro_images_added = None
     miro_error = None
     if MIRO_ACCESS_TOKEN:
         try:
-            miro_url = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board_data)
+            published = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board_data, GEMINI_API_KEY)
+            miro_url = published.url
+            miro_images_added = list(published.images_added)
         except Exception as exc:
             logger.warning("Miro board creation failed: %s", exc)
-            miro_error = str(exc)
+            miro_error = "Could not publish the editable board to Miro."
 
-    save_board_result(user_id, board_data, miro_url)
+    save_board_result(user_id, board_data, miro_url, miro_images_added, fingerprint)
     return {
         "status": "ok",
         "board_data": board_data,
         "miro_board_url": miro_url,
+        "miro_images_added": miro_images_added,
         "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "miro_error": miro_error,
     }

@@ -901,7 +901,9 @@
           statusText.textContent = "Session Complete";
           editOnboardingBtn.style.display = "inline-block";
           if (st.boardData) {
-            renderBoardCardFromData(st.boardData, st.miroBoardUrl);
+            renderBoardCardFromData(st.boardData, st.miroBoardUrl, null, st.miroStatus);
+          } else {
+            renderManifestationBoard();
           }
         }
       } catch (_) {}
@@ -997,7 +999,7 @@
         });
         if (!res.ok) throw new Error("Failed to save onboarding");
         callCompleted = false;
-        saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null });
+        saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
         onboardingModal.classList.add("hidden");
         startCallFromModalBtn.disabled = false;
         startCallFromModalBtn.textContent = "Start the Call →";
@@ -1058,28 +1060,42 @@
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
-    function renderBoardCardFromData(b, miroUrl, targetCard = null) {
+    function escapeBoardText(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      })[char]);
+    }
+
+    function renderBoardCardFromData(b, miroUrl, targetCard = null, miroStatus = null) {
       const card = targetCard || document.createElement("div");
       card.className = "board-card";
       const f = (b && b.facets) || {};
       let linkHtml = "";
-      if (miroUrl) {
-        linkHtml = `<div style="margin:10px 0;"><a href="${miroUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 16px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;font-size:0.84rem;font-weight:600;text-decoration:none;">Open Your Miro Board →</a></div>`;
+      const validMiroUrl = typeof miroUrl === "string" && /^https:\/\/miro\.com\/app\/board\//.test(miroUrl);
+      if (validMiroUrl) {
+        linkHtml = `<div style="margin:10px 0;"><a href="${escapeBoardText(miroUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:9px 16px;border-radius:10px;background:linear-gradient(135deg,#06b6d4,#6366f1);color:#fff;font-size:0.84rem;font-weight:600;text-decoration:none;">Open Your Editable Miro Board →</a></div>`;
+        if (Array.isArray(miroStatus?.images) && miroStatus.images.length < 2) {
+          linkHtml += '<p style="font-size:0.78rem;color:var(--muted);">Your editable board is ready. Some artwork could not be added.</p>';
+        }
       } else {
-        linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">Board preview ready (add MIRO_ACCESS_TOKEN on server to auto-publish to Miro).</p>`;
+        const message = miroStatus?.error
+          ? "Miro publishing failed. Your board preview is still available."
+          : "Board preview ready. Miro publishing requires a server connection.";
+        linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">${message}</p>`;
       }
       card.innerHTML = `
-        <h3>✨ ${(b && b.user_name) || "Your"}'s 2027 Board — "${(b && b.character_name) || ""}"</h3>
-        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${(b && b.movie_scene) || ""}</p>
-        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${(b && b.grounding_story) || ""}</p>
+        <h3>✨ ${escapeBoardText(b?.user_name || "Your")}'s 2027 Vision Board</h3>
+        ${b?.affirmation ? `<p style="font-size:0.87rem;"><em>${escapeBoardText(b.affirmation)}</em></p>` : ""}
+        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${escapeBoardText(b?.movie_scene)}</p>
+        <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${escapeBoardText(b?.grounding_story)}</p>
         ${linkHtml}
         <div class="board-grid">
-          <div class="board-facet"><strong>1. Meaning & Horizon</strong>${f.meaning_and_horizon || ""}</div>
-          <div class="board-facet"><strong>2. People & Support</strong>${f.people_and_authority || ""}</div>
-          <div class="board-facet"><strong>3. Time & Energy</strong>${f.time_and_energy || ""}</div>
-          <div class="board-facet"><strong>4. Thinking Habits</strong>${f.thinking_habits || ""}</div>
-          <div class="board-facet"><strong>5. Unknowns & Next Step</strong>${f.unknowns_and_edges || ""}</div>
-          <div class="board-facet"><strong>6. Friction & Reality</strong>${f.friction_and_reality || ""}</div>
+          <div class="board-facet"><strong>Meaning &amp; Horizon</strong>${escapeBoardText(f.meaning_and_horizon)}</div>
+          <div class="board-facet"><strong>People &amp; Support</strong>${escapeBoardText(f.people_and_authority)}</div>
+          <div class="board-facet"><strong>Time &amp; Energy</strong>${escapeBoardText(f.time_and_energy)}</div>
+          <div class="board-facet"><strong>Thinking Habits</strong>${escapeBoardText(f.thinking_habits)}</div>
+          <div class="board-facet"><strong>Next Step</strong>${escapeBoardText(f.unknowns_and_edges)}</div>
+          <div class="board-facet"><strong>Friction &amp; Reality</strong>${escapeBoardText(f.friction_and_reality)}</div>
         </div>
       `;
       if (!targetCard) {
@@ -1091,10 +1107,11 @@
     async function renderManifestationBoard() {
       const userId = currentEmail || nameInput.value.trim();
       if (!userId || sessionTranscript.length < 2) return;
+      const transcript = sessionTranscript;
 
       const card = document.createElement("div");
       card.className = "board-card";
-      card.innerHTML = `<h3>✨ Creating your 2027 Manifestation Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Synthesizing your reflection and conversation into 6 facets.</p>`;
+      card.innerHTML = `<h3>✨ Creating your 2027 Vision Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Preparing your editable goal cards, vision image, and future-self avatar.</p>`;
       messagesEl.appendChild(card);
       messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -1105,14 +1122,16 @@
           body: JSON.stringify({
             email: currentEmail || null,
             user_name: nameInput.value.trim() || null,
-            transcript: sessionTranscript,
+            transcript,
           }),
         });
         if (!res.ok) throw new Error("Board generation failed");
         const data = await res.json();
+        if (sessionTranscript !== transcript || !callCompleted) return;
         const b = data.board_data || {};
-        renderBoardCardFromData(b, data.miro_board_url, card);
-        saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null });
+        const miroStatus = { images: data.miro_images_added, error: data.miro_error };
+        renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
+        saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null, miroStatus });
         messagesEl.scrollTop = messagesEl.scrollHeight;
       } catch (err) {
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
@@ -1464,7 +1483,7 @@
       statusText.textContent = "Ready to Begin";
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
-      if (fromUser && sessionTranscript.length >= 2) {
+      if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
         callCompleted = true;
         callBtn.disabled = true;
         callBtn.textContent = "Call Completed";

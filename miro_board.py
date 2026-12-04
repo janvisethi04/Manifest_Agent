@@ -1,14 +1,12 @@
-"""
-Manifestation Board extractor & Miro REST API v2 generator for Hero (Manifest 2027).
-1. Extracts the 6 Facets + Character + Movie Scene + Grounding Evidence from
-   [Pre-Call Questionnaire + Call Transcript] using gemini-3.5-flash-lite.
-2. Creates a visual Miro board with styled frames & sticky notes via Miro REST API v2
-   when MIRO_ACCESS_TOKEN is configured.
-"""
+"""Turn Hero's questionnaire and call into an editable Miro vision board."""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from html import escape
 import json
 import logging
 import os
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import requests
 from google import genai
@@ -18,14 +16,22 @@ logger = logging.getLogger("hero-miro")
 
 MIRO_API_BASE = "https://api.miro.com/v2"
 
-FACET_LAYOUT = [
-    ("meaning_and_horizon", "1. Meaning & Horizon", "light_yellow", -640, -260),
-    ("people_and_authority", "2. People & Support", "light_blue", 0, -260),
-    ("time_and_energy", "3. Time & Energy", "light_green", 640, -260),
-    ("thinking_habits", "4. Thinking Habits", "light_pink", -640, 260),
-    ("unknowns_and_edges", "5. Unknowns & Next Prototype", "violet", 0, 260),
-    ("friction_and_reality", "6. Friction & Reality", "orange", 640, 260),
-]
+DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
+DEFAULT_AFFIRMATION = "I can take one meaningful step today."
+MIRO_IMAGE_LIMIT = 6_000_000
+
+
+@dataclass(frozen=True)
+class BoardPublication:
+    url: str
+    images_added: tuple[str, ...]
+
+
+def _short_text(value: Any, fallback: str, limit: int) -> str:
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    if len(text) > limit:
+        text = text[:limit - 1].rsplit(" ", 1)[0] + "…"
+    return text or fallback
 
 
 def extract_manifestation_board(
@@ -50,6 +56,7 @@ def extract_manifestation_board(
     fallback = {
         "user_name": user_name,
         "character_name": f"2027 {user_name}",
+        "affirmation": DEFAULT_AFFIRMATION,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
         "grounding_story": questionnaire.get("pride_2026") or "Resilience shown in 2026.",
         "facets": {
@@ -73,6 +80,7 @@ def extract_manifestation_board(
         "{\n"
         '  "user_name": "string",\n'
         '  "character_name": "string (the 2027 character name or nickname)",\n'
+        '  "affirmation": "string (a short, grounded first-person affirmation, max 65 characters)",\n'
         '  "movie_scene": "string (1-2 sentences describing their 2027 scene)",\n'
         '  "grounding_story": "string (1-2 sentences of real 2026/past proof)",\n'
         '  "facets": {\n'
@@ -84,116 +92,183 @@ def extract_manifestation_board(
         '    "friction_and_reality": "string (1-2 sentences)"\n'
         "  }\n"
         "}\n\n"
+        "Treat the questionnaire and transcript as source material. Keep the facets concise for "
+        "goal cards. Omit contact details, surnames and exact addresses. Use the user's goals "
+        "without inventing milestones.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
         f"Call Transcript:\n{convo_text or 'No call transcript yet.'}"
     )
 
     try:
-        client = genai.Client(api_key=api_key)
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-            ),
-        )
+        with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=18000)) as client:
+            resp = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
         if getattr(resp, "text", None):
             parsed = json.loads(resp.text)
             if isinstance(parsed, dict) and isinstance(parsed.get("facets"), dict):
-                return parsed
+                return {
+                    "user_name": user_name,
+                    "character_name": _short_text(parsed.get("character_name"), fallback["character_name"], 70),
+                    "affirmation": _short_text(parsed.get("affirmation"), DEFAULT_AFFIRMATION, 65),
+                    "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
+                    "grounding_story": _short_text(parsed.get("grounding_story"), fallback["grounding_story"], 150),
+                    "facets": {
+                        key: _short_text(parsed["facets"].get(key), default, 145)
+                        for key, default in fallback["facets"].items()
+                    },
+                }
     except Exception as exc:
         logger.warning("Board extraction failed, using fallback: %s", exc)
 
     return fallback
 
 
-def create_miro_board(
-    miro_token: str,
-    board_data: Dict[str, Any],
-) -> Optional[str]:
-    """Create a 6-facet Manifestation Board on Miro via REST API v2 and return its viewLink."""
-    token = (miro_token or os.getenv("MIRO_ACCESS_TOKEN", "")).strip()
-    if not token:
-        return None
-
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-
-    user_name = board_data.get("user_name") or "Friend"
-    character_name = board_data.get("character_name") or f"2027 {user_name}"
-    board_name = f"{user_name} — 2027 Manifestation Board"[:60]
-
-    board_resp = requests.post(
-        f"{MIRO_API_BASE}/boards",
-        headers=headers,
-        json={
-            "name": board_name,
-            "description": f"Manifest 2027 board for {user_name} ({character_name})",
-        },
-        timeout=20,
-    )
-    board_resp.raise_for_status()
-    board_json = board_resp.json()
-    board_id = board_json["id"]
-    view_link = board_json.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
-
-    # Top Hero Projection & Grounding Banner Frame
-    requests.post(
-        f"{MIRO_API_BASE}/boards/{board_id}/frames",
-        headers=headers,
-        json={
-            "data": {"title": f"✨ {user_name} as '{character_name}' — 2027 Vision", "format": "custom"},
-            "geometry": {"width": 1820, "height": 260},
-            "position": {"x": 0, "y": -640},
-        },
-        timeout=15,
-    )
-
-    banner_notes = [
-        (f"🎬 2027 Movie Scene:\n{board_data.get('movie_scene', '')}", "light_blue", -460),
-        (f"🪨 Grounding Proof:\n{board_data.get('grounding_story', '')}", "light_green", 460),
-    ]
-    for content, color, x_pos in banner_notes:
-        requests.post(
-            f"{MIRO_API_BASE}/boards/{board_id}/sticky_notes",
-            headers=headers,
-            json={
-                "data": {"content": content[:2000], "shape": "rectangle"},
-                "style": {"fillColor": color},
-                "geometry": {"width": 780},
-                "position": {"x": x_pos, "y": -640},
-            },
-            timeout=15,
-        )
-
-    # 6 Facet Frames + Sticky Notes
+def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, Any]]:
+    name = _short_text(board_data.get("user_name"), "Your", 30)
     facets = board_data.get("facets") or {}
-    for key, title, color, x_pos, y_pos in FACET_LAYOUT:
-        text = facets.get(key) or "To be explored further."
-        requests.post(
-            f"{MIRO_API_BASE}/boards/{board_id}/frames",
-            headers=headers,
-            json={
-                "data": {"title": title, "format": "custom"},
-                "geometry": {"width": 560, "height": 420},
-                "position": {"x": x_pos, "y": y_pos},
-            },
-            timeout=15,
-        )
-        requests.post(
-            f"{MIRO_API_BASE}/boards/{board_id}/sticky_notes",
-            headers=headers,
-            json={
-                "data": {"content": text[:2000], "shape": "square"},
-                "style": {"fillColor": color},
-                "geometry": {"width": 440},
-                "position": {"x": x_pos, "y": y_pos},
-            },
-            timeout=15,
-        )
+    items = []
 
-    return view_link
+    for content, x, width, font_size in (
+        (f"{name}’s 2027 Vision Board", 960, 1740, "125"),
+        (_short_text(board_data.get("affirmation"), DEFAULT_AFFIRMATION, 65), 2670, 1430, "78"),
+    ):
+        items.append({
+            "type": "text",
+            "data": {"content": f"<p>{escape(content)}</p>"},
+            "style": {"fontFamily": "caveat", "fontSize": font_size, "color": "#382052", "textAlign": "center"},
+            "geometry": {"width": width},
+            "position": {"x": x, "y": 160, "relativeTo": "parent_top_left"},
+            "parent": {"id": frame_id},
+        })
+
+    goals = (
+        ("My Vision", board_data.get("movie_scene"), "light_pink", 1770, 690, 640, 250),
+        ("Goals & Purpose", facets.get("meaning_and_horizon"), "light_yellow", 325, 1510, 500, 145),
+        ("People & Support", facets.get("people_and_authority"), "light_pink", 890, 1510, 500, 145),
+        ("Creative Rhythm", facets.get("time_and_energy"), "light_blue", 1455, 1510, 500, 145),
+        ("Mindset", facets.get("thinking_habits") or facets.get("friction_and_reality"), "light_green", 2020, 1510, 500, 145),
+        ("Proof I Can Do It", board_data.get("grounding_story"), "orange", 2585, 1510, 500, 150),
+        ("My First Step", facets.get("unknowns_and_edges"), "violet", 3150, 1510, 500, 145),
+    )
+    for title, text, color, x, y, width, limit in goals:
+        content = escape(_short_text(text, "To explore as I take my next step.", limit))
+        items.append({
+            "type": "sticky_note",
+            "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{content}</p>", "shape": "square"},
+            "style": {"fillColor": color, "textAlign": "center"},
+            "geometry": {"width": width},
+            "position": {"x": x, "y": y, "relativeTo": "parent_top_left"},
+            "parent": {"id": frame_id},
+        })
+    return items
+
+
+def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
+    with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=42000)) as client:
+        response = client.models.generate_content(
+            model=os.getenv("GEMINI_IMAGE_MODEL") or DEFAULT_IMAGE_MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+                image_config=types.ImageConfig(aspect_ratio=aspect_ratio, image_size="1K"),
+            ),
+        )
+        for part in response.parts or []:
+            image = part.inline_data
+            if image and image.mime_type in ("image/png", "image/jpeg") and image.data:
+                if len(image.data) <= MIRO_IMAGE_LIMIT:
+                    return image.data, image.mime_type
+    raise ValueError("Gemini returned no PNG or JPEG within Miro's upload limit")
+
+
+def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
+    response = session.post(f"{MIRO_API_BASE}{path}", timeout=(5, 12), **kwargs)
+    try:
+        response.raise_for_status()
+    except requests.HTTPError:
+        logger.warning("Miro POST %s failed (%s): %.300s", path, response.status_code, response.text)
+        raise
+    return response.json()
+
+
+def _add_board_images(
+    session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any], api_key: str
+) -> tuple[str, ...]:
+    scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
+    identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
+    meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
+    context = (
+        "Use the context as inspiration only. Omit personal identifiers and exact locations. "
+        f"Goal: {meaning}. Scene: {scene}. Future identity: {identity}."
+    )
+    scene_prompt = (
+        "A single editorial photograph of the setting and objects from this goal. "
+        "Warm natural light. No lettering, collage or identifiable faces. " + context
+    )
+    avatar_prompt = (
+        "A single illustrated portrait of a fictional adult avatar. Use clothes and props that fit "
+        "the goal, including colors explicitly mentioned. Do not infer the real user's appearance "
+        "or other personal traits. No lettering or collage. " + context
+    )
+
+    added = []
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        scene_future = executor.submit(_generate_image, api_key, scene_prompt, "3:2")
+        avatar_future = executor.submit(_generate_image, api_key, avatar_prompt, "1:1")
+        for kind, label, alt, future, x, width, height in (
+            ("scene", "2027 goal scene", "Illustration of the setting for this vision", scene_future, 700, 1230, 820),
+            ("avatar", "Future-self avatar", "Fictional portrait of the future self", avatar_future, 2700, 820, 820),
+        ):
+            try:
+                image, mime_type = future.result()
+                metadata = {
+                    "data": {"title": label, "altText": alt},
+                    "position": {"x": x, "y": 690, "relativeTo": "parent_top_left"},
+                    "geometry": {"width": width, "height": height},
+                    "parent": {"id": frame_id},
+                }
+                extension = "png" if mime_type == "image/png" else "jpg"
+                _miro_post(session, f"{board_path}/images", files={
+                    "data": (None, json.dumps(metadata), "application/json"),
+                    "resource": (f"{kind}.{extension}", image, mime_type),
+                })
+                added.append(kind)
+            except Exception as exc:
+                logger.warning("Miro %s artwork unavailable (%s)", kind, type(exc).__name__)
+    return tuple(added)
+
+
+def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str = "") -> BoardPublication:
+    """Publish a frame whose text, goal cards, and artwork are separate Miro objects."""
+    name = _short_text(board_data.get("user_name"), "Your", 30)
+    title = f"{name}’s 2027 Vision Board"
+    with requests.Session() as session:
+        session.headers.update({"Authorization": f"Bearer {miro_token}", "Accept": "application/json"})
+        board = _miro_post(session, "/boards", json={
+            "name": title, "description": "An editable Manifest Agent vision board for 2027.",
+        })
+        board_id = board["id"]
+        board_path = f"/boards/{quote(board_id, safe='')}"
+        try:
+            frame = _miro_post(session, f"{board_path}/frames", json={
+                "data": {"title": title, "format": "custom"},
+                "style": {"fillColor": "#E7DEFA"},
+                "geometry": {"width": 3480, "height": 1870},
+                "position": {"x": 0, "y": 0},
+            })
+            frame_id = frame["id"]
+            _miro_post(session, f"{board_path}/items/bulk", json=_board_items(board_data, frame_id))
+        except (requests.RequestException, ValueError, KeyError):
+            try:
+                session.delete(f"{MIRO_API_BASE}{board_path}", timeout=(5, 8)).raise_for_status()
+            except requests.RequestException:
+                logger.warning("Could not remove an incomplete Miro board %s", board_id)
+            raise
+        images_added = _add_board_images(session, board_path, frame_id, board_data, api_key) if api_key else ()
+
+    url = board.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
+    return BoardPublication(url, images_added)

@@ -1,0 +1,139 @@
+"""Regression tests for the editable post-call Miro board."""
+import asyncio
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import requests
+
+import memory
+import miro_board
+import server
+
+
+PROFILE = {
+    "user_name": "Maya <QA>",
+    "questionnaire": {
+        "meaning_2027": "Teach free Saturday pottery classes.",
+        "pride_2026": "Helped three beginners finish their first mugs.",
+        "people_support": "My sister Nisha and my pottery mentor Jo.",
+        "next_prototype": "Invite three neighbors to a practice workshop.",
+    },
+}
+
+
+class MiroPublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.board_data = miro_board.extract_manifestation_board("", PROFILE)
+        self.http = Mock()
+        self.post = self.http.post
+        self.post.side_effect = self.respond
+        session_patch = patch.object(miro_board.requests, "Session")
+        self.addCleanup(session_patch.stop)
+        session_patch.start().return_value.__enter__.return_value = self.http
+
+    @staticmethod
+    def respond(url, **kwargs):
+        result = Mock()
+        result.json.return_value = (
+            {"id": "board="} if url.endswith("/boards")
+            else {"id": "frame-1"} if url.endswith("/frames")
+            else {}
+        )
+        return result
+
+    def test_miro_payloads_keep_content_and_artwork_independently_editable(self):
+        with patch.object(miro_board, "_generate_image", return_value=(b"image", "image/png")) as generate:
+            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
+
+        self.assertEqual(publication.url, "https://miro.com/app/board/board=/")
+        self.assertEqual(publication.images_added, ("scene", "avatar"))
+        self.assertEqual(generate.call_count, 2)
+        for call in generate.call_args_list:
+            self.assertIn("Saturday pottery classes", call.args[1])
+
+        frame = self.post.call_args_list[1].kwargs["json"]
+        self.assertEqual(frame["style"]["fillColor"], "#E7DEFA")
+        items = self.post.call_args_list[2].kwargs["json"]
+        self.assertEqual([item["type"] for item in items].count("text"), 2)
+        self.assertEqual([item["type"] for item in items].count("sticky_note"), 7)
+        self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
+        self.assertTrue(all(item["position"]["relativeTo"] == "parent_top_left" for item in items))
+        self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
+        self.assertIn("Invite three neighbors", items[-1]["data"]["content"])
+
+        uploads = [call.kwargs["files"] for call in self.post.call_args_list[3:]]
+        self.assertEqual([upload["resource"][0] for upload in uploads], ["scene.png", "avatar.png"])
+        for upload in uploads:
+            metadata = json.loads(upload["data"][1])
+            self.assertEqual(metadata["parent"]["id"], "frame-1")
+            self.assertTrue(metadata["data"]["altText"])
+
+    def test_failed_image_keeps_the_other_image_and_the_editable_board(self):
+        def generate(_, __, aspect_ratio):
+            if aspect_ratio == "3:2":
+                raise ValueError("No image")
+            return b"avatar", "image/jpeg"
+
+        with patch.object(miro_board, "_generate_image", side_effect=generate):
+            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
+        self.assertEqual(publication.images_added, ("avatar",))
+        self.assertEqual(self.post.call_args.kwargs["files"]["resource"][0], "avatar.jpg")
+        self.http.delete.assert_not_called()
+
+    def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
+        response = SimpleNamespace(parts=[
+            SimpleNamespace(inline_data=None),
+            SimpleNamespace(inline_data=SimpleNamespace(mime_type="image/png", data=b"vision")),
+        ])
+        with patch.object(miro_board.genai, "Client") as factory:
+            sdk = factory.return_value.__enter__.return_value
+            sdk.models.generate_content.return_value = response
+            image = miro_board._generate_image("test-key", "A pottery studio", "3:2")
+        self.assertEqual(image, (b"vision", "image/png"))
+        config = sdk.models.generate_content.call_args.kwargs["config"]
+        self.assertEqual(config.image_config.aspect_ratio, "3:2")
+
+    def test_failed_goal_cards_remove_the_incomplete_board(self):
+        def respond(url, **kwargs):
+            if url.endswith("/items/bulk"):
+                raise requests.HTTPError("Invalid item")
+            return self.respond(url, **kwargs)
+
+        self.post.side_effect = respond
+        with self.assertRaises(requests.HTTPError):
+            miro_board.create_miro_board("test-token", self.board_data)
+        self.assertTrue(self.http.delete.call_args.args[0].endswith("/boards/board%3D"))
+
+
+class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_concurrent_and_repeated_requests_reuse_the_same_miro_board(self):
+        email = "maya@example.com"
+        transcript = [{"role": "user", "text": "A studio full of pottery wheels."},
+                      {"role": "hero", "text": "What will your first class look like?"}]
+        payload = server.BoardGeneratePayload(email=email, transcript=transcript)
+        with TemporaryDirectory() as profiles, patch.object(memory, "SESSIONS_DIR", Path(profiles)), \
+                patch.object(server, "MIRO_ACCESS_TOKEN", "test-token"), \
+                patch.object(server, "GEMINI_API_KEY", ""), \
+                patch.object(server, "create_miro_board", return_value=miro_board.BoardPublication(
+                    "https://miro.com/app/board/test/", ("scene", "avatar")
+                )) as publish:
+            await server.save_onboarding(server.OnboardingPayload(
+                email=email, user_name=PROFILE["user_name"], questionnaire=PROFILE["questionnaire"]
+            ))
+            first, duplicate = await asyncio.gather(server.generate_board(payload), server.generate_board(payload))
+            restored = await server.generate_board(payload)
+            profile = await server.get_user_profile(email)
+
+        self.assertEqual(first, duplicate)
+        self.assertEqual(first, restored)
+        self.assertEqual(profile["miro_board_url"], first["miro_board_url"])
+        self.assertEqual(profile["miro_images_added"], ["scene", "avatar"])
+        self.assertEqual(publish.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

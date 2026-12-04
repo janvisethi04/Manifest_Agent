@@ -7,12 +7,15 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import RLock
 from typing import Any, Dict, List, Optional
 
 from google import genai
 
 SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
+profile_lock = RLock()
 
 
 def _safe_user_key(user_id: Optional[str]) -> str:
@@ -23,6 +26,19 @@ def _safe_user_key(user_id: Optional[str]) -> str:
 
 def _profile_path(user_id: Optional[str]) -> Path:
     return SESSIONS_DIR / f"{_safe_user_key(user_id)}.json"
+
+
+def _write_profile(user_id: Optional[str], data: Dict[str, Any]) -> None:
+    path = _profile_path(user_id)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as temp:
+        temp_path = Path(temp.name)
+        try:
+            json.dump(data, temp, indent=2, ensure_ascii=False)
+            temp.close()
+            temp_path.replace(path)
+        finally:
+            temp.close()
+            temp_path.unlink(missing_ok=True)
 
 
 def load_user_memory(user_id: Optional[str]) -> Dict[str, Any]:
@@ -39,7 +55,8 @@ def load_user_memory(user_id: Optional[str]) -> Dict[str, Any]:
             "miro_board_url": None,
         }
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        with profile_lock:
+            data = json.loads(path.read_text(encoding="utf-8"))
         data.setdefault("email", "")
         data.setdefault("user_name", "Guest")
         data.setdefault("questionnaire", {})
@@ -66,15 +83,14 @@ def save_onboarding_profile(
     questionnaire: Dict[str, Any],
 ) -> Dict[str, Any]:
     """Save or update a user's email, name, and pre-call questionnaire."""
-    data = load_user_memory(email)
-    data["email"] = email.strip().lower()
-    if user_name and user_name.strip():
-        data["user_name"] = user_name.strip()
-    data["questionnaire"] = questionnaire or {}
-    data["updated_at"] = datetime.now(timezone.utc).isoformat()
-    _profile_path(email).write_text(
-        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    with profile_lock:
+        data = load_user_memory(email)
+        data["email"] = email.strip().lower()
+        if user_name and user_name.strip():
+            data["user_name"] = user_name.strip()
+        data["questionnaire"] = questionnaire or {}
+        data["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _write_profile(email, data)
     return data
 
 
@@ -82,16 +98,18 @@ def save_board_result(
     user_id: Optional[str],
     board_data: Dict[str, Any],
     miro_board_url: Optional[str],
+    miro_images_added: Optional[List[str]] = None,
+    fingerprint: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Persist extracted 6-facet board JSON and Miro board URL for the user."""
-    data = load_user_memory(user_id)
-    data["board_data"] = board_data
-    if miro_board_url:
+    with profile_lock:
+        data = load_user_memory(user_id)
+        data["board_data"] = board_data
         data["miro_board_url"] = miro_board_url
-    data["board_updated_at"] = datetime.now(timezone.utc).isoformat()
-    _profile_path(user_id).write_text(
-        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+        data["miro_images_added"] = miro_images_added
+        data["board_fingerprint"] = fingerprint
+        data["board_updated_at"] = datetime.now(timezone.utc).isoformat()
+        _write_profile(user_id, data)
     return data
 
 
@@ -105,14 +123,13 @@ def save_session_and_summarize(
     if not transcript or len(transcript) < 2:
         return None
 
-    data = load_user_memory(user_id)
-    if user_name and user_name.strip():
-        data["user_name"] = user_name.strip()
-    data["sessions"].append({
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "transcript": transcript,
-    })
-    data["sessions"] = data["sessions"][-10:]
+    with profile_lock:
+        data = load_user_memory(user_id)
+        if user_name and user_name.strip():
+            data["user_name"] = user_name.strip()
+        session = {"timestamp": datetime.now(timezone.utc).isoformat(), "transcript": transcript}
+        data["sessions"] = [*data["sessions"], session][-10:]
+        _write_profile(user_id, data)
 
     convo_text = "\n".join(
         f"{'User' if t.get('role') == 'user' else 'Hero'}: {t.get('text', '')}"
@@ -138,11 +155,12 @@ def save_session_and_summarize(
             )
             if getattr(resp, "text", None):
                 summary = resp.text.strip()
-                data["summary"] = summary
+                with profile_lock:
+                    latest = load_user_memory(user_id)
+                    if latest["sessions"] and latest["sessions"][-1] == session:
+                        latest["summary"] = summary
+                        _write_profile(user_id, latest)
         except Exception:
             pass
 
-    _profile_path(user_id).write_text(
-        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
     return summary
