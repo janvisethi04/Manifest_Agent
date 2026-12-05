@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+from time import monotonic
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -21,6 +22,8 @@ logger = logging.getLogger("hero-miro")
 MIRO_API_BASE = "https://api.miro.com/v2"
 
 DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
+BOARD_TEXT_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
+board_model_retry_after: dict[str, float] = {}
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
 MIRO_IMAGE_LIMIT = 6_000_000
 REFLECTION_FIELDS = ("past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
@@ -36,6 +39,18 @@ class BoardPublication:
 
 class MiroRequestError(requests.HTTPError):
     """A publishing error with a safe operation name and provider status."""
+
+
+def _provider_retry_seconds(exc: Exception) -> float:
+    details = getattr(exc, "details", None)
+    error = details.get("error") if isinstance(details, dict) else None
+    if isinstance(error, dict):
+        for item in error.get("details") or ():
+            if isinstance(item, dict) and item.get("@type") == "type.googleapis.com/google.rpc.RetryInfo":
+                delay = re.fullmatch(r"(\d+(?:\.\d+)?)s", str(item.get("retryDelay")))
+                if delay:
+                    return max(1.0, min(86400.0, float(delay[1])))
+    return 60.0
 
 
 def _short_text(value: Any, fallback: str, limit: int) -> str:
@@ -119,7 +134,7 @@ def extract_manifestation_board(
     profile: Dict[str, Any],
     transcript: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Use gemini-3.5-flash-lite to synthesize questionnaire + transcript into 6-facet board JSON."""
+    """Synthesize questionnaire and transcript into a privacy-safe six-facet board."""
     user_name = profile.get("user_name") or "Friend"
     questionnaire = profile.get("questionnaire") or {}
 
@@ -190,36 +205,14 @@ def extract_manifestation_board(
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
         "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
         "user's own words wherever possible.\n\n"
-        "Return ONLY valid JSON with this exact schema:\n"
-        "{\n"
-        '  "user_name": "string",\n'
-        '  "character_name": "string (the 2027 character name or nickname)",\n'
-        '  "affirmation": "string (an agreed quote or a short first-person affirmation anchored to something specific they shared, max 65 characters)",\n'
-        '  "movie_scene": "string (1-2 sentences describing their 2027 scene)",\n'
-        '  "grounding_story": "string (1-2 sentences of real 2026/past proof)",\n'
-        '  "reflection": {\n'
-        '    "past_people": "string (people present in their real past story)",\n'
-        '    "future_pride": "string (what they want to be proud of in 2027)",\n'
-        '    "emotion_words": "string (feelings the user named)",\n'
-        '    "insights": "string (insights the user reached themselves)",\n'
-        '    "requests": "string (what the user asked for)",\n'
-        '    "skipped": "string (what the user declined or wanted to skip)"\n'
-        '  },\n'
-        '  "facets": {\n'
-        '    "meaning_and_horizon": "string (1-2 sentences)",\n'
-        '    "people_and_authority": "string (1-2 sentences)",\n'
-        '    "time_and_energy": "string (1-2 sentences)",\n'
-        '    "thinking_habits": "string (1-2 sentences)",\n'
-        '    "unknowns_and_edges": "string (1-2 sentences)",\n'
-        '    "friction_and_reality": "string (1-2 sentences)"\n'
-        "  }\n"
-        "}\n\n"
+        "Write a concrete future scene and an evidence-based past story, each in one or two sentences. "
+        "Use an agreed quote or a short first-person affirmation grounded in their goal. "
         "Treat the questionnaire and the user's own spoken or typed words as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Honor requests to keep "
         "details off the board. Use the user's goals "
         "without inventing milestones. In unknowns_and_edges, use the user's actual next action "
         "and keep its timeframe when they shared one. Use future_self to describe what the user "
-        "wants to do with less hesitation. Use an agreed future-self name or a plain label. "
+        "wants to do with less hesitation. "
         "Use only user-supported evidence. Leave reflection fields and unsupported facets empty when unknown. "
         "For past_people, record only people the user explicitly places in the grounding event. "
         "Support people mentioned elsewhere and future participants belong in people_and_authority, "
@@ -233,18 +226,39 @@ def extract_manifestation_board(
         f"User's Words From The Call:\n{convo_text or 'No call transcript yet.'}"
     )
 
+    fields = {
+        **dict.fromkeys(("affirmation", "movie_scene", "grounding_story"), {"type": "string"}),
+        **{
+            section: {"type": "object", "properties": dict.fromkeys(fallback[section], {"type": "string"})}
+            for section in ("reflection", "facets")
+        },
+    }
+    config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_json_schema={"type": "object", "properties": fields, "required": list(fields)},
+        max_output_tokens=1800,
+    )
+    http_options = types.HttpOptions(timeout=25000, retry_options=types.HttpRetryOptions(attempts=1))
     try:
-        with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=25000)) as client:
-            for model in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+        with genai.Client(api_key=api_key, http_options=http_options) as client:
+            for model in BOARD_TEXT_MODELS:
+                if board_model_retry_after.get(model, 0) > monotonic():
+                    continue
                 try:
                     resp = client.models.generate_content(
                         model=model,
                         contents=prompt,
-                        config=types.GenerateContentConfig(response_mime_type="application/json"),
+                        config=config,
                     )
                     parsed = json.loads(resp.text or "{}")
                 except Exception as exc:
-                    logger.warning("Board synthesis failed with %s (%s)", model, type(exc).__name__)
+                    code = getattr(exc, "code", None)
+                    if code == 429:
+                        cooldown = _provider_retry_seconds(exc)
+                        board_model_retry_after[model] = monotonic() + cooldown
+                        logger.warning("Board synthesis quota reached model=%s HTTP=429 retry_after_seconds=%.0f", model, cooldown)
+                    else:
+                        logger.warning("Board synthesis failed model=%s HTTP=%s error=%s", model, code, type(exc).__name__)
                     continue
                 if not isinstance(parsed, dict) or not isinstance(parsed.get("facets"), dict):
                     logger.warning("Board model %s returned no usable set of facets", model)
@@ -256,6 +270,7 @@ def extract_manifestation_board(
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
                     "generation_mode": "model",
+                    "generation_model": model,
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
                     "design_preferences": design,
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),

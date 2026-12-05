@@ -28,7 +28,7 @@ from memory import (
     save_onboarding_profile,
     save_session_and_summarize,
 )
-from miro_board import MiroRequestError, create_miro_board, extract_manifestation_board
+from miro_board import BOARD_TEXT_MODELS, MiroRequestError, create_miro_board, extract_manifestation_board
 from prompts import build_context_parts, build_system_instruction
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
@@ -94,6 +94,7 @@ async def health():
         "gemini_configured": bool(GEMINI_API_KEY),
         "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "default_model": DEFAULT_LIVE_MODEL,
+        "board_text_models": BOARD_TEXT_MODELS,
     }
 
 
@@ -154,7 +155,7 @@ async def generate_board(payload: BoardGeneratePayload):
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-consent-v3", profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v4", profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint

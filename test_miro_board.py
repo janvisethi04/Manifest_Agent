@@ -236,6 +236,33 @@ class BoardConversationTests(unittest.TestCase):
         for attempt in generate.call_args_list:
             self.assertNotIn("Arjun", attempt.kwargs["contents"])
 
+    def test_daily_quota_skips_exhausted_model_and_preserves_structured_backup(self):
+        class QuotaError(Exception):
+            code = 429
+            details = {"error": {"details": [{
+                "@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "9353s",
+            }]}}
+
+        response = SimpleNamespace(text='{"facets":{}}')
+        with (
+            patch.object(miro_board, "monotonic", return_value=100),
+            patch.object(miro_board, "board_model_retry_after", {}),
+            patch.object(miro_board.genai, "Client") as client,
+        ):
+            generate = client.return_value.__enter__.return_value.models.generate_content
+            generate.side_effect = [QuotaError(), response, response]
+            first = miro_board.extract_manifestation_board("key", PROFILE)
+            second = miro_board.extract_manifestation_board("key", PROFILE)
+            self.assertEqual(miro_board.board_model_retry_after[miro_board.BOARD_TEXT_MODELS[0]], 9453)
+
+        primary, backup = miro_board.BOARD_TEXT_MODELS
+        self.assertEqual([call.kwargs["model"] for call in generate.call_args_list], [primary, backup, backup])
+        self.assertEqual(first["generation_model"], backup)
+        self.assertEqual(second["generation_mode"], "model")
+        config = generate.call_args.kwargs["config"]
+        self.assertIn("facets", config.response_json_schema["required"])
+        self.assertEqual(client.call_args.kwargs["http_options"].retry_options.attempts, 1)
+
     def test_only_an_accepted_suggestion_or_latest_user_choice_is_saved(self):
         transcript = [
             {"role": "hero", "text": "How about Maya the Potter?"},
