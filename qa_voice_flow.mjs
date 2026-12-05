@@ -129,7 +129,12 @@ if (wavFile) {
       "Last December at the community workshop, the clay kept collapsing. I sat with three nervous beginners until all three finished their first mugs. I felt relieved and proud.",
       "That's what I want to be proud of by the end of 2027: creating a room where beginners feel at home. Call that version of me Maya in the Blue Apron. Let's skip discussing prices.",
     ]) {
-      append(await call.next(() => call.send({ type: "text", text })), text);
+      const reply = await call.next(() => call.send({ type: "text", text }));
+      assert((reply.hero.match(/\?/g) || []).length <= 1, "Hero should ask at most one question per turn");
+      if (text.includes("drawing a blank")) {
+        assert.match(reply.hero, /one|remember|time|moment|occasion|example/i, "Ask for a real moment when the user is stuck");
+      }
+      append(reply, text);
     }
 
     const mirror = await call.next(() => call.send({ type: "wrap_up" }));
@@ -153,5 +158,7 @@ if (wavFile) {
   assert.match(board.miro_board_url || "", /^https:\/\/miro\.com\/app\/board\//);
   assert.equal(Object.keys(board.board_data.facets).length, 6);
   assert.match(board.board_data.grounding_story, /mugs|workshop|beginners/i);
+  assert.doesNotMatch(board.board_data.reflection.past_people, /Nisha/i);
+  assert.match(board.board_data.reflection.emotion_words, /reliev|proud/i);
   assert(board.miro_images_added.includes("scene") && board.miro_images_added.includes("avatar"));
 }

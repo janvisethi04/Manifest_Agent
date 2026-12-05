@@ -72,10 +72,11 @@ def extract_manifestation_board(
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
 
+    # The board is evidence about the user, so the agent's suggestions and interpretations
+    # are not source material for personal facts.
     convo_text = "\n".join(
-        f"{'User' if t.get('role') == 'user' else 'Hero'}: {t.get('text', '')}"
-        for t in transcript
-        if t.get("text")
+        turn["text"] for turn in transcript
+        if turn.get("role") == "user" and turn.get("text")
     )
 
     fallback = {
@@ -91,14 +92,14 @@ def extract_manifestation_board(
         "facets": {
             "meaning_and_horizon": questionnaire.get("meaning_2027") or "Clarity and purpose in 2027.",
             "people_and_authority": questionnaire.get("people_support") or "Trusted people and collaborators.",
-            "time_and_energy": questionnaire.get("time_energy") or "Peak focus windows from 2026.",
+            "time_and_energy": questionnaire.get("time_energy") or "No time or energy details shared yet.",
             "thinking_habits": questionnaire.get("future_self")
             or questionnaire.get("thinking_style")
-            or "Steady prototyping and testing.",
+            or "No thinking habits shared yet.",
             "unknowns_and_edges": _stated_next_step(transcript)
             or questionnaire.get("next_prototype")
             or "To be decided when I’m ready.",
-            "friction_and_reality": questionnaire.get("friction_blocker") or "Old doubts being left behind.",
+            "friction_and_reality": questionnaire.get("friction_blocker") or "No blockers shared yet.",
         },
     }
 
@@ -133,18 +134,23 @@ def extract_manifestation_board(
         '    "friction_and_reality": "string (1-2 sentences)"\n'
         "  }\n"
         "}\n\n"
-        "Treat the questionnaire and transcript as source material. Keep the facets concise for "
+        "Treat the questionnaire and the user's own spoken or typed words as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Honor requests to keep "
         "details off the board. Use the user's goals "
         "without inventing milestones. In unknowns_and_edges, use the user's actual next action "
         "and keep its timeframe when they shared one. Use future_self to describe what the user "
         "wants to do with less hesitation. Use an agreed future-self name or a plain label. "
-        "Use only user-supported evidence and leave reflection fields empty when unknown. "
-        "Distinguish real past actions from imagined scenes and Hero's suggestions. "
+        "Use only user-supported evidence. Leave reflection fields and unsupported facets empty when unknown. "
+        "For past_people, record only people the user explicitly places in the grounding event. "
+        "Support people mentioned elsewhere and future participants belong in people_and_authority, "
+        "unless the user also says they were there in the past. Copy only feelings the user explicitly named. "
+        "For insights, use only realizations the user described as their own, and leave it empty if none. "
+        "Distinguish real past actions from imagined scenes. For time_and_energy, use actual timing, "
+        "availability, or energy they described. For friction_and_reality, use limits or doubts they identify. "
         "Ignore unreadable or placeholder answers.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
-        f"Call Transcript:\n{convo_text or 'No call transcript yet.'}"
+        f"User's Words From The Call:\n{convo_text or 'No call transcript yet.'}"
     )
 
     try:
