@@ -249,6 +249,8 @@ class BoardConversationTests(unittest.TestCase):
         self.assertEqual(miro_board.chosen_character_name(transcript), "Maya the Potter")
         transcript.append({"role": "user", "text": "Actually, I'd call her Maya in the Blue Apron."})
         self.assertEqual(miro_board.chosen_character_name(transcript), "Maya in the Blue Apron")
+        transcript.append({"role": "user", "text": "I call her Maya in the Green Apron."})
+        self.assertEqual(miro_board.chosen_character_name(transcript), "Maya in the Green Apron")
 
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])

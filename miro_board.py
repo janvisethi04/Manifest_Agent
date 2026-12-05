@@ -301,7 +301,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "data": {"content": f"<p><strong>Future Self</strong></p><p>{escape(character)}</p>"},
             "style": {"fontFamily": "caveat", "fontSize": "62", "color": palette.ink, "textAlign": "center"},
             "geometry": {"width": 1000},
-            "position": {"x": 2700, "y": 1130},
+            "position": {"x": 1740, "y": 1160},
             "parent": {"id": frame_id},
         })
 

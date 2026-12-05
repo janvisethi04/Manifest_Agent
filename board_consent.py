@@ -20,7 +20,7 @@ _NAME_PREFIXES = {
 }
 _SAME_ROLE = {"bhai": "brother", "behen": "sister", "mom": "mother", "dad": "father"}
 _CHOSEN_NAME = re.compile(
-    r"\b(?:call that version of me|(?:i['’]d|i would|i['’]ll|i will|let['’]s)\s+call\s+"
+    r"\b(?:(?:(?:i|i['’]d|i would|i['’]ll|i will|let['’]s|please)\s+)?call\s+"
     r"(?:that version of me|my future[- ]self|her|him|them|myself)|"
     r"my (?:future[- ]self|character)(?:'s)? (?:name is|name should be)|"
     r"(?:her|his|their|the character['’]s) name (?:is|should be))\s*[:,-]?\s*(.+)",
