@@ -28,6 +28,32 @@ board_model_retry_after: dict[str, float] = {}
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
 GROUNDING_CARD_LIMIT = 260
 MISSING_GROUNDING = "No specific grounding story shared yet."
+_UNUSABLE_BOARD_DETAIL = re.compile(
+    r"(?:not yet|n/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|"
+    r"(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)(?:\b.*)?)|"
+    r"i(?:['’]m| am) not sure(?: yet)?|"
+    r"(?:i(?:['’]d| would) )?(?:rather not|prefer not to) (?:answer|say|share)(?:\b.*)?|"
+    r"(?:let['’]s |please )?skip(?:\b.*)?|nothing (?:shared|provided)(?: yet)?|"
+    r"not (?:shared|provided|discussed|decided|set)(?: yet)?|"
+    r"no (?:[\w]+[ -])*?(?:information|details?|blockers?|story|plans?|dates?|steps?|timing|answers?|habits?)"
+    r"(?: (?:shared|provided|given|set|discussed|decided))?(?: yet)?|"
+    r"to be decided when i['’]m ready|to explore as i take my next step|"
+    r"clarity and purpose in 2027|trusted people and collaborators|living 2027 with calm clarity)",
+    re.I,
+)
+_SKIP_REQUEST = re.compile(
+    r"\b(?:skip|leave out|don['’]t want to (?:choose|discuss|share|pick|set|talk about|commit to)|"
+    r"not ready to (?:choose|discuss|share|pick|set|talk about|commit to)|"
+    r"rather not (?:choose|discuss|share|pick|set|talk about|commit to))\s+([^.!?\n]+)",
+    re.I,
+)
+_SKIPPABLE_FACETS = {
+    "time_and_energy": r"\b(?:dates?|timing|schedule|energy|when)\b",
+    "unknowns_and_edges": r"\b(?:next step|first step|next action|plan of action)\b",
+    "thinking_habits": r"\b(?:mindset|thinking habits)\b",
+    "people_and_authority": r"\b(?:support people|people (?:involved|joining))\b",
+    "friction_and_reality": r"\b(?:blockers?|obstacles?|friction)\b",
+}
 GROUNDING_ACTION = re.compile(
     r"\b(?:helped|stayed|sat|taught|led|organized|finished|built|showed|made|"
     r"hosted|ran|started|worked|supported|spoke|shared|created|completed|lost|"
@@ -66,6 +92,33 @@ def _short_text(value: Any, fallback: str, limit: int) -> str:
     if len(text) > limit:
         text = text[:limit - 1].rsplit(" ", 1)[0] + "…"
     return text or fallback
+
+
+def _usable_board_detail(value: Any, limit: int = 260) -> str:
+    detail = _short_text(value, "", 10000)
+    if not any(char.isalnum() for char in detail) or _UNUSABLE_BOARD_DETAIL.fullmatch(detail.strip(" .!?…")):
+        return ""
+    return _short_text(detail, "", limit)
+
+
+def _skipped_board_facets(user_turns: list[str]) -> set[str]:
+    declined = [match[1] for line in user_turns for match in _SKIP_REQUEST.finditer(line)]
+    return {key for key, scope in _SKIPPABLE_FACETS.items()
+            if any(re.search(scope, topic, re.I) for topic in declined)}
+
+
+def _stated_timing(user_turns: list[str]) -> str:
+    """Retain a future schedule explicitly stated by the user."""
+    for turn in reversed(user_turns):
+        for sentence in re.split(r"(?<=[.!?])\s+", turn):
+            if re.search(r"\b(?:i|we) (?:want|plan|hope|aim|will|can|are going)\b|\bwe['’](?:ll|re)\b", sentence, re.I) and re.search(
+                r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+                r"january|february|march|april|may(?=\s+\d)|june|july|august|september|october|november|december|"
+                r"next (?:week|month|weekend|summer)|every (?:week|month|weekend))\b",
+                sentence, re.I,
+            ):
+                return _usable_board_detail(sentence, 145)
+    return ""
 
 
 def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
@@ -167,6 +220,7 @@ def extract_manifestation_board(
         questionnaire.pop("people_support", None)
     user_turns = privacy.clean(user_turns)
     user_turns = use_written_support_names(questionnaire.get("people_support", ""), user_turns)
+    skipped_facets = _skipped_board_facets(user_turns)
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
@@ -186,7 +240,7 @@ def extract_manifestation_board(
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
-        "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
+        "movie_scene": _usable_board_detail(questionnaire.get("meaning_2027")),
         "grounding_story": stated_grounding or (
             questionnaire_pride if GROUNDING_ACTION.search(questionnaire_pride) else MISSING_GROUNDING
         ),
@@ -201,17 +255,19 @@ def extract_manifestation_board(
             "skipped": _user_stated_detail(convo_text, r"\blet's skip\s+([^.!?\n]+)"),
         },
         "facets": {
-            "meaning_and_horizon": questionnaire.get("meaning_2027") or "Clarity and purpose in 2027.",
-            "people_and_authority": questionnaire.get("people_support") or "Trusted people and collaborators.",
-            "time_and_energy": questionnaire.get("time_energy") or "No time or energy details shared yet.",
+            "meaning_and_horizon": questionnaire.get("meaning_2027"),
+            "people_and_authority": questionnaire.get("people_support"),
+            "time_and_energy": _stated_timing(user_turns) or questionnaire.get("time_energy"),
             "thinking_habits": questionnaire.get("future_self")
-            or questionnaire.get("thinking_style")
-            or "No thinking habits shared yet.",
+            or questionnaire.get("thinking_style"),
             "unknowns_and_edges": stated_step
-            or questionnaire.get("next_prototype")
-            or "To be decided when I’m ready.",
-            "friction_and_reality": questionnaire.get("friction_blocker") or "No blockers shared yet.",
+            or questionnaire.get("next_prototype"),
+            "friction_and_reality": questionnaire.get("friction_blocker"),
         },
+    }
+    fallback["facets"] = {
+        key: "" if key in skipped_facets else _usable_board_detail(value, 145)
+        for key, value in fallback["facets"].items()
     }
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
@@ -234,6 +290,10 @@ def extract_manifestation_board(
         "and keep its timeframe when they shared one. Use future_self to describe what the user "
         "wants to do with less hesitation. "
         "Use only user-supported evidence. Leave reflection fields and unsupported facets empty when unknown. "
+        "For a blank, 'not yet', a refusal, or a skipped topic, use an empty value. These are conversation "
+        "signals, never a blocker, habit, next step, or other card content. If a user answers an alternate question, "
+        "put that actual detail in its best-fitting field, without completing the skipped topic. "
+        "For instance, a sunset picnic at the first stop can belong in movie_scene without implying a trip date. "
         "Capture a distinct 2026 pride in past_pride and the 2027 pride in future_pride. "
         "For past_people, record only people the user explicitly places in the grounding event. "
         "Support people mentioned elsewhere and future participants belong in people_and_authority, "
@@ -294,7 +354,7 @@ def extract_manifestation_board(
                     "generation_model": model,
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
                     "design_preferences": design,
-                    "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
+                    "movie_scene": _usable_board_detail(parsed.get("movie_scene"), 250) or fallback["movie_scene"],
                     "grounding_story": stated_grounding or _short_text(
                         parsed.get("grounding_story"), fallback["grounding_story"], GROUNDING_CARD_LIMIT,
                     ),
@@ -303,7 +363,7 @@ def extract_manifestation_board(
                         for key, default in fallback["reflection"].items()
                     },
                     "facets": {
-                        key: _short_text(parsed["facets"].get(key), default, 145)
+                        key: "" if key in skipped_facets else (_usable_board_detail(parsed["facets"].get(key), 145) or default)
                         for key, default in fallback["facets"].items()
                     },
                 })
@@ -343,17 +403,28 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "parent": {"id": frame_id},
         })
 
-    goals = (
-        ("My Vision", board_data.get("movie_scene"), 1770, 690, 640, 250),
-        ("Goals & Purpose", facets.get("meaning_and_horizon"), 325, 1510, 500, 145),
-        ("People & Support", facets.get("people_and_authority"), 890, 1510, 500, 145),
-        ("Creative Rhythm", facets.get("time_and_energy"), 1455, 1510, 500, 145),
-        ("Mindset", facets.get("thinking_habits") or facets.get("friction_and_reality"), 2020, 1510, 500, 145),
-        ("Proof I Can Do It", board_data.get("grounding_story"), 2585, 1510, 540, GROUNDING_CARD_LIMIT),
-        ("My First Step", facets.get("unknowns_and_edges"), 3150, 1510, 500, 145),
-    )
-    for index, (title, text, x, y, width, limit) in enumerate(goals):
-        content = escape(_short_text(text, "To explore as I take my next step.", limit))
+    goals = [
+        (title, detail, width)
+        for title, text, width, limit in (
+            ("Goals & Purpose", facets.get("meaning_and_horizon"), 500, 145),
+            ("People & Support", facets.get("people_and_authority"), 500, 145),
+            ("Creative Rhythm", facets.get("time_and_energy"), 500, 145),
+            ("Mindset", facets.get("thinking_habits"), 500, 145),
+            ("Friction & Reality", facets.get("friction_and_reality"), 500, 145),
+            ("Proof I Can Do It", board_data.get("grounding_story"), 540, GROUNDING_CARD_LIMIT),
+            ("My First Step", facets.get("unknowns_and_edges"), 500, 145),
+        )
+        if (detail := _usable_board_detail(text, limit))
+    ]
+    spacing = 475 if len(goals) == 7 else 565
+    start = 1740 - spacing * (len(goals) - 1) / 2
+    notes = [(title, detail, start + index * spacing, 1510, min(width, spacing - 12))
+             for index, (title, detail, width) in enumerate(goals)]
+    scene = _usable_board_detail(board_data.get("movie_scene"), 250)
+    if scene:
+        notes.insert(0, ("My Vision", scene, 1770, 690, 640))
+    for index, (title, detail, x, y, width) in enumerate(notes):
+        content = escape(detail)
         items.append({
             "type": "sticky_note",
             "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{content}</p>", "shape": "square"},

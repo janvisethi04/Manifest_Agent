@@ -14,6 +14,12 @@ _KEYBOARD_RUNS = {
     for start in range(len(row) - 3)
 }
 _KEYBOARD_RUNS |= {run[::-1] for run in _KEYBOARD_RUNS}
+_UNANSWERED = re.compile(
+    r"(?:not yet|n/?a|unknown|tbd|pending|unsure|"
+    r"(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)(?:\b.*)?)|"
+    r"i(?:['’]m| am) not sure(?: yet)?|(?:let['’]s |please )?skip(?: this(?: one)?| it)?)[ .!?…]*",
+    re.I,
+)
 
 
 def _is_keyboard_noise(word: str) -> bool:
@@ -44,6 +50,6 @@ def usable_questionnaire(answers: Mapping[str, object] | None) -> dict[str, str]
         )
         if cleaned != answer:
             cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip(" \t\n,;–—/")
-        if any(char.isalnum() for char in cleaned):
+        if any(char.isalnum() for char in cleaned) and not _UNANSWERED.fullmatch(cleaned):
             usable[key] = cleaned
     return usable

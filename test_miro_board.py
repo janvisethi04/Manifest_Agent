@@ -67,7 +67,7 @@ class MiroPublicationTests(unittest.TestCase):
         item_calls = self.post.call_args_list[2:-2]
         items = [call.kwargs["json"] for call in item_calls]
         self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 3)
-        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 7)
+        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 5)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
@@ -179,6 +179,44 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
+        profile = {"user_name": "Maya", "questionnaire": {
+            "meaning_2027": "A road trip with my family.",
+            "next_prototype": "Not yet.",
+            "time_energy": "",
+        }}
+        timing = {"role": "user", "text": "I want to take our family road trip in July 2027."}
+        alternate = {"role": "user", "text": "At our first stop I want us to have a picnic by the lake."}
+        for key in ("", "key"):
+            with self.subTest(key=key), patch.object(miro_board.genai, "Client") as client:
+                model = client.return_value.__enter__.return_value.models.generate_content
+                model.return_value = SimpleNamespace(text=json.dumps({
+                    "movie_scene": "A family picnic by the lake.",
+                    "facets": {"time_and_energy": "No time or energy details shared yet.",
+                               "unknowns_and_edges": "Not yet",
+                               "friction_and_reality": "I don't want to answer your questions"},
+                }))
+                shared = miro_board.extract_manifestation_board(key, profile, [timing])
+                self.assertIn("July 2027", shared["facets"]["time_and_energy"])
+                self.assertEqual(shared["facets"]["unknowns_and_edges"], "")
+                self.assertIn("Creative Rhythm", json.dumps(miro_board._board_items(shared, "frame")))
+
+                model.return_value = SimpleNamespace(text=json.dumps({
+                    "movie_scene": "A family picnic by the lake.",
+                    "facets": {"time_and_energy": "The trip is planned for July.",
+                               "unknowns_and_edges": "Book the trip.",
+                               "friction_and_reality": "I don't want to answer your questions"},
+                }))
+                skipped = miro_board.extract_manifestation_board(key, profile, [
+                    {"role": "user", "text": "Let's skip the dates and the next step."},
+                    alternate,
+                ])
+                rendered = json.dumps(miro_board._board_items(skipped, "frame"))
+                for missing in ("Creative Rhythm", "My First Step", "Friction &amp; Reality", "Not yet"):
+                    self.assertNotIn(missing, rendered)
+                if key:
+                    self.assertIn("picnic by the lake", rendered)
+
     def test_spoken_name_and_relative_privacy_in_model_and_fallback(self):
         profile = {
             "user_name": "Maya",
