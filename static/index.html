@@ -838,6 +838,9 @@
     let playCtx = null;
     let playerNode = null;
     let isHeroSpeaking = false;
+    let heroTurnInProgress = false;
+    let heroPlaybackPending = false;
+    let playbackRevision = 0;
     let awaitingGreeting = false;
     let voiceReconnecting = false;
 
@@ -1172,6 +1175,8 @@
           statusText.textContent = "Reconnecting Hero…";
         } else if (awaitingGreeting) {
           statusText.textContent = "Hero is Greeting...";
+        } else if (heroTurnInProgress || heroPlaybackPending) {
+          statusText.textContent = "Hero is Speaking";
         } else {
           statusText.textContent = isConnected
             ? (isMuted ? "Mic Muted" : "Listening")
@@ -1188,6 +1193,9 @@
 
     function stopPlayback() {
       isHeroSpeaking = false;
+      heroTurnInProgress = false;
+      heroPlaybackPending = false;
+      playbackRevision++;
       if (playerNode) {
         playerNode.port.postMessage({ type: "clear" });
       }
@@ -1213,12 +1221,14 @@
             this._prebufWait = 0;
             this._wasPlaying = false;
             this._emptyBlocks = 0;
+            this._drainRevision = null;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
 
             this.port.onmessage = (e) => {
               if (e.data && e.data.type === "flush") {
                 this._prebuffering = false;
+                this._drainRevision = e.data.revision;
                 return;
               }
               if (e.data && e.data.type === "clear") {
@@ -1228,6 +1238,7 @@
                 this._prebuffering = true;
                 this._prebufWait = 0;
                 this._emptyBlocks = 0;
+                this._drainRevision = null;
                 this._phase = 0;
                 if (this._wasPlaying) {
                   this._wasPlaying = false;
@@ -1279,6 +1290,10 @@
               } else {
                 this._prebuffering = true;
               }
+              if (!this._wasPlaying && this._drainRevision !== null) {
+                this.port.postMessage({ playing: false, rms: 0, drained: this._drainRevision });
+                this._drainRevision = null;
+              }
               return true;
             }
             this._emptyBlocks = 0;
@@ -1322,7 +1337,8 @@
 
       playerNode = new AudioWorkletNode(playCtx, "pcm-player");
       playerNode.port.onmessage = (e) => {
-        const { playing, rms } = e.data;
+        const { playing, rms, drained } = e.data;
+        if (drained === playbackRevision) heroPlaybackPending = false;
         isHeroSpeaking = playing;
         setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
       };
@@ -1423,28 +1439,14 @@
       await captureCtx.audioWorklet.addModule(blobUrl);
       URL.revokeObjectURL(blobUrl);
 
-      let loudFrames = 0;
-
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
-        if (isHeroSpeaking) {
-          if (rms > 0.14) {
-            loudFrames++;
-            if (loudFrames >= 4) {
-              stopPlayback();
-              activeBubble = { role: null, el: null };
-              ws.send(buffer);
-            }
-          } else {
-            loudFrames = 0;
-          }
-          return;
-        }
+        // Keep mic echo and overlap out until Hero's queued audio has finished.
+        if (heroTurnInProgress || heroPlaybackPending) return;
 
-        loudFrames = 0;
         setOrbSpeaking(false, rms * 4.0);
         ws.send(buffer);
       };
@@ -1571,7 +1573,12 @@
       socket.onmessage = (event) => {
         if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
-          if (event.data.byteLength) receivedReplyAudio = true;
+          if (event.data.byteLength) {
+            receivedReplyAudio = true;
+            heroTurnInProgress = true;
+            heroPlaybackPending = true;
+            playbackRevision++;
+          }
           playPcm24k(event.data);
           return;
         }
@@ -1597,6 +1604,8 @@
           if (msg.role === "user") {
             awaitingReply = true;
             receivedReplyAudio = false;
+          } else if (msg.role === "hero") {
+            heroTurnInProgress = true;
           }
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
@@ -1615,14 +1624,15 @@
           stopPlayback();
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
-          if (receivedReplyAudio) awaitingReply = false;
+          if (receivedReplyAudio || heroPlaybackPending) awaitingReply = false;
           receivedReplyAudio = false;
+          heroTurnInProgress = false;
           activeBubble = { role: null, el: null };
-          if (playerNode) playerNode.port.postMessage({ type: "flush" });
-          if (awaitingGreeting) {
-            awaitingGreeting = false;
-            setOrbSpeaking(isHeroSpeaking);
+          if (playerNode && heroPlaybackPending) {
+            playerNode.port.postMessage({ type: "flush", revision: playbackRevision });
           }
+          awaitingGreeting = false;
+          setOrbSpeaking(isHeroSpeaking);
         } else if (msg.type === "voice_idle" || msg.type === "voice_reconnecting") {
           awaitingGreeting = false;
           voiceReconnecting = msg.type === "voice_reconnecting";

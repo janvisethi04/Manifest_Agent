@@ -155,7 +155,7 @@ async def generate_board(payload: BoardGeneratePayload):
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-synthesis-v5", profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v6", profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint
@@ -259,8 +259,9 @@ def build_live_config(
             )
         ),
         realtime_input_config=types.RealtimeInputConfig(
+            activity_handling=types.ActivityHandling.NO_INTERRUPTION,
             automatic_activity_detection=types.AutomaticActivityDetection(
-                silence_duration_ms=500,
+                silence_duration_ms=1200,
             )
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),

@@ -31,9 +31,19 @@ _PROPOSED_NAME = re.compile(
     r"[\"“]?([^?.!\n]+))",
     re.I,
 )
+_NAME_READBACK = re.compile(
+    r"\bfor (?:your|the) board[,]?\s+i heard[:,\s]*[\"“‘']?(.+?)"
+    r"[.?!,\"”’'\s]*\bdid i get (?:that|the name|it) right\b",
+    re.I | re.S,
+)
 _ACCEPT_NAME = re.compile(
     r"^(?:(?:yes|yeah)[, ]+)?(?:let['’]s use (?:that(?: name)?|it)|that(?:['’]s| is) (?:the name|perfect)|"
     r"that works|keep that name|i (?:love|like) (?:that name|it))\b",
+    re.I,
+)
+_CONFIRM_READBACK = re.compile(
+    r"(?:yes|yeah|yep|correct|exactly|right)(?:[, ]+(?:that(?:['’]s| is) (?:exactly )?(?:right|correct|it|the name)"
+    r"|you got it(?: right)?|exactly|correct))?|that(?:['’]s| is) (?:right|correct|it|the name)",
     re.I,
 )
 
@@ -150,11 +160,13 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
 
 
 def chosen_character_name(transcript: list[dict]) -> str:
-    selected = proposal = ""
+    selected = proposal = readback = ""
     for turn in transcript:
         text = turn.get("text") or ""
         if turn.get("role") == "hero":
-            match = _PROPOSED_NAME.search(text)
+            match = _NAME_READBACK.search(text)
+            readback = _name_candidate(match[1]) if match else ""
+            match = _PROPOSED_NAME.search(text) if not readback else None
             proposal = _name_candidate(match[1]) if match else ""
             continue
         if turn.get("role") != "user":
@@ -163,10 +175,15 @@ def chosen_character_name(transcript: list[dict]) -> str:
             match = _CHOSEN_NAME.search(line)
             candidate = _name_candidate(match[1]) if match else ""
             if candidate:
-                selected = candidate
+                # A fresh choice replaces the old one only after Hero reads it back.
+                selected = ""
+            elif readback and (
+                _CONFIRM_READBACK.fullmatch(line.strip(" .!?")) or _ACCEPT_NAME.search(line.strip())
+            ):
+                selected = readback
             elif proposal and _ACCEPT_NAME.search(line.strip()):
                 selected = proposal
-        proposal = ""
+        proposal = readback = ""
     return selected
 
 

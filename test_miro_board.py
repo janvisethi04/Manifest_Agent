@@ -26,6 +26,11 @@ PROFILE = {
     },
 }
 
+CONFIRMED_NAME = [
+    {"role": "hero", "text": "For your board, I heard Maya in the Blue Apron. Did I get that right?"},
+    {"role": "user", "text": "Yes, that's right."},
+]
+
 
 class MiroPublicationTests(unittest.TestCase):
     def setUp(self):
@@ -184,7 +189,7 @@ class BoardConversationTests(unittest.TestCase):
         }
         transcript = [
             {"role": "user", "text": "I'd call her Maya in the blue apron."},
-            {"role": "hero", "text": "How about Maya the Potter?"},
+            *CONFIRMED_NAME,
             {"role": "user", "text": "Please keep my brother's name off the board."},
         ]
         with patch.object(miro_board.genai, "Client") as client:
@@ -215,6 +220,7 @@ class BoardConversationTests(unittest.TestCase):
         }
         transcript = [
             {"role": "user", "text": "I'd call her Maya in the Blue Apron."},
+            *CONFIRMED_NAME,
             {"role": "user", "text": "Keep my brother's and my mentor's names off the board."},
         ]
         with patch.object(miro_board.genai, "Client") as client:
@@ -275,9 +281,16 @@ class BoardConversationTests(unittest.TestCase):
         ]
         self.assertEqual(miro_board.chosen_character_name(transcript), "Maya the Potter")
         transcript.append({"role": "user", "text": "Actually, I'd call her Maya in the Blue Apron."})
+        self.assertEqual(miro_board.chosen_character_name(transcript), "")
+        transcript += [
+            {"role": "hero", "text": "For your board, I heard Out in the Blue Apron. Did I get that right?"},
+            {"role": "user", "text": "No, I said Maya in the Blue Apron."},
+        ]
+        self.assertEqual(miro_board.chosen_character_name(transcript), "")
+        transcript += CONFIRMED_NAME
         self.assertEqual(miro_board.chosen_character_name(transcript), "Maya in the Blue Apron")
         transcript.append({"role": "user", "text": "I call her Maya in the Green Apron."})
-        self.assertEqual(miro_board.chosen_character_name(transcript), "Maya in the Green Apron")
+        self.assertEqual(miro_board.chosen_character_name(transcript), "")
 
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
@@ -350,6 +363,7 @@ class BoardConversationTests(unittest.TestCase):
             {"role": "hero", "text": "Maybe Maya's sister was there."},
             {"role": "user", "text": "Last December the clay kept collapsing. I sat with three beginners until they finished their mugs. I felt relieved and proud."},
             {"role": "user", "text": "Call that version of me Maya in the Blue Apron. Let's skip discussing prices."},
+            *CONFIRMED_NAME,
         ]
         board = miro_board.extract_manifestation_board("", PROFILE, transcript)
         self.assertIn("finished their mugs", board["grounding_story"])
