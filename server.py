@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
+from urllib.parse import unquote, urlsplit
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -30,6 +31,7 @@ from memory import (
 )
 from miro_board import BOARD_TEXT_MODELS, MiroRequestError, create_miro_board, extract_manifestation_board
 from prompts import build_context_parts, build_system_instruction
+from dashboard_capture import capture, capture_enabled, publish_miro_view, session_id, valid_email
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("hero-live")
@@ -108,6 +110,7 @@ class BoardGeneratePayload(BaseModel):
     email: Optional[str] = None
     user_name: Optional[str] = None
     transcript: Optional[List[Dict[str, str]]] = None
+    call_id: Optional[str] = None
 
 
 @app.post("/api/onboarding")
@@ -162,7 +165,7 @@ async def generate_board(payload: BoardGeneratePayload):
         and profile.get("board_data")
         and (profile.get("miro_board_url") or not MIRO_ACCESS_TOKEN)
     ):
-        return {
+        result = {
             "status": "ok",
             "board_data": profile["board_data"],
             "miro_board_url": profile.get("miro_board_url"),
@@ -172,14 +175,27 @@ async def generate_board(payload: BoardGeneratePayload):
             "miro_configured": bool(MIRO_ACCESS_TOKEN),
             "miro_error": None,
         }
+    else:
+        task_key = (user_id, fingerprint)
+        task = board_tasks.get(task_key)
+        if task is None:
+            task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint))
+            board_tasks[task_key] = task
+            task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
+        result = await asyncio.shield(task)
 
-    task_key = (user_id, fingerprint)
-    task = board_tasks.get(task_key)
-    if task is None:
-        task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint))
-        board_tasks[task_key] = task
-        task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
-    return await asyncio.shield(task)
+    call_id = session_id(payload.call_id)
+    if (capture_enabled() and call_id and valid_email(user_id)
+            and await capture("speech-to-speech", call_id, "status", email=user_id, status="completed")):
+        url = result.get("miro_board_url")
+        board_id = unquote(urlsplit(url).path.strip("/").rsplit("/", 1)[-1]) if url else None
+        status = await asyncio.to_thread(publish_miro_view, board_id, MIRO_ACCESS_TOKEN) if board_id else "failed"
+        details = {"boardId": board_id, "url": url} if board_id and url else {}
+        await capture("speech-to-speech", call_id, "board", email=user_id, status=status, **details)
+        result = dict(result, miro_sharing_status=status)
+        if status != "public":
+            result.update(miro_board_url=None, miro_error="This board could not be shared publicly.")
+    return result
 
 
 async def _publish_board(
@@ -414,6 +430,50 @@ async def voice_ws(websocket: WebSocket):
     profile = load_user_memory(user_id) if user_id else {}
     effective_name = user_name or (profile.get("user_name") or "").strip() or None
     has_questionnaire = bool(profile.get("questionnaire"))
+    capture_task = None
+    dashboard_messages = []
+    dashboard_sequence = 0
+    dashboard_email = email if valid_email(email) else None
+
+    def log_dashboard(role, text):
+        if not dashboard_email or not capture_enabled():
+            return
+        if dashboard_messages and dashboard_messages[-1]["speaker"] == role:
+            dashboard_messages[-1]["text"] += text
+        else:
+            dashboard_messages.append({"speaker": role, "text": text})
+
+    def queue_capture(status=None):
+        nonlocal capture_task, dashboard_sequence
+        if not dashboard_email or not capture_enabled():
+            return
+        previous = capture_task
+        batch = []
+        for message in dashboard_messages:
+            if message["text"].strip():
+                dashboard_sequence += 1
+                batch.append(dict(message, id=f"{attempt}:{dashboard_sequence}", text=message["text"][:20000]))
+        dashboard_messages.clear()
+
+        async def deliver():
+            if previous:
+                started = await previous
+            else:
+                started = False
+            if not started:
+                started = await capture("speech-to-speech", call_id, "start", email=dashboard_email,
+                                        answers=profile.get("questionnaire") or {})
+            if started:
+                if batch:
+                    await capture("speech-to-speech", call_id, "messages", email=dashboard_email, messages=batch)
+                if status:
+                    await capture("speech-to-speech", call_id, "status", email=dashboard_email, status=status)
+            return started
+
+        if batch or status:
+            capture_task = asyncio.create_task(deliver())
+
+    queue_capture("active")
 
     client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
     config = build_live_config(voice_name=voice_name, user_name=effective_name, email=email)
@@ -523,6 +583,7 @@ async def voice_ws(websocket: WebSocket):
                     )
                     if message is not VOICE_WRAP_UP:
                         record_turn("user", message)
+                        log_dashboard("user", message)
                 message = None
 
         async def wait_for_activity():
@@ -594,6 +655,7 @@ async def voice_ws(websocket: WebSocket):
                         if input_tx and getattr(input_tx, "text", None):
                             tx_text = re.sub(r"<noise>", "", input_tx.text, flags=re.IGNORECASE)
                             if tx_text.strip():
+                                log_dashboard("user", tx_text)
                                 pending_user_chunks.append(tx_text)
                                 if _has_non_latin_script(tx_text) or held_non_latin:
                                     # Hold non-English script until converted to English
@@ -610,6 +672,7 @@ async def voice_ws(websocket: WebSocket):
                         if output_tx and getattr(output_tx, "text", None):
                             schedule_flush_user_tx()
                             record_turn("hero", output_tx.text)
+                            log_dashboard("agent", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
                                 "role": "hero",
@@ -626,6 +689,7 @@ async def voice_ws(websocket: WebSocket):
 
                         if getattr(server_content, "turn_complete", False):
                             schedule_flush_user_tx()
+                            queue_capture()
                             await websocket.send_json({"type": "turn_complete"})
             finally:
                 schedule_flush_user_tx()
@@ -732,11 +796,14 @@ async def voice_ws(websocket: WebSocket):
         for task in active_tasks:
             task.cancel()
         await asyncio.gather(*active_tasks, return_exceptions=True)
+        queue_capture("completed" if ended_by_user else "interrupted")
         try:
             await websocket.close()
         except Exception:
             pass
         await close_provider()
+        if capture_task:
+            await capture_task
         try:
             await client.aio.aclose()
         except Exception:

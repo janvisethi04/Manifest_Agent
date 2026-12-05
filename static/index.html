@@ -747,6 +747,7 @@
           <div class="field-group">
             <label for="emailInput">Email Address</label>
             <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" required />
+            <p>Your questionnaire and conversation are saved with your email. Anyone with the vision board link can view it.</p>
           </div>
           <div id="emailError" class="modal-error">Please enter a valid email address.</div>
           <div class="modal-actions" style="justify-content:flex-end;">
@@ -1119,7 +1120,7 @@
       }
     }
 
-    async function renderManifestationBoard() {
+    async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || nameInput.value.trim();
       if (!userId) return;
       const transcript = sessionTranscript;
@@ -1138,6 +1139,7 @@
             email: currentEmail || null,
             user_name: nameInput.value.trim() || null,
             transcript,
+            call_id: completedCallId || null,
           }),
         });
         if (!res.ok) throw new Error("Board generation failed");
@@ -1455,6 +1457,7 @@
     }
 
     function stopCall(fromUser = true) {
+      const completedCallId = voiceCallId;
       clearTimeout(reconnectTimer);
       clearTimeout(wrapUpTimer);
       clearTimeout(callEndTimer);
@@ -1515,7 +1518,7 @@
         statusText.textContent = "Session Complete";
         editOnboardingBtn.style.display = "inline-block";
         saveVisitState({ callCompleted: true });
-        renderManifestationBoard();
+        renderManifestationBoard(completedCallId);
       }
     }
 
