@@ -26,6 +26,13 @@ DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
 BOARD_TEXT_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 board_model_retry_after: dict[str, float] = {}
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
+GROUNDING_CARD_LIMIT = 260
+MISSING_GROUNDING = "No specific grounding story shared yet."
+GROUNDING_ACTION = re.compile(
+    r"\b(?:helped|stayed|sat|taught|led|organized|finished|built|showed|made|"
+    r"hosted|ran|started|worked|supported|spoke|shared|created|completed|lost|"
+    r"played|performed|practiced|asked|answered|explained|decided)\b", re.IGNORECASE,
+)
 MIRO_IMAGE_LIMIT = 6_000_000
 REFLECTION_FIELDS = ("past_pride", "past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
 
@@ -76,29 +83,33 @@ def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
     return ""
 
 
-def _stated_grounding(user_turns: list[str], questionnaire: Dict[str, Any]) -> str:
-    """Use concrete past actions when the board model cannot provide a synthesis."""
+def _stated_grounding(user_turns: list[str]) -> str:
+    """Keep a past event and the concrete actions the user shared about it."""
     past_moment = re.compile(
         r"\b(?:in 2026|last (?:year|winter|spring|summer|fall|autumn|month|week|"
         r"january|february|march|april|may|june|july|august|september|october|november|december)"
         r"|at the (?:workshop|meeting|event|class)|\bago)\b", re.IGNORECASE,
     )
-    action = re.compile(
-        r"\b(?:helped|stayed|sat|taught|led|organized|finished|built|showed|made|"
-        r"hosted|ran|started|worked|supported|spoke|shared|created|completed)\b", re.IGNORECASE,
-    )
-    for text in reversed(user_turns):
-        sentences = re.split(r"(?<=[.!?])\s+", text)
+    turns = [re.split(r"(?<=[.!?])\s+", text.strip()) for text in user_turns]
+    for turn_index in range(len(turns) - 1, -1, -1):
+        sentences = turns[turn_index]
         for index, sentence in enumerate(sentences):
             if not past_moment.search(sentence):
                 continue
-            event = " ".join(sentences[index:index + 2])
-            if action.search(event):
-                return _short_text(event, "", 250)
-    answer = _short_text(questionnaire.get("pride_2026"), "", 250)
-    if action.search(answer):
-        return answer
-    return "No specific grounding story shared yet."
+            evidence = []
+            continuation = sentences[index + 1:index + 4]
+            if turn_index + 1 < len(turns):
+                next_turn = turns[turn_index + 1]
+                if not GROUNDING_ACTION.search(sentence) or re.match(r"^(?:then|afterward[s]?|after that|so)\b", next_turn[0], re.I):
+                    continuation += next_turn[:2]
+            for detail in continuation:
+                if past_moment.search(detail):
+                    break
+                if GROUNDING_ACTION.search(detail):
+                    evidence.append(detail)
+            if GROUNDING_ACTION.search(sentence) or evidence:
+                return _short_text(" ".join([sentence, *evidence]), "", GROUNDING_CARD_LIMIT)
+    return ""
 
 
 def _user_stated_detail(text: str, pattern: str, limit: int = 160) -> str:
@@ -166,6 +177,8 @@ def extract_manifestation_board(
         convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)", 65,
     )
     stated_step = privacy.clean_text(_stated_next_step(transcript))
+    stated_grounding = _stated_grounding(user_turns)
+    questionnaire_pride = _short_text(questionnaire.get("pride_2026"), "", GROUNDING_CARD_LIMIT)
 
     fallback = {
         "user_name": user_name,
@@ -174,7 +187,9 @@ def extract_manifestation_board(
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
-        "grounding_story": _stated_grounding(user_turns, questionnaire),
+        "grounding_story": stated_grounding or (
+            questionnaire_pride if GROUNDING_ACTION.search(questionnaire_pride) else MISSING_GROUNDING
+        ),
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
             "past_pride": questionnaire.get("pride_2026", ""),
@@ -208,8 +223,9 @@ def extract_manifestation_board(
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
         "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
         "user's own words wherever possible.\n\n"
-        "Write a concrete future scene. In grounding_story, keep the past action and its outcome in one "
-        "complete sentence under 145 characters. Leave out inferred reactions and filler. "
+        "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
+        "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
+        "Leave out inferred reactions and filler. "
         "Use an agreed quote or a short first-person affirmation grounded in their goal. "
         "Treat the questionnaire and the user's own spoken or typed words as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Honor requests to keep "
@@ -279,7 +295,9 @@ def extract_manifestation_board(
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
                     "design_preferences": design,
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
-                    "grounding_story": _short_text(parsed.get("grounding_story"), fallback["grounding_story"], 150),
+                    "grounding_story": stated_grounding or _short_text(
+                        parsed.get("grounding_story"), fallback["grounding_story"], GROUNDING_CARD_LIMIT,
+                    ),
                     "reflection": {
                         key: _short_text(reflection.get(key), default, 200)
                         for key, default in fallback["reflection"].items()
@@ -331,7 +349,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
         ("People & Support", facets.get("people_and_authority"), 890, 1510, 500, 145),
         ("Creative Rhythm", facets.get("time_and_energy"), 1455, 1510, 500, 145),
         ("Mindset", facets.get("thinking_habits") or facets.get("friction_and_reality"), 2020, 1510, 500, 145),
-        ("Proof I Can Do It", board_data.get("grounding_story"), 2585, 1510, 500, 150),
+        ("Proof I Can Do It", board_data.get("grounding_story"), 2585, 1510, 540, GROUNDING_CARD_LIMIT),
         ("My First Step", facets.get("unknowns_and_edges"), 3150, 1510, 500, 145),
     )
     for index, (title, text, x, y, width, limit) in enumerate(goals):

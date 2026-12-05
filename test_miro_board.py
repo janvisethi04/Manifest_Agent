@@ -394,6 +394,29 @@ class BoardConversationTests(unittest.TestCase):
         self.assertEqual(board["reflection"]["past_people"], "")
         self.assertEqual(board["reflection"]["skipped"], "discussing prices")
 
+    def test_grounding_card_preserves_both_actions_when_model_summary_drops_one(self):
+        context = "I felt that way once at a community center concert last autumn."
+        action = "I lost my sheet music and played from memory."
+        outcome = "Afterward I helped a little boy find his first three notes."
+        with patch.object(miro_board.genai, "Client") as client:
+            model = client.return_value.__enter__.return_value.models.generate_content
+            model.return_value = SimpleNamespace(text=json.dumps({
+                "grounding_story": outcome,
+                "facets": {},
+            }))
+            for user_lines in ([f"{context} {action} {outcome}"], [context, f"{action} {outcome}"], [
+                f"{context} {action}", outcome,
+            ]):
+                with self.subTest(user_lines=user_lines):
+                    transcript = [{"role": "user", "text": line} for line in user_lines]
+                    for api_key, mode in (("key", "model"), ("", "fallback")):
+                        board = miro_board.extract_manifestation_board(api_key, PROFILE, transcript)
+                        self.assertEqual(board["generation_mode"], mode)
+                        card = next(item for item in miro_board._board_items(board, "frame")
+                                    if "Proof I Can Do It" in item["data"]["content"])
+                        self.assertIn("played from memory", card["data"]["content"])
+                        self.assertIn("first three notes", card["data"]["content"])
+
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
     async def test_onboarding_keeps_short_answers_and_clears_replaced_noise(self):
