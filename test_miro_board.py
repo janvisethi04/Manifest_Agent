@@ -193,7 +193,7 @@ class BoardConversationTests(unittest.TestCase):
                 model.return_value = SimpleNamespace(text=json.dumps({
                     "movie_scene": "A family picnic by the lake.",
                     "facets": {"time_and_energy": "No time or energy details shared yet.",
-                               "unknowns_and_edges": "Not yet",
+                               "unknowns_and_edges": "We have talked about who is coming, but we haven't talked about the timing yet.",
                                "friction_and_reality": "I don't want to answer your questions"},
                 }))
                 shared = miro_board.extract_manifestation_board(key, profile, [timing])
@@ -338,6 +338,7 @@ class BoardConversationTests(unittest.TestCase):
         self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
         self.assertIn("What did you ask?", prompt)
         self.assertIn("Skip instructions, scripts, exercises, prescriptions", prompt)
+        self.assertIn("ask one different, concrete, relevant question in that same reply", prompt)
 
     def test_confirmed_name_preserves_title_connectors_and_written_support_spelling(self):
         profile = {"user_name": "Maya", "questionnaire": {"people_support": "My sister Lena would be first."}}

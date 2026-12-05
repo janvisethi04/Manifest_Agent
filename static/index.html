@@ -1087,8 +1087,9 @@
     function visibleBoardDetail(value) {
       const detail = typeof value === "string" ? value.trim() : "";
       // Older browser sessions can still hold board data with placeholder strings.
-      const placeholder = /^(?:not yet|n\/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)\b.*)|i(?:['’]m| am) not sure(?: yet)?|never sharing thoughts|(?:i(?:['’]d| would) )?(?:rather not|prefer not to) (?:answer|say|share)\b.*|(?:let['’]s |please )?skip\b.*|nothing (?:shared|provided)(?: yet)?|not (?:shared|provided|discussed|decided|set)(?: yet)?|no (?:[\w]+[ -])*?(?:information|details?|blockers?|story|plans?|dates?|steps?|timing|answers?|habits?)(?: (?:shared|provided|given|set|discussed|decided))?(?: yet)?|to be decided when i['’]m ready|to explore as i take my next step|clarity and purpose in 2027|trusted people and collaborators|living 2027 with calm clarity)[ .!?…]*$/i;
-      return /[\p{L}\p{N}]/u.test(detail) && !placeholder.test(detail) ? detail : "";
+      const placeholder = /^(?:not yet|n\/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)\b.*)|i(?:['’]m| am) not sure(?: yet)?|(?:i(?:['’]d| would) )?(?:rather not|prefer not to) (?:answer|say|share)\b.*|(?:let['’]s |please )?skip\b.*|nothing (?:shared|provided)(?: yet)?|not (?:shared|provided|discussed|decided|set)(?: yet)?|no (?:[\w]+[ -])*?(?:information|details?|blockers?|story|plans?|dates?|steps?|timing|answers?|habits?)(?: (?:shared|provided|given|set|discussed|decided))?(?: yet)?|to be decided when i['’]m ready|to explore as i take my next step|clarity and purpose in 2027|trusted people and collaborators|living 2027 with calm clarity)[ .!?…]*$/i;
+      const openDetailComment = /\b(?:we|i|the user) (?:haven['’]t|hasn['’]t|have not|has not) (?:talked about|discussed|decided|chosen|picked|set|shared)\b[^.!?]*\byet[ .!?…]*$/i;
+      return /[\p{L}\p{N}]/u.test(detail) && !placeholder.test(detail) && !openDetailComment.test(detail) ? detail : "";
     }
 
     function renderBoardCardFromData(b, miroUrl, targetCard = null, miroStatus = null) {

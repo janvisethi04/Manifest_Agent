@@ -29,8 +29,8 @@ DEFAULT_AFFIRMATION = "I can take one meaningful step today."
 GROUNDING_CARD_LIMIT = 260
 MISSING_GROUNDING = "No specific grounding story shared yet."
 _UNUSABLE_BOARD_DETAIL = re.compile(
-    r"(?:not yet|n/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|"
-    r"(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)(?:\b.*)?)|"
+    r"(?:(?:no[, ]+)?not yet|nothing yet|n/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|"
+    r"(?:i )?(?:do not|don['’]t) (?:know(?: yet)?|want to (?:answer|say|share)(?:\b.*)?)|"
     r"i(?:['’]m| am) not sure(?: yet)?|"
     r"(?:i(?:['’]d| would) )?(?:rather not|prefer not to) (?:answer|say|share)(?:\b.*)?|"
     r"(?:let['’]s |please )?skip(?:\b.*)?|nothing (?:shared|provided)(?: yet)?|"
@@ -39,6 +39,11 @@ _UNUSABLE_BOARD_DETAIL = re.compile(
     r"(?: (?:shared|provided|given|set|discussed|decided))?(?: yet)?|"
     r"to be decided when i['’]m ready|to explore as i take my next step|"
     r"clarity and purpose in 2027|trusted people and collaborators|living 2027 with calm clarity)",
+    re.I,
+)
+_OPEN_DETAIL_COMMENT = re.compile(
+    r"\b(?:we|i|the user) (?:haven['’]t|hasn['’]t|have not|has not) "
+    r"(?:talked about|discussed|decided|chosen|picked|set|shared)\b[^.!?]*\byet[ .!?…]*$",
     re.I,
 )
 _SKIP_REQUEST = re.compile(
@@ -96,7 +101,9 @@ def _short_text(value: Any, fallback: str, limit: int) -> str:
 
 def _usable_board_detail(value: Any, limit: int = 260) -> str:
     detail = _short_text(value, "", 10000)
-    if not any(char.isalnum() for char in detail) or _UNUSABLE_BOARD_DETAIL.fullmatch(detail.strip(" .!?…")):
+    if (not any(char.isalnum() for char in detail)
+            or _UNUSABLE_BOARD_DETAIL.fullmatch(detail.strip(" .!?…"))
+            or _OPEN_DETAIL_COMMENT.search(detail)):
         return ""
     return _short_text(detail, "", limit)
 
