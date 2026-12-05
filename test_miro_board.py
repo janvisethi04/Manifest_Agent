@@ -61,7 +61,7 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertEqual(frame["style"]["fillColor"], "#F8E7D5")
         item_calls = self.post.call_args_list[2:-2]
         items = [call.kwargs["json"] for call in item_calls]
-        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
+        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 3)
         self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 7)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
@@ -174,6 +174,70 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_spoken_name_and_relative_privacy_in_model_and_fallback(self):
+        profile = {
+            "user_name": "Maya",
+            "questionnaire": {
+                "people_support": "My brother Arjun Sharma would come to the studio.",
+                "meaning_2027": "Hosting free pottery classes with Arjun.",
+            },
+        }
+        transcript = [
+            {"role": "user", "text": "I'd call her Maya in the Blue Apron."},
+            {"role": "hero", "text": "How about Maya the Potter?"},
+            {"role": "user", "text": "Please keep my brother's name off the board."},
+        ]
+        with patch.object(miro_board.genai, "Client") as client:
+            generate = client.return_value.__enter__.return_value.models.generate_content
+            generate.return_value = SimpleNamespace(text=json.dumps({
+                "character_name": "Maya the Potter",
+                "facets": {"people_and_authority": "Arjun will be there."},
+                "affirmation": "Arjun and I can teach beginners.",
+                "movie_scene": "Teaching pottery with ARJUN.",
+            }))
+            generated = miro_board.extract_manifestation_board("key", profile, transcript)
+            self.assertNotRegex(generate.call_args.kwargs["contents"], r"(?i)arjun|sharma")
+        fallback = miro_board.extract_manifestation_board("", profile, transcript)
+        self.assertEqual([board["generation_mode"] for board in (generated, fallback)], ["model", "fallback"])
+        for board in (generated, fallback):
+            self.assertEqual(board["character_name"], "Maya in the Blue Apron")
+            self.assertNotRegex(json.dumps(board), r"(?i)arjun|sharma")
+            self.assertIn("my brother", board["facets"]["people_and_authority"].lower())
+            items = json.dumps(miro_board._board_items(board, "frame"))
+            self.assertIn("Future Self", items)
+            self.assertIn("Maya in the Blue Apron", items)
+            self.assertNotRegex(items, r"(?i)arjun|sharma")
+
+    def test_unresolved_exclusion_uses_the_fallback_without_forwarding_personal_context(self):
+        profile = {
+            "user_name": "Maya",
+            "questionnaire": {"people_support": "My brother arjun would come."},
+        }
+        transcript = [
+            {"role": "user", "text": "I'd call her Maya in the Blue Apron."},
+            {"role": "user", "text": "Keep my brother's and my mentor's names off the board."},
+        ]
+        with patch.object(miro_board.genai, "Client") as client:
+            board = miro_board.extract_manifestation_board("key", profile, transcript)
+            client.assert_not_called()
+        self.assertEqual(board["generation_mode"], "fallback")
+        self.assertEqual(board["character_name"], "Maya in the Blue Apron")
+        self.assertNotRegex(json.dumps(board), r"(?i)arjun")
+
+    def test_only_an_accepted_suggestion_or_latest_user_choice_is_saved(self):
+        transcript = [
+            {"role": "hero", "text": "How about Maya the Potter?"},
+            {"role": "user", "text": "Tell me more."},
+        ]
+        self.assertEqual(miro_board.chosen_character_name(transcript), "")
+        transcript += [
+            {"role": "hero", "text": "How about Maya the Potter?"},
+            {"role": "user", "text": "Yes, let's use that name."},
+        ]
+        self.assertEqual(miro_board.chosen_character_name(transcript), "Maya the Potter")
+        transcript.append({"role": "user", "text": "Actually, I'd call her Maya in the Blue Apron."})
+        self.assertEqual(miro_board.chosen_character_name(transcript), "Maya in the Blue Apron")
+
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
         self.assertIn("If you have a goal but no concrete scene", prompt)

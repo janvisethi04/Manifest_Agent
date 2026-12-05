@@ -1099,6 +1099,7 @@
       }
       card.innerHTML = `
         <h3>✨ ${escapeBoardText(b?.user_name || "Your")}'s 2027 Vision Board</h3>
+        ${b?.character_name ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Future Self</strong> ${escapeBoardText(b.character_name)}</p>` : ""}
         ${b?.affirmation ? `<p style="font-size:0.87rem;"><em>${escapeBoardText(b.affirmation)}</em></p>` : ""}
         <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${escapeBoardText(b?.movie_scene)}</p>
         <p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${escapeBoardText(b?.grounding_story)}</p>

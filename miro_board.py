@@ -14,6 +14,7 @@ from google import genai
 from google.genai import types
 
 from board_artwork import board_palette, design_preferences, generate_illustrations
+from board_consent import board_privacy, chosen_character_name
 
 logger = logging.getLogger("hero-miro")
 
@@ -132,10 +133,14 @@ def extract_manifestation_board(
         turn["text"] for turn in transcript
         if turn.get("role") == "user" and turn.get("text")
     ]
+    privacy = board_privacy(questionnaire, user_turns)
+    user_name = privacy.clean_text(user_name)
+    questionnaire = privacy.clean(questionnaire)
+    if privacy.omit_support:
+        questionnaire.pop("people_support", None)
+    user_turns = privacy.clean(user_turns)
     convo_text = "\n".join(user_turns)
-    character_name = _user_stated_detail(
-        convo_text, r"(?:call that version of me|my future-self name is)\s+([^.!?\n]+)", 70,
-    )
+    character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
         questionnaire.get(key) for key in ("meaning_2027", "future_self", "next_prototype")
     ]
@@ -143,11 +148,12 @@ def extract_manifestation_board(
     explicit_affirmation = _user_stated_detail(
         convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)", 65,
     )
-    stated_step = _stated_next_step(transcript)
+    stated_step = privacy.clean_text(_stated_next_step(transcript))
 
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
+        "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
@@ -175,7 +181,9 @@ def extract_manifestation_board(
         },
     }
 
-    if not api_key:
+    # If a requested exclusion cannot be resolved, avoid forwarding uncertain
+    # personal context to the model and use the conservative board.
+    if not api_key or privacy.omit_support:
         return fallback
 
     prompt = (
@@ -238,9 +246,10 @@ def extract_manifestation_board(
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
                     reflection = {}
-                return {
+                return privacy.clean({
                     "user_name": user_name,
-                    "character_name": character_name or _short_text(parsed.get("character_name"), fallback["character_name"], 70),
+                    "character_name": fallback["character_name"],
+                    "generation_mode": "model",
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
                     "design_preferences": design,
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
@@ -253,7 +262,7 @@ def extract_manifestation_board(
                         key: _short_text(parsed["facets"].get(key), default, 145)
                         for key, default in fallback["facets"].items()
                     },
-                }
+                })
         logger.warning("Board model returned no usable set of facets")
     except Exception as exc:
         logger.warning("Board extraction failed, using fallback: %s", exc)
@@ -277,6 +286,17 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "style": {"fontFamily": "caveat", "fontSize": font_size, "color": palette.ink, "textAlign": "center"},
             "geometry": {"width": width},
             "position": {"x": x, "y": 160},
+            "parent": {"id": frame_id},
+        })
+
+    character = _short_text(board_data.get("character_name"), "", 70)
+    if character:
+        items.append({
+            "type": "text",
+            "data": {"content": f"<p><strong>Future Self</strong></p><p>{escape(character)}</p>"},
+            "style": {"fontFamily": "caveat", "fontSize": "62", "color": palette.ink, "textAlign": "center"},
+            "geometry": {"width": 1000},
+            "position": {"x": 2700, "y": 1210},
             "parent": {"id": frame_id},
         })
 
@@ -405,7 +425,7 @@ def _add_board_images(
         ("avatar", "Future-self avatar", "Fictional portrait of the future self", 2700, 820),
     ):
         if kind not in images:
-            errors.append(generation_errors[kind])
+            errors.append(generation_errors.get(kind, f"{kind}: illustration unavailable"))
             continue
         image, mime_type = images[kind]
         metadata = {
