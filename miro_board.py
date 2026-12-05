@@ -128,6 +128,19 @@ def _stated_timing(user_turns: list[str]) -> str:
     return ""
 
 
+def _stated_scene(user_turns: list[str]) -> str:
+    """Keep a clearly described scene if board synthesis is unavailable."""
+    scene_intro = re.compile(
+        r"\b(?:at (?:our|the|my) first stop|(?:our|the|my) first stop (?:would|will|to) be|"
+        r"i (?:can |could )?(?:picture|imagine)\b|i can see)\b", re.I,
+    )
+    for turn in reversed(user_turns):
+        for sentence in re.split(r"(?<=[.!?])\s+", turn):
+            if scene_intro.search(sentence) and not _SKIP_REQUEST.search(sentence):
+                return _usable_board_detail(sentence, 250)
+    return ""
+
+
 def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
     """Recover an explicitly named action from a user turn for the no-model fallback."""
     wording = re.compile(
@@ -247,7 +260,7 @@ def extract_manifestation_board(
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
-        "movie_scene": _usable_board_detail(questionnaire.get("meaning_2027")),
+        "movie_scene": _stated_scene(user_turns) or _usable_board_detail(questionnaire.get("meaning_2027")),
         "grounding_story": stated_grounding or (
             questionnaire_pride if GROUNDING_ACTION.search(questionnaire_pride) else MISSING_GROUNDING
         ),

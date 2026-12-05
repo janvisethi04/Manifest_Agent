@@ -214,8 +214,7 @@ class BoardConversationTests(unittest.TestCase):
                 rendered = json.dumps(miro_board._board_items(skipped, "frame"))
                 for missing in ("Creative Rhythm", "My First Step", "Friction &amp; Reality", "Not yet"):
                     self.assertNotIn(missing, rendered)
-                if key:
-                    self.assertIn("picnic by the lake", rendered)
+                self.assertIn("picnic by the lake", rendered)
 
     def test_spoken_name_and_relative_privacy_in_model_and_fallback(self):
         profile = {
