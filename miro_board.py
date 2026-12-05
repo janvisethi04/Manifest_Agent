@@ -13,7 +13,7 @@ import requests
 from google import genai
 from google.genai import types
 
-from board_artwork import generate_illustrations
+from board_artwork import board_palette, design_preferences, generate_illustrations
 
 logger = logging.getLogger("hero-miro")
 
@@ -89,6 +89,30 @@ def _user_stated_detail(text: str, pattern: str, limit: int = 160) -> str:
     return _short_text(matches[-1], "", limit) if matches else ""
 
 
+def _personal_affirmation(questionnaire: Dict[str, Any], stated_step: str) -> str:
+    anchor = questionnaire.get("future_self") or stated_step or questionnaire.get("next_prototype")
+    anchor = _short_text(anchor, "", 140)
+    if not anchor:
+        anchor = _short_text(questionnaire.get("meaning_2027"), "", 140)
+    if not anchor:
+        return DEFAULT_AFFIRMATION
+    anchor = re.split(r"[.!?]", anchor, maxsplit=1)[0]
+    if re.match(r"^I\b", anchor, re.I):
+        return _short_text(anchor, DEFAULT_AFFIRMATION, 65)
+    return _short_text(f"My focus: {anchor[0].lower()}{anchor[1:]}", DEFAULT_AFFIRMATION, 65)
+
+
+def _art_context(board_data: Dict[str, Any]) -> str:
+    facets = board_data.get("facets") or {}
+    preferences = board_data.get("design_preferences") or {}
+    return " ".join(
+        value for value in (
+            preferences.get("outfit"), board_data.get("movie_scene"),
+            facets.get("meaning_and_horizon"), board_data.get("character_name"),
+        ) if isinstance(value, str) and value.strip()
+    )
+
+
 def extract_manifestation_board(
     api_key: str,
     profile: Dict[str, Any],
@@ -112,11 +136,20 @@ def extract_manifestation_board(
     character_name = _user_stated_detail(
         convo_text, r"(?:call that version of me|my future-self name is)\s+([^.!?\n]+)", 70,
     )
+    preference_lines = [
+        questionnaire.get(key) for key in ("meaning_2027", "future_self", "next_prototype")
+    ]
+    design = design_preferences("\n".join([*(value for value in preference_lines if isinstance(value, str)), convo_text]))
+    explicit_affirmation = _user_stated_detail(
+        convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)", 65,
+    )
+    stated_step = _stated_next_step(transcript)
 
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
-        "affirmation": DEFAULT_AFFIRMATION,
+        "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
+        "design_preferences": design,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
         "grounding_story": _stated_grounding(user_turns, questionnaire),
         "reflection": {
@@ -135,7 +168,7 @@ def extract_manifestation_board(
             "thinking_habits": questionnaire.get("future_self")
             or questionnaire.get("thinking_style")
             or "No thinking habits shared yet.",
-            "unknowns_and_edges": _stated_next_step(transcript)
+            "unknowns_and_edges": stated_step
             or questionnaire.get("next_prototype")
             or "To be decided when I’m ready.",
             "friction_and_reality": questionnaire.get("friction_blocker") or "No blockers shared yet.",
@@ -153,7 +186,7 @@ def extract_manifestation_board(
         "{\n"
         '  "user_name": "string",\n'
         '  "character_name": "string (the 2027 character name or nickname)",\n'
-        '  "affirmation": "string (a short, grounded first-person affirmation, max 65 characters)",\n'
+        '  "affirmation": "string (an agreed quote or a short first-person affirmation anchored to something specific they shared, max 65 characters)",\n'
         '  "movie_scene": "string (1-2 sentences describing their 2027 scene)",\n'
         '  "grounding_story": "string (1-2 sentences of real 2026/past proof)",\n'
         '  "reflection": {\n'
@@ -208,7 +241,8 @@ def extract_manifestation_board(
                 return {
                     "user_name": user_name,
                     "character_name": character_name or _short_text(parsed.get("character_name"), fallback["character_name"], 70),
-                    "affirmation": _short_text(parsed.get("affirmation"), DEFAULT_AFFIRMATION, 65),
+                    "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
+                    "design_preferences": design,
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
                     "grounding_story": _short_text(parsed.get("grounding_story"), fallback["grounding_story"], 150),
                     "reflection": {
@@ -230,6 +264,7 @@ def extract_manifestation_board(
 def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, Any]]:
     name = _short_text(board_data.get("user_name"), "Your", 30)
     facets = board_data.get("facets") or {}
+    palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
     items = []
 
     for content, x, width, font_size in (
@@ -239,27 +274,27 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
         items.append({
             "type": "text",
             "data": {"content": f"<p>{escape(content)}</p>"},
-            "style": {"fontFamily": "caveat", "fontSize": font_size, "color": "#382052", "textAlign": "center"},
+            "style": {"fontFamily": "caveat", "fontSize": font_size, "color": palette.ink, "textAlign": "center"},
             "geometry": {"width": width},
             "position": {"x": x, "y": 160},
             "parent": {"id": frame_id},
         })
 
     goals = (
-        ("My Vision", board_data.get("movie_scene"), "light_pink", 1770, 690, 640, 250),
-        ("Goals & Purpose", facets.get("meaning_and_horizon"), "light_yellow", 325, 1510, 500, 145),
-        ("People & Support", facets.get("people_and_authority"), "light_pink", 890, 1510, 500, 145),
-        ("Creative Rhythm", facets.get("time_and_energy"), "light_blue", 1455, 1510, 500, 145),
-        ("Mindset", facets.get("thinking_habits") or facets.get("friction_and_reality"), "light_green", 2020, 1510, 500, 145),
-        ("Proof I Can Do It", board_data.get("grounding_story"), "orange", 2585, 1510, 500, 150),
-        ("My First Step", facets.get("unknowns_and_edges"), "violet", 3150, 1510, 500, 145),
+        ("My Vision", board_data.get("movie_scene"), 1770, 690, 640, 250),
+        ("Goals & Purpose", facets.get("meaning_and_horizon"), 325, 1510, 500, 145),
+        ("People & Support", facets.get("people_and_authority"), 890, 1510, 500, 145),
+        ("Creative Rhythm", facets.get("time_and_energy"), 1455, 1510, 500, 145),
+        ("Mindset", facets.get("thinking_habits") or facets.get("friction_and_reality"), 2020, 1510, 500, 145),
+        ("Proof I Can Do It", board_data.get("grounding_story"), 2585, 1510, 500, 150),
+        ("My First Step", facets.get("unknowns_and_edges"), 3150, 1510, 500, 145),
     )
-    for title, text, color, x, y, width, limit in goals:
+    for index, (title, text, x, y, width, limit) in enumerate(goals):
         content = escape(_short_text(text, "To explore as I take my next step.", limit))
         items.append({
             "type": "sticky_note",
             "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{content}</p>", "shape": "square"},
-            "style": {"fillColor": color, "textAlign": "center"},
+            "style": {"fillColor": palette.note_colors[index % len(palette.note_colors)], "textAlign": "center"},
             "geometry": {"width": width},
             "position": {"x": x, "y": y},
             "parent": {"id": frame_id},
@@ -315,9 +350,14 @@ def _add_board_images(
     scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
     identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
     meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
+    preferences = board_data.get("design_preferences") or {}
+    outfit = _short_text(preferences.get("outfit"), "", 50)
+    preferred = preferences.get("palette", "")
+    palette = board_palette(_art_context(board_data), preferred)
     context = (
         "Use the context as inspiration only. Omit personal identifiers and exact locations. "
-        f"Goal: {meaning}. Scene: {scene}. Future identity: {identity}."
+        f"Goal: {meaning}. Scene: {scene}. Future identity: {identity}. "
+        f"Use a palette with accent {palette.accent} and background notes of {palette.background}."
     )
     scene_prompt = (
         "A single editorial photograph of the setting and objects from this goal. "
@@ -326,7 +366,8 @@ def _add_board_images(
     avatar_prompt = (
         "A single illustrated portrait of a fictional adult avatar. Use clothes and props that fit "
         "the goal, including colors explicitly mentioned. Do not infer the real user's appearance "
-        "or other personal traits. No lettering or collage. " + context
+        "or other personal traits. No lettering or collage. "
+        + (f"The avatar specifically wears a {outfit}. " if outfit else "") + context
     )
 
     images = {}
@@ -335,7 +376,7 @@ def _add_board_images(
         pending = {
             "scene": executor.submit(_generate_image, api_key, scene_prompt, "3:2"),
             "avatar": executor.submit(_generate_image, api_key, avatar_prompt, "1:1"),
-        }
+        } if api_key else {}
         for kind, future in pending.items():
             try:
                 images[kind] = future.result()
@@ -348,9 +389,10 @@ def _add_board_images(
                 logger.warning("Using illustration fallback for %s (%s)", kind, detail)
 
     fallback = {}
-    if generation_errors:
+    needed = tuple(kind for kind in ("scene", "avatar") if kind not in images)
+    if needed:
         try:
-            fallback = generate_illustrations(context, tuple(generation_errors))
+            fallback = generate_illustrations(_art_context(board_data), needed, preferred)
         except (RuntimeError, ValueError) as exc:
             logger.warning("Could not render local artwork (%s)", type(exc).__name__)
     for kind, image in fallback.items():
@@ -390,6 +432,7 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
     """Publish a frame whose text, goal cards, and artwork are separate Miro objects."""
     name = _short_text(board_data.get("user_name"), "Your", 30)
     title = f"{name}’s 2027 Vision Board"
+    palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
     with requests.Session() as session:
         session.headers.update({"Authorization": f"Bearer {miro_token}", "Accept": "application/json"})
         board = _miro_post(session, "/boards", json={
@@ -400,7 +443,7 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
         try:
             frame = _miro_post(session, f"{board_path}/frames", json={
                 "data": {"title": title, "format": "custom"},
-                "style": {"fillColor": "#E7DEFA"},
+                "style": {"fillColor": palette.background},
                 "geometry": {"width": 3480, "height": 1870},
                 "position": {"x": 0, "y": 0},
             })
@@ -417,7 +460,7 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
             raise
         images_added, image_errors, illustrated = _add_board_images(
             session, board_path, frame_id, board_data, api_key
-        ) if api_key else ((), (), ())
+        )
 
     url = board.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
     return BoardPublication(url, images_added, image_errors, illustrated)

@@ -58,7 +58,7 @@ class MiroPublicationTests(unittest.TestCase):
             self.assertIn("Saturday pottery classes", call.args[1])
 
         frame = self.post.call_args_list[1].kwargs["json"]
-        self.assertEqual(frame["style"]["fillColor"], "#E7DEFA")
+        self.assertEqual(frame["style"]["fillColor"], "#F8E7D5")
         item_calls = self.post.call_args_list[2:-2]
         items = [call.kwargs["json"] for call in item_calls]
         self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
@@ -110,6 +110,34 @@ class MiroPublicationTests(unittest.TestCase):
         green = board_artwork.generate_illustrations("Pottery classes in a green apron", ("avatar",))
         self.assertNotEqual(pottery["scene"], music["scene"])
         self.assertNotEqual(pottery["avatar"], green["avatar"])
+
+    def test_two_profiles_have_distinct_palettes_quotes_and_artwork_without_gemini(self):
+        first = miro_board.extract_manifestation_board("", PROFILE, [
+            {"role": "user", "text": "I want a purple board and a blue apron. My board quote is Keep making room for beginners."},
+        ])
+        second = miro_board.extract_manifestation_board("", {
+            "user_name": "Riya",
+            "questionnaire": {"meaning_2027": "Play an acoustic set on a stage in a green jacket."},
+        }, [{"role": "user", "text": "My board should be teal. My affirmation is My songs deserve a stage."}])
+
+        boards = []
+        for board in (first, second):
+            self.post.reset_mock()
+            publication = miro_board.create_miro_board("test-token", board)
+            self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
+            calls = self.post.call_args_list
+            boards.append((
+                calls[1].kwargs["json"]["style"]["fillColor"],
+                calls[3].kwargs["json"]["data"]["content"],
+                [call.kwargs["files"]["resource"][1] for call in calls[-2:]],
+            ))
+        self.assertEqual(first["design_preferences"], {"outfit": "blue apron", "palette": "purple"})
+        self.assertEqual(second["design_preferences"], {"outfit": "green jacket", "palette": "teal"})
+        self.assertEqual([board[0] for board in boards], ["#EDE4F7", "#DCF2F2"])
+        self.assertIn("Keep making room for beginners", boards[0][1])
+        self.assertIn("My songs deserve a stage", boards[1][1])
+        self.assertNotEqual(boards[0][2][0], boards[1][2][0])
+        self.assertNotEqual(boards[0][2][1], boards[1][2][1])
 
     def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
         response = SimpleNamespace(parts=[
