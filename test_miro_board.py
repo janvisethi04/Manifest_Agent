@@ -182,6 +182,19 @@ class BoardConversationTests(unittest.TestCase):
         board = miro_board.extract_manifestation_board("", PROFILE, transcript)
         self.assertEqual(board["facets"]["unknowns_and_edges"], "texting three neighbors this weekend")
 
+    def test_board_fallback_keeps_concrete_call_evidence_and_named_feelings(self):
+        transcript = [
+            {"role": "hero", "text": "Maybe Maya's sister was there."},
+            {"role": "user", "text": "Last December the clay kept collapsing. I sat with three beginners until they finished their mugs. I felt relieved and proud."},
+            {"role": "user", "text": "Call that version of me Maya in the Blue Apron. Let's skip discussing prices."},
+        ]
+        board = miro_board.extract_manifestation_board("", PROFILE, transcript)
+        self.assertIn("finished their mugs", board["grounding_story"])
+        self.assertEqual(board["character_name"], "Maya in the Blue Apron")
+        self.assertEqual(board["reflection"]["emotion_words"], "relieved and proud")
+        self.assertEqual(board["reflection"]["past_people"], "")
+        self.assertEqual(board["reflection"]["skipped"], "discussing prices")
+
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_and_repeated_requests_reuse_the_same_miro_board(self):

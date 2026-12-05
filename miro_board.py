@@ -59,6 +59,36 @@ def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
     return ""
 
 
+def _stated_grounding(user_turns: list[str], questionnaire: Dict[str, Any]) -> str:
+    """Use concrete past actions when the board model cannot provide a synthesis."""
+    past_moment = re.compile(
+        r"\b(?:in 2026|last (?:year|winter|spring|summer|fall|autumn|month|week|"
+        r"january|february|march|april|may|june|july|august|september|october|november|december)"
+        r"|at the (?:workshop|meeting|event|class)|\bago)\b", re.IGNORECASE,
+    )
+    action = re.compile(
+        r"\b(?:helped|stayed|sat|taught|led|organized|finished|built|showed|made|"
+        r"hosted|ran|started|worked|supported|spoke|shared|created|completed)\b", re.IGNORECASE,
+    )
+    for text in reversed(user_turns):
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        for index, sentence in enumerate(sentences):
+            if not past_moment.search(sentence):
+                continue
+            event = " ".join(sentences[index:index + 2])
+            if action.search(event):
+                return _short_text(event, "", 250)
+    answer = _short_text(questionnaire.get("pride_2026"), "", 250)
+    if action.search(answer):
+        return answer
+    return "No specific grounding story shared yet."
+
+
+def _user_stated_detail(text: str, pattern: str, limit: int = 160) -> str:
+    matches = re.findall(pattern, text, re.IGNORECASE)
+    return _short_text(matches[-1], "", limit) if matches else ""
+
+
 def extract_manifestation_board(
     api_key: str,
     profile: Dict[str, Any],
@@ -74,20 +104,29 @@ def extract_manifestation_board(
 
     # The board is evidence about the user, so the agent's suggestions and interpretations
     # are not source material for personal facts.
-    convo_text = "\n".join(
+    user_turns = [
         turn["text"] for turn in transcript
         if turn.get("role") == "user" and turn.get("text")
+    ]
+    convo_text = "\n".join(user_turns)
+    character_name = _user_stated_detail(
+        convo_text, r"(?:call that version of me|my future-self name is)\s+([^.!?\n]+)", 70,
     )
 
     fallback = {
         "user_name": user_name,
-        "character_name": f"2027 {user_name}",
+        "character_name": character_name or f"2027 {user_name}",
         "affirmation": DEFAULT_AFFIRMATION,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
-        "grounding_story": questionnaire.get("pride_2026") or "No specific grounding story shared yet.",
+        "grounding_story": _stated_grounding(user_turns, questionnaire),
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
-            "future_pride": questionnaire.get("meaning_2027") or "",
+            "future_pride": _user_stated_detail(
+                convo_text, r"what I want to be proud of[^:\n]{0,45}:\s*([^.!?\n]+)",
+            ) or questionnaire.get("meaning_2027") or "",
+            "emotion_words": _user_stated_detail(convo_text, r"\bI felt\s+([^.!?\n]+)"),
+            "requests": _user_stated_detail(convo_text, r"\b((?:let's skip|please don't)\s+[^.!?\n]+)"),
+            "skipped": _user_stated_detail(convo_text, r"\blet's skip\s+([^.!?\n]+)"),
         },
         "facets": {
             "meaning_and_horizon": questionnaire.get("meaning_2027") or "Clarity and purpose in 2027.",
@@ -154,7 +193,7 @@ def extract_manifestation_board(
     )
 
     try:
-        with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=18000)) as client:
+        with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=25000)) as client:
             resp = client.models.generate_content(
                 model="gemini-3.5-flash-lite",
                 contents=prompt,
@@ -168,7 +207,7 @@ def extract_manifestation_board(
                     reflection = {}
                 return {
                     "user_name": user_name,
-                    "character_name": _short_text(parsed.get("character_name"), fallback["character_name"], 70),
+                    "character_name": character_name or _short_text(parsed.get("character_name"), fallback["character_name"], 70),
                     "affirmation": _short_text(parsed.get("affirmation"), DEFAULT_AFFIRMATION, 65),
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
                     "grounding_story": _short_text(parsed.get("grounding_story"), fallback["grounding_story"], 150),
@@ -181,6 +220,7 @@ def extract_manifestation_board(
                         for key, default in fallback["facets"].items()
                     },
                 }
+        logger.warning("Board model returned no usable set of facets")
     except Exception as exc:
         logger.warning("Board extraction failed, using fallback: %s", exc)
 
