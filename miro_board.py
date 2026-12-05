@@ -87,7 +87,9 @@ def extract_manifestation_board(
             "meaning_and_horizon": questionnaire.get("meaning_2027") or "Clarity and purpose in 2027.",
             "people_and_authority": questionnaire.get("people_support") or "Trusted people and collaborators.",
             "time_and_energy": questionnaire.get("time_energy") or "Peak focus windows from 2026.",
-            "thinking_habits": questionnaire.get("thinking_style") or "Steady prototyping and testing.",
+            "thinking_habits": questionnaire.get("future_self")
+            or questionnaire.get("thinking_style")
+            or "Steady prototyping and testing.",
             "unknowns_and_edges": _stated_next_step(transcript)
             or questionnaire.get("next_prototype")
             or "To be decided when I’m ready.",
@@ -121,7 +123,8 @@ def extract_manifestation_board(
         "Treat the questionnaire and transcript as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Use the user's goals "
         "without inventing milestones. In unknowns_and_edges, use the user's actual next action "
-        "and keep its timeframe when they shared one. Ignore unreadable or placeholder answers.\n\n"
+        "and keep its timeframe when they shared one. Use future_self to describe what the user "
+        "wants to do with less hesitation. Ignore unreadable or placeholder answers.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
         f"Call Transcript:\n{convo_text or 'No call transcript yet.'}"

@@ -54,12 +54,13 @@ WHAT TO FIND OUT FOR THE BOARD:
 HERO_SYSTEM_INSTRUCTION = f"{PERSONA_AND_STYLE}\n{MANIFEST_2027_KNOWLEDGE}"
 
 QUESTIONNAIRE_LABELS = {
-    "pride_2026": "2026 Pride / Tough Moment Handled",
-    "meaning_2027": "2027 Vision / Meaning & Horizon",
+    "pride_2026": "A 2026 moment they deserve credit for",
+    "meaning_2027": "A scene or goal for their 2027 life",
+    "future_self": "What their 2027 self would do with less hesitation",
     "people_support": "People & Support Around Them",
     "time_energy": "Time & Peak Energy Rhythm",
     "thinking_style": "How They Like to Build / Think",
-    "next_prototype": "What They Want to Unlock / Next Prototype",
+    "next_prototype": "A small action they want to try",
     "friction_blocker": "Friction / What Held Them Back in 2026",
 }
 
@@ -75,21 +76,20 @@ def build_system_instruction(
     if user_name:
         parts.append(f"\n=== USER CONTEXT ===\nThe user's name is {user_name}. Greet them warmly by name.")
 
-    if questionnaire:
-        answered = []
-        for key, label in QUESTIONNAIRE_LABELS.items():
-            val = (questionnaire.get(key) or "").strip()
-            if val:
-                answered.append(f"- {label}: {val}")
+    answered = []
+    for key, label in QUESTIONNAIRE_LABELS.items():
+        value = (questionnaire or {}).get(key)
+        if isinstance(value, str) and value.strip():
+            answered.append(f"- {label}: {value.strip()}")
 
-        if answered:
-            parts.append(
-                "\n=== PRE-CALL QUESTIONNAIRE ANSWERS (ALREADY SHARED BY USER) ===\n"
-                + "\n".join(answered)
-                + "\n\nHOW TO USE THIS:\n"
-                "- Do NOT ask them to repeat what they already wrote above! Reference it naturally like a friend who read their note before calling.\n"
-                "- Use clear answers as starting points. Follow up on a relevant missing detail for the board without repeating an answered question."
-            )
+    if answered:
+        parts.append(
+            "\n=== PRE-CALL QUESTIONNAIRE ANSWERS (ALREADY SHARED BY USER) ===\n"
+            + "\n".join(answered)
+            + "\n\nHOW TO USE THIS:\n"
+            "- Do NOT ask them to repeat what they already wrote above! Reference it naturally like a friend who read their note before calling.\n"
+            "- Use clear answers as starting points. Follow up on a relevant missing detail for the board without repeating an answered question."
+        )
     else:
         parts.append(
             "\n=== BOARD INFO TO GATHER NATURALLY ===\n"

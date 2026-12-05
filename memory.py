@@ -88,7 +88,7 @@ def save_onboarding_profile(
         data["email"] = email.strip().lower()
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
-        data["questionnaire"] = questionnaire or {}
+        data["questionnaire"] = {**(data.get("questionnaire") or {}), **(questionnaire or {})}
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(email, data)
     return data

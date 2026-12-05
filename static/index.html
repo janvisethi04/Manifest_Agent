@@ -759,31 +759,31 @@
       <div id="stepQuestions" style="display:none;">
         <span class="modal-step-tag">STEP 2 OF 2 · QUICK REFLECTION</span>
         <h2>Share a little context for Hero</h2>
-        <p class="modal-sub">Share what comes to mind. You and Hero can fill in the details on the call.</p>
+        <p class="modal-sub">A line or two is plenty. Skip anything you’d rather talk about on the call.</p>
         <form id="questionnaireForm">
           <div class="field-group">
             <label for="qName">What should Hero call you?</label>
             <input id="qName" class="field-input" type="text" placeholder="Your first name" required />
           </div>
           <div class="field-group">
-            <label for="qPride2026">1. What's one moment from 2026 you're proud of (or got through)?</label>
-            <textarea id="qPride2026" class="field-textarea" placeholder="Even something quiet or tough you handled..."></textarea>
+            <label for="qPride2026">1. What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
+            <textarea id="qPride2026" class="field-textarea" placeholder="A small win or a tough moment you got through"></textarea>
           </div>
           <div class="field-group">
-            <label for="qMeaning2027">2. What do you want 2027 to feel like or stand for?</label>
-            <textarea id="qMeaning2027" class="field-textarea" placeholder="Peace, building your own thing, deeper relationships..."></textarea>
+            <label for="qMeaning2027">2. Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
+            <textarea id="qMeaning2027" class="field-textarea" placeholder="Teaching a class, cooking with friends, or taking a slow morning walk"></textarea>
           </div>
           <div class="field-group">
-            <label for="qPeople">3. Who are the key people around you in this (family, friends, mentors)?</label>
-            <input id="qPeople" class="field-input" type="text" placeholder="e.g. my sister, cousins, a mentor..." />
+            <label for="qFutureSelf">3. What would your 2027 self do without overthinking that you hesitate to do today?</label>
+            <input id="qFutureSelf" class="field-input" type="text" placeholder="Share my work, ask for help, or make time for myself" />
           </div>
           <div class="field-group">
-            <label for="qTime">4. When do you feel your best energy (mornings, late nights, weekends)?</label>
-            <input id="qTime" class="field-input" type="text" placeholder="e.g. quiet Sunday mornings before 10 AM" />
+            <label for="qPeople">4. Who would you text first if something you’ve been dreaming about finally happened?</label>
+            <input id="qPeople" class="field-input" type="text" placeholder="My sister, a close friend, or someone who believed in me" />
           </div>
           <div class="field-group">
-            <label for="qFriction">5. What doubt or habit held you back in 2026?</label>
-            <input id="qFriction" class="field-input" type="text" placeholder="e.g. overthinking, waiting for the right time..." />
+            <label for="qNextStep">5. If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
+            <input id="qNextStep" class="field-input" type="text" placeholder="Sketch an idea, send an invite, or book a practice session" />
           </div>
           <div id="qError" class="modal-error">Could not save your reflection. Please try again.</div>
           <div class="modal-actions">
@@ -852,9 +852,9 @@
     const qName = document.getElementById("qName");
     const qPride2026 = document.getElementById("qPride2026");
     const qMeaning2027 = document.getElementById("qMeaning2027");
+    const qFutureSelf = document.getElementById("qFutureSelf");
     const qPeople = document.getElementById("qPeople");
-    const qTime = document.getElementById("qTime");
-    const qFriction = document.getElementById("qFriction");
+    const qNextStep = document.getElementById("qNextStep");
     const qError = document.getElementById("qError");
     const qBackBtn = document.getElementById("qBackBtn");
     const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
@@ -951,6 +951,7 @@
         return;
       }
       currentEmail = email;
+      questionnaireForm.reset();
       emailNextBtn.disabled = true;
       emailNextBtn.textContent = "Loading...";
       try {
@@ -964,9 +965,9 @@
           const q = data.questionnaire || {};
           if (q.pride_2026) qPride2026.value = q.pride_2026;
           if (q.meaning_2027) qMeaning2027.value = q.meaning_2027;
+          if (q.future_self) qFutureSelf.value = q.future_self;
           if (q.people_support) qPeople.value = q.people_support;
-          if (q.time_energy) qTime.value = q.time_energy;
-          if (q.friction_blocker) qFriction.value = q.friction_blocker;
+          if (q.next_prototype) qNextStep.value = q.next_prototype;
           memoryBadge.style.display = data.has_memory ? "inline-block" : "none";
         }
       } catch (_) {}
@@ -999,9 +1000,9 @@
             questionnaire: {
               pride_2026: qPride2026.value.trim(),
               meaning_2027: qMeaning2027.value.trim(),
+              future_self: qFutureSelf.value.trim(),
               people_support: qPeople.value.trim(),
-              time_energy: qTime.value.trim(),
-              friction_blocker: qFriction.value.trim(),
+              next_prototype: qNextStep.value.trim(),
             },
           }),
         });

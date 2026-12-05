@@ -405,7 +405,10 @@ async def voice_ws(websocket: WebSocket):
     user_id = email or user_name
     profile = load_user_memory(user_id) if user_id else {}
     effective_name = user_name or (profile.get("user_name") or "").strip() or None
-    has_questionnaire = bool(profile.get("questionnaire"))
+    has_questionnaire = any(
+        isinstance(answer, str) and answer.strip()
+        for answer in (profile.get("questionnaire") or {}).values()
+    )
 
     client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
     config = build_live_config(voice_name=voice_name, user_name=effective_name, email=email)
