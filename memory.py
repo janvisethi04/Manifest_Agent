@@ -166,7 +166,9 @@ def save_session_and_summarize(
                 "Summarize this Manifest 2027 voice call in 4-6 concise bullet points so Hero "
                 "remembers this person on their next call. Include (only if shared): their name, "
                 "their 2026 real proof story, their 2027 movie scene, their future identity/nickname, "
-                "and any key friction/time/people context. Keep it warm and factual.\n\n"
+                "what they want to be proud of in 2027, and any key friction/time/people context. "
+                "Preserve named feelings, their own insights, and requests or topics they declined "
+                "when relevant. Keep it warm and factual.\n\n"
                 f"Previous memory:\n{summary or 'None'}\n\n"
                 f"Latest call:\n{convo_text}"
             )

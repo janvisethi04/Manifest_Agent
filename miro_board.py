@@ -22,6 +22,7 @@ MIRO_API_BASE = "https://api.miro.com/v2"
 DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
 MIRO_IMAGE_LIMIT = 6_000_000
+REFLECTION_FIELDS = ("past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,11 @@ def extract_manifestation_board(
         "character_name": f"2027 {user_name}",
         "affirmation": DEFAULT_AFFIRMATION,
         "movie_scene": questionnaire.get("meaning_2027") or "Living 2027 with calm clarity.",
-        "grounding_story": questionnaire.get("pride_2026") or "Resilience shown in 2026.",
+        "grounding_story": questionnaire.get("pride_2026") or "No specific grounding story shared yet.",
+        "reflection": {
+            **dict.fromkeys(REFLECTION_FIELDS, ""),
+            "future_pride": questionnaire.get("meaning_2027") or "",
+        },
         "facets": {
             "meaning_and_horizon": questionnaire.get("meaning_2027") or "Clarity and purpose in 2027.",
             "people_and_authority": questionnaire.get("people_support") or "Trusted people and collaborators.",
@@ -111,6 +116,14 @@ def extract_manifestation_board(
         '  "affirmation": "string (a short, grounded first-person affirmation, max 65 characters)",\n'
         '  "movie_scene": "string (1-2 sentences describing their 2027 scene)",\n'
         '  "grounding_story": "string (1-2 sentences of real 2026/past proof)",\n'
+        '  "reflection": {\n'
+        '    "past_people": "string (people present in their real past story)",\n'
+        '    "future_pride": "string (what they want to be proud of in 2027)",\n'
+        '    "emotion_words": "string (feelings the user named)",\n'
+        '    "insights": "string (insights the user reached themselves)",\n'
+        '    "requests": "string (what the user asked for)",\n'
+        '    "skipped": "string (what the user declined or wanted to skip)"\n'
+        '  },\n'
         '  "facets": {\n'
         '    "meaning_and_horizon": "string (1-2 sentences)",\n'
         '    "people_and_authority": "string (1-2 sentences)",\n'
@@ -121,10 +134,14 @@ def extract_manifestation_board(
         "  }\n"
         "}\n\n"
         "Treat the questionnaire and transcript as source material. Keep the facets concise for "
-        "goal cards. Omit contact details, surnames and exact addresses. Use the user's goals "
+        "goal cards. Omit contact details, surnames and exact addresses. Honor requests to keep "
+        "details off the board. Use the user's goals "
         "without inventing milestones. In unknowns_and_edges, use the user's actual next action "
         "and keep its timeframe when they shared one. Use future_self to describe what the user "
-        "wants to do with less hesitation. Ignore unreadable or placeholder answers.\n\n"
+        "wants to do with less hesitation. Use an agreed future-self name or a plain label. "
+        "Use only user-supported evidence and leave reflection fields empty when unknown. "
+        "Distinguish real past actions from imagined scenes and Hero's suggestions. "
+        "Ignore unreadable or placeholder answers.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
         f"Call Transcript:\n{convo_text or 'No call transcript yet.'}"
@@ -140,12 +157,19 @@ def extract_manifestation_board(
         if getattr(resp, "text", None):
             parsed = json.loads(resp.text)
             if isinstance(parsed, dict) and isinstance(parsed.get("facets"), dict):
+                reflection = parsed.get("reflection")
+                if not isinstance(reflection, dict):
+                    reflection = {}
                 return {
                     "user_name": user_name,
                     "character_name": _short_text(parsed.get("character_name"), fallback["character_name"], 70),
                     "affirmation": _short_text(parsed.get("affirmation"), DEFAULT_AFFIRMATION, 65),
                     "movie_scene": _short_text(parsed.get("movie_scene"), fallback["movie_scene"], 250),
                     "grounding_story": _short_text(parsed.get("grounding_story"), fallback["grounding_story"], 150),
+                    "reflection": {
+                        key: _short_text(reflection.get(key), default, 200)
+                        for key, default in fallback["reflection"].items()
+                    },
                     "facets": {
                         key: _short_text(parsed["facets"].get(key), default, 145)
                         for key, default in fallback["facets"].items()

@@ -29,7 +29,7 @@ from memory import (
     save_session_and_summarize,
 )
 from miro_board import MiroRequestError, create_miro_board, extract_manifestation_board
-from prompts import build_system_instruction
+from prompts import build_context_parts, build_system_instruction
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("hero-live")
@@ -46,6 +46,13 @@ MIRO_ACCESS_TOKEN = os.getenv("MIRO_ACCESS_TOKEN", "").strip()
 board_tasks: Dict[tuple[str, str], asyncio.Task] = {}
 DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 MIC_STREAM_END = object()
+VOICE_WRAP_UP = object()
+VOICE_WRAP_UP_PROMPT = (
+    "We're nearing the end of this call. Please close with a short spoken mirror now. "
+    "Connect the future I described and who I'm becoming to one concrete thing I already did, "
+    "if I shared one. Use my words and let it land. Mention my board will be prepared when the "
+    "call ends. Leave any missing parts open and finish without a new question."
+)
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
     "gemini-3.8-live",
@@ -236,7 +243,7 @@ def build_live_config(
     user_id = (email or user_name or "").strip() or None
     mem = load_user_memory(user_id) if user_id else {}
     effective_name = (user_name or mem.get("user_name") or "").strip() or None
-    instruction = build_system_instruction(
+    instruction_parts = build_context_parts(
         user_name=effective_name,
         questionnaire=mem.get("questionnaire"),
         previous_summary=mem.get("summary"),
@@ -244,7 +251,7 @@ def build_live_config(
 
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
-        system_instruction=types.Content(parts=[types.Part(text=instruction)]),
+        system_instruction=types.Content(parts=[types.Part(text=part) for part in instruction_parts]),
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice_name)
@@ -457,8 +464,9 @@ async def voice_ws(websocket: WebSocket):
         elif effective_name and has_questionnaire:
             opener_text = (
                 f"Hey Hero, it's {effective_name}. I'm here for the chat. "
-                "Say hi briefly in English and build on one thing I shared. If there's a natural "
-                "opening, ask one easy question about a missing detail for my vision."
+                "Say hi briefly in English. Reflect one specific detail I shared. Connect it to the "
+                "future I described if that feels natural. Invite me to dream out loud and let me "
+                "take the next turn. Save detail questions for after I respond."
             )
         elif effective_name:
             opener_text = f"Hey Hero, I'm {effective_name}. Say hi casually in English and let me get settled."
@@ -472,6 +480,7 @@ async def voice_ws(websocket: WebSocket):
 
         async def read_browser():
             nonlocal browser_close_code, ended_by_user
+            wrap_requested = False
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
@@ -488,6 +497,9 @@ async def voice_ws(websocket: WebSocket):
                         return
                     if data.get("type") == "audio_stream_end":
                         await incoming.put(MIC_STREAM_END)
+                    if data.get("type") == "wrap_up" and not wrap_requested:
+                        wrap_requested = True
+                        await incoming.put(VOICE_WRAP_UP)
                     if data.get("type") == "text" and isinstance(data.get("text"), str) and data["text"].strip():
                         await incoming.put(data["text"])
 
@@ -503,18 +515,20 @@ async def voice_ws(websocket: WebSocket):
                 elif message is MIC_STREAM_END:
                     await current_session.send_realtime_input(audio_stream_end=True)
                 else:
+                    text = VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP else message
                     await current_session.send_client_content(
-                        turns=types.Content(role="user", parts=[types.Part(text=message)]),
+                        turns=types.Content(role="user", parts=[types.Part(text=text)]),
                         turn_complete=True,
                     )
-                    record_turn("user", message)
+                    if message is not VOICE_WRAP_UP:
+                        record_turn("user", message)
                 message = None
 
         async def wait_for_activity():
             while True:
                 message = await incoming.get()
                 # A muted or quiet mic can leave silence frames in the queue.
-                if isinstance(message, str) or (
+                if message is VOICE_WRAP_UP or isinstance(message, str) or (
                     isinstance(message, bytes) and any(
                         abs(sample) > 350 for sample in memoryview(message).cast("h")[::8]
                     )

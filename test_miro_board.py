@@ -149,9 +149,28 @@ class BoardConversationTests(unittest.TestCase):
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
         self.assertIn("If you have a goal but no concrete scene", prompt)
-        self.assertIn("If the vision is clear but the next step is missing", prompt)
+        self.assertIn("Follow a tangent for a turn", prompt)
         self.assertIn("Do NOT ask them to repeat what they already wrote", prompt)
         self.assertIn("If they say they are done", prompt)
+
+    def test_cold_live_config_keeps_manifest_knowledge_separate_from_persona(self):
+        persona, knowledge, *_ = server.build_live_config().system_instruction.parts
+        self.assertIn("WHO YOU ARE & HOW YOU SPEAK", persona.text)
+        self.assertIn("WHAT YOU KNOW ABOUT MANIFEST 2027", knowledge.text)
+        self.assertIn("a personal visual board", knowledge.text)
+        self.assertIn("even with no profile or questionnaire", knowledge.text)
+
+    def test_board_keeps_user_reflections_without_using_them_as_miro_card_content(self):
+        response = SimpleNamespace(text=json.dumps({
+            "facets": {},
+            "reflection": {"emotion_words": "Relieved", "requests": "Keep family details off the board."},
+        }))
+        with patch.object(miro_board.genai, "Client") as client:
+            client.return_value.__enter__.return_value.models.generate_content.return_value = response
+            board = miro_board.extract_manifestation_board("key", PROFILE)
+        self.assertEqual(board["reflection"]["emotion_words"], "Relieved")
+        self.assertEqual(board["reflection"]["skipped"], "")
+        self.assertNotIn(board["reflection"]["requests"], json.dumps(miro_board._board_items(board, "frame")))
 
     def test_last_stated_call_action_and_time_survive_the_board_fallback(self):
         transcript = [

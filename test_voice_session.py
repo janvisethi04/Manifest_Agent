@@ -38,6 +38,31 @@ class LiveSession:
 
 
 class VoiceRecoveryTests(unittest.TestCase):
+    def test_call_wrap_up_sends_one_mirror_prompt_without_recording_it_as_user_speech(self):
+        session = LiveSession()
+        saved = Event()
+        with (
+            patch.object(server, "GEMINI_API_KEY", "test-key"),
+            patch.object(server, "open_live_session", AsyncMock(return_value=(AsyncMock(), session, "gemini-3.8-live"))),
+            patch.object(server, "save_session_and_summarize", side_effect=lambda *args, **kwargs: saved.set()) as save,
+            TestClient(server.app) as client,
+        ):
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config"})
+                self.assertEqual(ws.receive_json()["type"], "ready")
+                for command in (None, {"type": "text", "text": "I helped three beginners."}, {"type": "wrap_up"}):
+                    if command:
+                        ws.send_json(command)
+                    self.assertEqual(ws.receive_json()["role"], "hero")
+                    ws.receive_bytes()
+                    self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.send_json({"type": "wrap_up"})
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+                self.assertTrue(saved.wait(2))
+        self.assertEqual(session.prompts.count(server.VOICE_WRAP_UP_PROMPT), 1)
+        self.assertEqual([t["text"] for t in save.call_args.args[2] if t["role"] == "user"], ["I helped three beginners."])
+
     def test_inactivity_resumes_the_same_call_and_keeps_the_transcript(self):
         first = LiveSession()
         resumed = LiveSession()
