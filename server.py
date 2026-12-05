@@ -158,7 +158,7 @@ async def generate_board(payload: BoardGeneratePayload):
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-synthesis-v10", profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v11", profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint

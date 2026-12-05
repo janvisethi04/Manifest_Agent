@@ -193,7 +193,7 @@ class BoardConversationTests(unittest.TestCase):
                 model.return_value = SimpleNamespace(text=json.dumps({
                     "movie_scene": "A family picnic by the lake.",
                     "facets": {"time_and_energy": "No time or energy details shared yet.",
-                               "unknowns_and_edges": "We have talked about who is coming, but we haven't talked about the timing yet.",
+                               "unknowns_and_edges": "Decide on the specific timing for the trip.",
                                "friction_and_reality": "I don't want to answer your questions"},
                 }))
                 shared = miro_board.extract_manifestation_board(key, profile, [timing])
@@ -215,6 +215,10 @@ class BoardConversationTests(unittest.TestCase):
                 for missing in ("Creative Rhythm", "My First Step", "Friction &amp; Reality", "Not yet"):
                     self.assertNotIn(missing, rendered)
                 self.assertIn("picnic by the lake", rendered)
+                self.assertEqual(miro_board._stated_next_step([
+                    {"role": "hero", "text": "What's your first step?"},
+                    {"role": "user", "text": "Pack snacks for everyone."},
+                ]), "Pack snacks for everyone.")
 
     def test_spoken_name_and_relative_privacy_in_model_and_fallback(self):
         profile = {

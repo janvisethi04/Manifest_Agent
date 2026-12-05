@@ -132,7 +132,8 @@ def _stated_scene(user_turns: list[str]) -> str:
     """Keep a clearly described scene if board synthesis is unavailable."""
     scene_intro = re.compile(
         r"\b(?:at (?:our|the|my) first stop|(?:our|the|my) first stop (?:would|will|to) be|"
-        r"i (?:can |could )?(?:picture|imagine)\b|i can see)\b", re.I,
+        r"i (?:can |could )?(?:picture|imagine)\b|i can see|"
+        r"i (?:want us to|would love to) (?:listen to|hear))\b", re.I,
     )
     for turn in reversed(user_turns):
         for sentence in re.split(r"(?<=[.!?])\s+", turn):
@@ -145,14 +146,24 @@ def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
     """Recover an explicitly named action from a user turn for the no-model fallback."""
     wording = re.compile(
         r"\b(?:(?:my |the )?(?:only )?(?:first|next|small) step (?:is|will be|would be)"
-        r"|i (?:could|can|will) start by)\s+([^.!?\n]+)",
+        r"|i (?:could|can|will) (?:start|begin) by|the first thing i(?:['’]ll| will) do is)\s+([^.!?\n]+)",
         re.IGNORECASE,
     )
-    for turn in reversed(transcript):
+    question = re.compile(r"\b(?:first|next|small) (?:step|action)\b[^.!?]*\?", re.I)
+    for index in range(len(transcript) - 1, -1, -1):
+        turn = transcript[index]
         if turn.get("role") == "user":
-            steps = list(wording.finditer(turn.get("text") or ""))
+            text = turn.get("text") or ""
+            steps = list(wording.finditer(text))
             if steps:
                 return _short_text(steps[-1].group(1), "", 145)
+            if (index and transcript[index - 1].get("role") == "hero"
+                    and question.search(transcript[index - 1].get("text") or "")
+                    and not _SKIP_REQUEST.search(text) and "?" not in text
+                    and not re.search(r"\b(?:wrap up|end the call|see (?:the|my) (?:vision )?board)\b", text, re.I)):
+                value = _usable_board_detail(text, 145)
+                if value:
+                    return value
     return ""
 
 
@@ -252,6 +263,7 @@ def extract_manifestation_board(
     )
     stated_step = privacy.clean_text(_stated_next_step(transcript))
     stated_grounding = _stated_grounding(user_turns)
+    stated_scene = _stated_scene(user_turns)
     questionnaire_pride = _short_text(questionnaire.get("pride_2026"), "", GROUNDING_CARD_LIMIT)
 
     fallback = {
@@ -260,7 +272,7 @@ def extract_manifestation_board(
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
-        "movie_scene": _stated_scene(user_turns) or _usable_board_detail(questionnaire.get("meaning_2027")),
+        "movie_scene": stated_scene or _usable_board_detail(questionnaire.get("meaning_2027")),
         "grounding_story": stated_grounding or (
             questionnaire_pride if GROUNDING_ACTION.search(questionnaire_pride) else MISSING_GROUNDING
         ),
@@ -374,7 +386,7 @@ def extract_manifestation_board(
                     "generation_model": model,
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
                     "design_preferences": design,
-                    "movie_scene": _usable_board_detail(parsed.get("movie_scene"), 250) or fallback["movie_scene"],
+                    "movie_scene": stated_scene or _usable_board_detail(parsed.get("movie_scene"), 250) or fallback["movie_scene"],
                     "grounding_story": stated_grounding or _short_text(
                         parsed.get("grounding_story"), fallback["grounding_story"], GROUNDING_CARD_LIMIT,
                     ),
@@ -383,7 +395,8 @@ def extract_manifestation_board(
                         for key, default in fallback["reflection"].items()
                     },
                     "facets": {
-                        key: "" if key in skipped_facets else (_usable_board_detail(parsed["facets"].get(key), 145) or default)
+                        key: default if key in skipped_facets or key == "unknowns_and_edges"
+                        else (_usable_board_detail(parsed["facets"].get(key), 145) or default)
                         for key, default in fallback["facets"].items()
                     },
                 })
