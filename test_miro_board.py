@@ -183,7 +183,7 @@ class BoardConversationTests(unittest.TestCase):
             },
         }
         transcript = [
-            {"role": "user", "text": "I'd call her Maya in the Blue Apron."},
+            {"role": "user", "text": "I'd call her Maya in the blue apron."},
             {"role": "hero", "text": "How about Maya the Potter?"},
             {"role": "user", "text": "Please keep my brother's name off the board."},
         ]
@@ -223,6 +223,18 @@ class BoardConversationTests(unittest.TestCase):
         self.assertEqual(board["generation_mode"], "fallback")
         self.assertEqual(board["character_name"], "Maya in the Blue Apron")
         self.assertNotRegex(json.dumps(board), r"(?i)arjun")
+
+    def test_model_retry_only_receives_redacted_content(self):
+        profile = {"user_name": "Maya", "questionnaire": {"people_support": "My brother Arjun helped."}}
+        transcript = [{"role": "user", "text": "Please keep my brother's name off the board."}]
+        with patch.object(miro_board.genai, "Client") as client:
+            generate = client.return_value.__enter__.return_value.models.generate_content
+            generate.side_effect = [TimeoutError(), SimpleNamespace(text='{"facets": {}}')]
+            board = miro_board.extract_manifestation_board("key", profile, transcript)
+        self.assertEqual(board["generation_mode"], "model")
+        self.assertEqual(generate.call_count, 2)
+        for attempt in generate.call_args_list:
+            self.assertNotIn("Arjun", attempt.kwargs["contents"])
 
     def test_only_an_accepted_suggestion_or_latest_user_choice_is_saved(self):
         transcript = [

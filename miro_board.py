@@ -235,14 +235,20 @@ def extract_manifestation_board(
 
     try:
         with genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=25000)) as client:
-            resp = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=prompt,
-                config=types.GenerateContentConfig(response_mime_type="application/json"),
-            )
-        if getattr(resp, "text", None):
-            parsed = json.loads(resp.text)
-            if isinstance(parsed, dict) and isinstance(parsed.get("facets"), dict):
+            for model in ("gemini-3.5-flash-lite", "gemini-3.8-flash"):
+                try:
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(response_mime_type="application/json"),
+                    )
+                    parsed = json.loads(resp.text or "{}")
+                except Exception as exc:
+                    logger.warning("Board synthesis failed with %s (%s)", model, type(exc).__name__)
+                    continue
+                if not isinstance(parsed, dict) or not isinstance(parsed.get("facets"), dict):
+                    logger.warning("Board model %s returned no usable set of facets", model)
+                    continue
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
                     reflection = {}
@@ -263,9 +269,8 @@ def extract_manifestation_board(
                         for key, default in fallback["facets"].items()
                     },
                 })
-        logger.warning("Board model returned no usable set of facets")
     except Exception as exc:
-        logger.warning("Board extraction failed, using fallback: %s", exc)
+        logger.warning("Could not initialize board synthesis (%s)", type(exc).__name__)
 
     return fallback
 
@@ -296,7 +301,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "data": {"content": f"<p><strong>Future Self</strong></p><p>{escape(character)}</p>"},
             "style": {"fontFamily": "caveat", "fontSize": "62", "color": palette.ink, "textAlign": "center"},
             "geometry": {"width": 1000},
-            "position": {"x": 2700, "y": 1210},
+            "position": {"x": 2700, "y": 1130},
             "parent": {"id": frame_id},
         })
 

@@ -173,4 +173,12 @@ def chosen_character_name(transcript: list[dict]) -> str:
 def _name_candidate(value: str) -> str:
     name = re.split(r"[,;]|\s+(?:and|but)\s+(?:i|we|please)\b", value, maxsplit=1, flags=re.I)[0]
     name = " ".join(name.split()).strip(' .,:;"“”')
-    return name if name and len(name) <= 70 and name.casefold() not in {"that", "that name", "this", "it"} else ""
+    if not name or len(name) > 70 or name.casefold() in {"that", "that name", "this", "it"}:
+        return ""
+    # Speech recognition supplies casing, even though the words came from the user.
+    connectors = {"a", "an", "and", "for", "in", "of", "on", "the", "to", "with"}
+    words = name.split()
+    return " ".join(
+        word[:1].upper() + word[1:] if word.islower() and (index == 0 or word not in connectors) else word
+        for index, word in enumerate(words)
+    )
