@@ -13,6 +13,8 @@ _PRIVACY_ACTION = re.compile(
 )
 _PRIVACY_CONTEXT = re.compile(r"\b(?:board|public|publish|show|include|mention|share|use|rakh\w*|likh\w*|dikh\w*)\b", re.I)
 _NAME_WORD = r"[A-Z][\w’'-]+"
+_ROLE_AND_NAME = re.compile(rf"\b((?i:my\s+({_RELATION}))\s+)({_NAME_WORD})\b")
+_NAME_CORRECTION = re.compile(r"\b(?:actually|correction|i meant|i said|spelled|spelt|not)\b", re.I)
 _NAMED_PERSON = re.compile(rf"\b({_NAME_WORD}(?:\s+{_NAME_WORD}){{0,2}})\b")
 _NAME_PREFIXES = {
     "i", "my", "please", "for", "keep", "leave", "remove", "hide", "omit",
@@ -55,6 +57,25 @@ def _sentences(text: str) -> list[str]:
 def _canonical_role(role: str) -> str:
     role = role.casefold()
     return _SAME_ROLE.get(role, role)
+
+
+def use_written_support_names(written: str, spoken: list[str]) -> list[str]:
+    """Prefer a typed spelling for a near-match of the same relative's name."""
+    names = {}
+    for match in _ROLE_AND_NAME.finditer(written):
+        names.setdefault(_canonical_role(match[2]), set()).add(match[3])
+
+    def use_written_name(match: re.Match) -> str:
+        candidates = names.get(_canonical_role(match[2]), set())
+        if len(candidates) != 1:
+            return match[0]
+        name = next(iter(candidates))
+        heard = match[3]
+        if len(name) == len(heard) >= 4 and sum(a != b for a, b in zip(name.casefold(), heard.casefold())) <= 1:
+            return match[1] + name
+        return match[0]
+
+    return [line if _NAME_CORRECTION.search(line) else _ROLE_AND_NAME.sub(use_written_name, line) for line in spoken]
 
 
 def _person_names(text: str) -> set[str]:
@@ -193,9 +214,10 @@ def _name_candidate(value: str) -> str:
     if not name or len(name) > 70 or name.casefold() in {"that", "that name", "this", "it"}:
         return ""
     # Speech recognition supplies casing, even though the words came from the user.
-    connectors = {"a", "an", "and", "for", "in", "of", "on", "the", "to", "with"}
+    connectors = {"a", "an", "and", "at", "by", "for", "from", "in", "of", "on", "the", "to", "with"}
     words = name.split()
     return " ".join(
-        word[:1].upper() + word[1:] if word.islower() and (index == 0 or word not in connectors) else word
+        word.lower() if index and word.lower() in connectors else
+        word[:1].upper() + word[1:] if word.islower() else word
         for index, word in enumerate(words)
     )

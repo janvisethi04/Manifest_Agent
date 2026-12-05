@@ -297,7 +297,29 @@ class BoardConversationTests(unittest.TestCase):
         self.assertIn("If you have a goal but no concrete scene", prompt)
         self.assertIn("Follow a tangent for a turn", prompt)
         self.assertIn("without asking the user to repeat them", prompt)
-        self.assertIn("If they say they are done", prompt)
+        self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
+        self.assertIn("What did you ask?", prompt)
+        self.assertIn("Skip instructions, scripts, exercises, prescriptions", prompt)
+
+    def test_confirmed_name_preserves_title_connectors_and_written_support_spelling(self):
+        profile = {"user_name": "Maya", "questionnaire": {"people_support": "My sister Lena would be first."}}
+        transcript = [
+            {"role": "user", "text": "My sister Lina supported me."},
+            {"role": "hero", "text": "For your board, I heard Maya At The Lantern Piano. Did I get that right?"},
+            {"role": "user", "text": "Yes, that's right."},
+        ]
+        with patch.object(miro_board.genai, "Client") as client:
+            model = client.return_value.__enter__.return_value.models.generate_content
+            model.return_value = SimpleNamespace(text='{"facets":{"people_and_authority":"My sister Lena supported me."}}')
+            board = miro_board.extract_manifestation_board("key", profile, transcript)
+            prompt = model.call_args.kwargs["contents"]
+        self.assertEqual(board["character_name"], "Maya at the Lantern Piano")
+        self.assertIn("My sister Lena supported me.", prompt)
+        self.assertNotIn("Lina", prompt)
+        self.assertIn("Lena", board["facets"]["people_and_authority"])
+        self.assertEqual(miro_board.use_written_support_names(
+            "My sister Lena helped.", ["Actually, my sister Lina has a different spelling.", "My brother Lina cheered."]
+        ), ["Actually, my sister Lina has a different spelling.", "My brother Lina cheered."])
 
     def test_legacy_questionnaire_noise_stays_out_of_hero_and_miro(self):
         answers = {

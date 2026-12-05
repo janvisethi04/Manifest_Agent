@@ -15,7 +15,7 @@ from google import genai
 from google.genai import types
 
 from board_artwork import board_palette, design_preferences, generate_illustrations
-from board_consent import board_privacy, chosen_character_name
+from board_consent import board_privacy, chosen_character_name, use_written_support_names
 from questionnaire import usable_questionnaire
 
 logger = logging.getLogger("hero-miro")
@@ -27,7 +27,7 @@ BOARD_TEXT_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 board_model_retry_after: dict[str, float] = {}
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
 MIRO_IMAGE_LIMIT = 6_000_000
-REFLECTION_FIELDS = ("past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
+REFLECTION_FIELDS = ("past_pride", "past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
 
 
 @dataclass(frozen=True)
@@ -155,6 +155,7 @@ def extract_manifestation_board(
     if privacy.omit_support:
         questionnaire.pop("people_support", None)
     user_turns = privacy.clean(user_turns)
+    user_turns = use_written_support_names(questionnaire.get("people_support", ""), user_turns)
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
@@ -176,6 +177,7 @@ def extract_manifestation_board(
         "grounding_story": _stated_grounding(user_turns, questionnaire),
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
+            "past_pride": questionnaire.get("pride_2026", ""),
             "future_pride": _user_stated_detail(
                 convo_text, r"what I want to be proud of[^:\n]{0,45}:\s*([^.!?\n]+)",
             ) or questionnaire.get("meaning_2027") or "",
@@ -206,7 +208,8 @@ def extract_manifestation_board(
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
         "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
         "user's own words wherever possible.\n\n"
-        "Write a concrete future scene and an evidence-based past story, each in one or two sentences. "
+        "Write a concrete future scene. In grounding_story, keep the past action and its outcome in one "
+        "complete sentence under 145 characters. Leave out inferred reactions and filler. "
         "Use an agreed quote or a short first-person affirmation grounded in their goal. "
         "Treat the questionnaire and the user's own spoken or typed words as source material. Keep the facets concise for "
         "goal cards. Omit contact details, surnames and exact addresses. Honor requests to keep "
@@ -215,6 +218,7 @@ def extract_manifestation_board(
         "and keep its timeframe when they shared one. Use future_self to describe what the user "
         "wants to do with less hesitation. "
         "Use only user-supported evidence. Leave reflection fields and unsupported facets empty when unknown. "
+        "Capture a distinct 2026 pride in past_pride and the 2027 pride in future_pride. "
         "For past_people, record only people the user explicitly places in the grounding event. "
         "Support people mentioned elsewhere and future participants belong in people_and_authority, "
         "unless the user also says they were there in the past. Copy only feelings the user explicitly named. "
