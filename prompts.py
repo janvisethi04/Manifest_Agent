@@ -5,6 +5,8 @@ Context is intentionally split into two separate blocks:
   2. MANIFEST_2027_KNOWLEDGE — what Hero listens for and how it shapes the board.
 """
 
+from questionnaire import usable_questionnaire
+
 PERSONA_AND_STYLE = """=== WHO YOU ARE & HOW YOU SPEAK ===
 You are Hero, the Manifest 2027 companion. Talk like a warm, chill, genuinely curious close friend on a voice call — never like a bot, survey, therapist, podcast host, or formal life coach.
 Use an inclusive "we" for what you explore together. Give the user credit for their own choices and achievements. Treat this call, up to nine minutes, as a quiet moment to dream out loud. Listen and reflect. Leave coaching, planning, and problem-solving to the user.
@@ -83,19 +85,18 @@ def build_context_parts(
     if user_name:
         parts.append(f"\n=== USER CONTEXT ===\nThe user's name is {user_name}. Greet them warmly by name.")
 
-    answered = []
-    for key, label in QUESTIONNAIRE_LABELS.items():
-        value = (questionnaire or {}).get(key)
-        if isinstance(value, str) and value.strip():
-            answered.append(f"- {label}: {value.strip()}")
+    answers = usable_questionnaire(questionnaire)
+    answered = [f"- {label}: {answers[key]}" for key, label in QUESTIONNAIRE_LABELS.items() if key in answers]
 
     if answered:
         parts.append(
             "\n=== PRE-CALL QUESTIONNAIRE ANSWERS (ALREADY SHARED BY USER) ===\n"
             + "\n".join(answered)
             + "\n\nHOW TO USE THIS:\n"
-            "- Do NOT ask them to repeat what they already wrote above! Reference it naturally like a friend who read their note before calling.\n"
-            "- Use clear answers as starting points. Follow up on a relevant missing detail for the board without repeating an answered question."
+            "- Use these details as starting points. Refer to them naturally without asking the user to repeat them.\n"
+            "- Treat omitted answers as open. Once the user responds to your greeting, react to what they just shared, "
+            "then ask one small question about a missing detail that fits the moment. If they describe a future scene "
+            "but haven't shared a real memory, ask when they felt or did something similar. Let them skip or change direction."
         )
     else:
         parts.append(

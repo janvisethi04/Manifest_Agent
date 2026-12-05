@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 
 from google import genai
 
+from questionnaire import usable_questionnaire
+
 SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
 profile_lock = RLock()
@@ -59,7 +61,7 @@ def load_user_memory(user_id: Optional[str]) -> Dict[str, Any]:
             data = json.loads(path.read_text(encoding="utf-8"))
         data.setdefault("email", "")
         data.setdefault("user_name", "Guest")
-        data.setdefault("questionnaire", {})
+        data["questionnaire"] = usable_questionnaire(data.get("questionnaire"))
         data.setdefault("summary", "")
         data.setdefault("sessions", [])
         data.setdefault("board_data", None)
@@ -88,7 +90,7 @@ def save_onboarding_profile(
         data["email"] = email.strip().lower()
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
-        data["questionnaire"] = {**(data.get("questionnaire") or {}), **(questionnaire or {})}
+        data["questionnaire"] = usable_questionnaire({**data["questionnaire"], **questionnaire})
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(email, data)
     return data

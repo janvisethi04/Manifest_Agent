@@ -283,8 +283,38 @@ class BoardConversationTests(unittest.TestCase):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
         self.assertIn("If you have a goal but no concrete scene", prompt)
         self.assertIn("Follow a tangent for a turn", prompt)
-        self.assertIn("Do NOT ask them to repeat what they already wrote", prompt)
+        self.assertIn("without asking the user to repeat them", prompt)
         self.assertIn("If they say they are done", prompt)
+
+    def test_legacy_questionnaire_noise_stays_out_of_hero_and_miro(self):
+        answers = {
+            "meaning_2027": "Teach free Saturday pottery classes. hbfhrbfhkbgf",
+            "pride_2026": "ASDFGHJKL",
+            "people_support": "jkjhgftr",
+            "future_self": "qqqqqq",
+            "next_prototype": "asdjkasdh",
+            "thinking_style": "   ",
+        }
+        profile = {**PROFILE, "questionnaire": answers}
+        prompt = server.build_system_instruction(questionnaire=answers)
+        self.assertIn("Teach free Saturday pottery classes.", prompt)
+        self.assertIn("Treat omitted answers as open", prompt)
+
+        with patch.object(miro_board.genai, "Client") as client:
+            model = client.return_value.__enter__.return_value.models.generate_content
+            model.return_value = SimpleNamespace(text='{"facets":{"meaning_and_horizon":"Teach pottery."}}')
+            board = miro_board.extract_manifestation_board("key", profile)
+            model_prompt = model.call_args.kwargs["contents"]
+        self.assertEqual(board["generation_mode"], "model")
+        fallback = miro_board.extract_manifestation_board("", profile)
+        self.assertIn("Teach free Saturday pottery classes.", fallback["movie_scene"])
+        for value in answers.values():
+            if value.strip():
+                noise = value.split()[-1]
+                self.assertNotIn(noise, prompt)
+                self.assertNotIn(noise, model_prompt)
+                for candidate in (board, fallback):
+                    self.assertNotIn(noise, json.dumps(miro_board._board_items(candidate, "frame")))
 
     def test_cold_live_config_keeps_manifest_knowledge_separate_from_persona(self):
         persona, knowledge, *_ = server.build_live_config().system_instruction.parts
@@ -330,6 +360,27 @@ class BoardConversationTests(unittest.TestCase):
 
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_onboarding_keeps_short_answers_and_clears_replaced_noise(self):
+        email = "maya@example.com"
+        answers = {
+            "pride_2026": "MBA",
+            "meaning_2027": "Teaching",
+            "people_support": "मेरी बहन",
+            "next_prototype": "15 minutes",
+        }
+        with TemporaryDirectory() as profiles, patch.object(memory, "SESSIONS_DIR", Path(profiles)):
+            memory._profile_path(email).write_text(
+                json.dumps({"questionnaire": {**answers, "future_self": "qzxvbnmp"}}), encoding="utf-8"
+            )
+            self.assertEqual((await server.get_user_profile(email))["questionnaire"], answers)
+            saved = await server.save_onboarding(server.OnboardingPayload(
+                email=email, user_name="Maya", questionnaire={"meaning_2027": "hbfhrbfhkbgf"}
+            ))
+            answers.pop("meaning_2027")
+            self.assertEqual(saved["questionnaire"], answers)
+            persisted = json.loads(memory._profile_path(email).read_text(encoding="utf-8"))
+            self.assertEqual(persisted["questionnaire"], answers)
+
     async def test_concurrent_and_repeated_requests_reuse_the_same_miro_board(self):
         email = "maya@example.com"
         transcript = [{"role": "user", "text": "A studio full of pottery wheels."},

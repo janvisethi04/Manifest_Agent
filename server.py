@@ -155,7 +155,7 @@ async def generate_board(payload: BoardGeneratePayload):
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-synthesis-v4", profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v5", profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint
@@ -413,10 +413,7 @@ async def voice_ws(websocket: WebSocket):
     user_id = email or user_name
     profile = load_user_memory(user_id) if user_id else {}
     effective_name = user_name or (profile.get("user_name") or "").strip() or None
-    has_questionnaire = any(
-        isinstance(answer, str) and answer.strip()
-        for answer in (profile.get("questionnaire") or {}).values()
-    )
+    has_questionnaire = bool(profile.get("questionnaire"))
 
     client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
     config = build_live_config(voice_name=voice_name, user_name=effective_name, email=email)
@@ -470,7 +467,10 @@ async def voice_ws(websocket: WebSocket):
                 "take the next turn. Save detail questions for after I respond."
             )
         elif effective_name:
-            opener_text = f"Hey Hero, I'm {effective_name}. Say hi casually in English and let me get settled."
+            opener_text = (
+                f"Hey Hero, I'm {effective_name}. Say hi casually in English. "
+                "Invite me to dream out loud about one thing I'd love about my 2027, then pause for me."
+            )
         else:
             opener_text = "Hey Hero, I just joined. Say hi casually in English."
         if opener_text:

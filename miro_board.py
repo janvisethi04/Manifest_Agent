@@ -16,6 +16,7 @@ from google.genai import types
 
 from board_artwork import board_palette, design_preferences, generate_illustrations
 from board_consent import board_privacy, chosen_character_name
+from questionnaire import usable_questionnaire
 
 logger = logging.getLogger("hero-miro")
 
@@ -136,7 +137,7 @@ def extract_manifestation_board(
 ) -> Dict[str, Any]:
     """Synthesize questionnaire and transcript into a privacy-safe six-facet board."""
     user_name = profile.get("user_name") or "Friend"
-    questionnaire = profile.get("questionnaire") or {}
+    questionnaire = usable_questionnaire(profile.get("questionnaire"))
 
     if transcript is None:
         sessions = profile.get("sessions") or []
