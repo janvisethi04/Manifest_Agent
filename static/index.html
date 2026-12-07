@@ -740,6 +740,12 @@
         </div>
       </div>
 
+      <div id="quickPrompts" style="display:none; flex-wrap:wrap; gap:8px; padding:0 20px 10px;">
+        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">I have zero clarity about 2027</button>
+        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">Stuck after 2026</button>
+        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">Need a fresh start</button>
+      </div>
+
       <form id="textForm" class="text-form">
         <input id="textInput" type="text" placeholder="Type a thought or speak freely..." disabled />
         <button id="sendBtn" type="submit" class="btn-send" disabled aria-label="Send">→</button>
@@ -1625,6 +1631,8 @@
           muteBtn.disabled = false;
           textInput.disabled = false;
           sendBtn.disabled = false;
+          const qp = document.getElementById("quickPrompts");
+          if (qp && sessionTranscript.length <= 1) qp.style.display = "flex";
           nameInput.disabled = true;
           voiceSelect.disabled = true;
           statusPill.classList.add("live");
@@ -1757,7 +1765,18 @@
       setOrbSpeaking(isHeroSpeaking, 0);
     });
 
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        if (textInput.disabled) return;
+        textInput.value = chip.textContent;
+        document.getElementById("quickPrompts").style.display = "none";
+        textForm.requestSubmit();
+      });
+    });
+
     textForm.addEventListener("submit", (e) => {
+      const qp = document.getElementById("quickPrompts");
+      if (qp) qp.style.display = "none";
       e.preventDefault();
       const text = textInput.value.trim();
       if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
