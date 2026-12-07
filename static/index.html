@@ -3,376 +3,331 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hero — Manifest 2027</title>
+  <title>Speak It Into Being — Hero</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
     :root {
-      --bg: #f6f8fc;
-      --surface: #ffffff;
-      --surface-soft: #f8fafc;
-      --border: rgba(15, 23, 42, 0.08);
-      --text: #0f172a;
-      --muted: #64748b;
-      --cyan: #06b6d4;
-      --indigo: #6366f1;
-      --violet: #8b5cf6;
-      --pink: #ec4899;
-      --danger: #ef4444;
-      --shadow: 0 12px 36px rgba(99, 102, 241, 0.06), 0 2px 8px rgba(15, 23, 42, 0.03);
+      --bg: #e8ebf9;
+      --surface: #fff;
+      --surface-soft: #f3f6fc;
+      --border: #d5dff0;
+      --text: #132744;
+      --muted: #4a5e79;
+      --cyan: #2398b5;
+      --indigo: #375d9b;
+      --danger: #b92f49;
+      --shadow: 0 8px 28px rgba(32, 52, 95, 0.10);
+      --intention-art: url("/static/intention-glass.jpg");
+    }
+
+    @font-face {
+      font-family: "Instrument Serif";
+      src: url("/static/instrument-serif-latin-400.woff2") format("woff2");
+      font-weight: 400;
+      font-display: swap;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background:
-        radial-gradient(circle at 18% 10%, rgba(165, 243, 252, 0.25) 0%, transparent 45%),
-        radial-gradient(circle at 85% 15%, rgba(221, 214, 254, 0.35) 0%, transparent 48%),
-        var(--bg);
-      color: var(--text);
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      padding: 18px 22px 24px;
+      padding: clamp(28px, 7vw, 60px) clamp(14px, 3vw, 30px) clamp(28px, 5vw, 44px);
+      font-family: system-ui, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: radial-gradient(ellipse at 50% 35%, #fafbff, var(--bg) 67%, #d4d9f3);
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Top Header */
-    .header {
-      width: 100%;
-      max-width: 1220px;
-      margin: 0 auto 18px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
+    body::before,
+    .voice-panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: var(--intention-art) center / cover no-repeat;
+      mask-image: radial-gradient(ellipse at center, transparent 0 32%, #000 72%);
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+    body::before {
+      position: fixed;
+      z-index: -1;
+      opacity: 0.88;
     }
 
-    .brand-logo {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      padding: 2px;
-      background: linear-gradient(135deg, var(--cyan), var(--indigo), var(--pink));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.18);
-    }
-
-    .brand-logo-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      background: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 0.98rem;
-      color: var(--indigo);
-    }
-
-    .brand-title-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .brand h1 {
-      font-size: 0.96rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }
-
-    .brand-tag {
-      font-size: 0.68rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      color: #0891b2;
-      background: #ecfeff;
-      border: 1px solid #cffafe;
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-
-    .brand-sub {
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .quote-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 9px 16px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, rgba(238, 242, 255, 0.95), rgba(245, 243, 255, 0.95));
-      border: 1px solid rgba(139, 92, 246, 0.16);
-      font-size: 0.81rem;
-      font-style: italic;
-      color: #4c1d95;
-      box-shadow: 0 2px 10px rgba(139, 92, 246, 0.06);
-    }
-
-    .quote-star {
-      color: var(--violet);
-      font-style: normal;
-    }
-
-    /* Main Two-Column Grid */
     .container {
-      width: 100%;
-      max-width: 1220px;
-      margin: 0 auto;
-      flex: 1;
       display: grid;
-      grid-template-columns: 0.92fr 1.18fr;
-      gap: 20px;
-      align-items: stretch;
-    }
-
-    @media (max-width: 860px) {
-      .container { grid-template-columns: 1fr; gap: 12px; }
-      .voice-panel { padding: 14px 16px; }
+      gap: 18px;
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
     }
 
     .card {
+      display: flex;
+      flex-direction: column;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 24px;
       box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
     }
 
-    /* Left: Orb Panel */
     .voice-panel {
-      padding: 26px 24px;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 540px;
       position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      align-items: center;
+      padding: clamp(23px, 3.3vw, 28px) clamp(13px, 4vw, 35px) clamp(23px, 4vw, 35px);
+      border: 1px solid #fff;
+      border-radius: clamp(24px, 4vw, 35px);
+      background: linear-gradient(145deg, #f9faffcf, #f2f4ffdd);
+      box-shadow: inset 0 0 48px #ffffff88, 0 16px 50px #3444771f;
+    }
+
+    .voice-panel::before {
+      z-index: -1;
+      opacity: 0.68;
+    }
+
+    .voice-intro { text-align: center; }
+
+    .voice-intro h1 {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      color: #102541;
+      font: 400 clamp(33px, 5vw, 43px)/1.03 "Instrument Serif", Georgia, serif;
+    }
+
+    .brand-orb {
+      width: 17px;
+      height: 19px;
+      flex: none;
+      border: 1px solid #697cbd;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #fff 12%, #9fd9f8 55%, #9f99d2);
+      box-shadow: inset 2px 0 2px #fff;
+      transform: rotate(32deg);
+    }
+
+    .voice-intro p {
+      margin-top: 7px;
+      color: #324d70;
+      font-size: clamp(0.81rem, 2.3vw, 0.92rem);
     }
 
     .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
+      min-height: 39px;
+      margin-top: clamp(19px, 3.4vw, 28px);
       padding: 7px 15px;
-      border-radius: 999px;
-      background: #fff;
       border: 1px solid var(--border);
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--text);
-      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+      border-radius: 999px;
+      background: #fffffff2;
+      font-size: clamp(0.83rem, 2.2vw, 0.92rem);
+      font-weight: 650;
+      box-shadow: 0 3px 9px #2b41620c;
     }
 
     .status-dot {
       width: 8px;
       height: 8px;
+      flex: none;
       border-radius: 50%;
       background: var(--cyan);
+      box-shadow: 0 0 0 3px #d6f0f7;
     }
 
     .status-pill.live .status-dot {
-      background: #10b981;
-      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+      background: #12896e;
+      box-shadow: 0 0 0 3px #d1f0e5;
     }
 
     .orb-stage {
       position: relative;
-      width: 260px;
-      height: 260px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 8px 0;
+      display: grid;
+      place-items: center;
+      width: min(100%, clamp(222px, 45vw, 358px));
+      aspect-ratio: 1;
+      margin: clamp(20px, 4.3vw, 35px) 0 clamp(23px, 4.2vw, 34px);
+    }
+
+    .orb-glow,
+    .orb-ring-outer,
+    .orb-ring-inner {
+      position: absolute;
+      border-radius: 50%;
+      transition: transform 0.16s ease-out;
     }
 
     .orb-glow {
-      position: absolute;
       inset: 0;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(139, 92, 246, 0.22) 0%, rgba(6, 182, 212, 0.14) 45%, transparent 72%);
+      background: radial-gradient(circle, #7cd9f655 16%, #9389da36 52%, transparent 70%);
       filter: blur(14px);
-      transition: transform 0.16s ease-out, opacity 0.2s;
     }
 
     .orb-ring-outer {
-      position: absolute;
-      width: 224px;
-      height: 224px;
-      border-radius: 50%;
-      border: 1px solid rgba(139, 92, 246, 0.14);
-      transition: transform 0.15s ease-out;
+      inset: 0;
+      border: 1px solid #adbce58c;
     }
 
     .orb-ring-inner {
-      position: absolute;
-      width: 192px;
-      height: 192px;
-      border-radius: 50%;
-      border: 1px solid rgba(6, 182, 212, 0.18);
-      transition: transform 0.13s ease-out;
+      inset: 7%;
+      border: 1px solid #7ac4eead;
     }
 
     .orb {
       position: relative;
-      width: 158px;
-      height: 158px;
+      display: grid;
+      place-items: center;
+      width: 69.5%;
+      aspect-ratio: 1;
       border-radius: 50%;
-      background:
-        radial-gradient(circle at 28% 26%, rgba(255, 255, 255, 0.88) 0%, transparent 42%),
-        radial-gradient(circle at 35% 38%, #67e8f9 0%, #38bdf8 34%, #818cf8 68%, #e879f9 100%);
-      box-shadow:
-        0 18px 46px rgba(99, 102, 241, 0.26),
-        0 0 36px rgba(6, 182, 212, 0.22),
-        inset 0 -10px 22px rgba(139, 92, 246, 0.28);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      background: #9bd6ee var(--intention-art) 49.5% 48.8% / 261% no-repeat;
+      box-shadow: 0 24px 30px -13px #4ca5d17c, 0 8px 22px #7a83cea3;
       transition: transform 0.11s ease-out, box-shadow 0.2s ease-out;
-      animation: floatOrb 5s ease-in-out infinite;
-    }
-
-    @keyframes floatOrb {
-      0%, 100% { transform: translateY(0px) scale(1); }
-      50% { transform: translateY(-4px) scale(1.015); }
     }
 
     .orb.speaking {
-      animation: none;
-      box-shadow:
-        0 20px 54px rgba(139, 92, 246, 0.36),
-        0 0 46px rgba(6, 182, 212, 0.36);
+      box-shadow: 0 24px 36px -9px #3facdc8f, 0 0 34px #67d0f4a1;
     }
 
-    /* Waveform bars inside the orb */
     .wave {
       display: flex;
       align-items: center;
-      gap: 5px;
-      height: 44px;
+      gap: clamp(4px, 0.85vw, 7px);
+      height: 67px;
     }
 
     .wave span {
-      width: 3.5px;
+      width: 3px;
+      height: calc(var(--bar-height) + var(--bar-boost, 0px));
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.42);
+      background: #183d697e;
       transition: height 0.12s ease-out;
     }
 
-    .wave span:nth-child(1) { height: 12px; }
-    .wave span:nth-child(2) { height: 24px; }
-    .wave span:nth-child(3) { height: 34px; }
-    .wave span:nth-child(4) { height: 22px; }
-    .wave span:nth-child(5) { height: 14px; }
-
-    .orb.speaking .wave span {
-      background: rgba(255, 255, 255, 0.92);
-    }
+    .orb.speaking .wave span { background: #12345e; }
 
     .memory-badge {
+      display: none;
+      margin-bottom: 11px;
+      padding: 4px 11px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--indigo);
       font-size: 0.76rem;
       font-weight: 500;
-      color: var(--indigo);
-      background: #eef2ff;
-      border: 1px solid rgba(99, 102, 241, 0.2);
-      padding: 4px 11px;
-      border-radius: 999px;
-      display: none;
-      margin-bottom: 8px;
     }
 
-    /* Bottom Docked Control Boxes */
     .dock {
-      width: 100%;
-      max-width: 340px;
-      display: flex;
-      flex-direction: column;
+      display: grid;
       gap: 10px;
+      width: min(100%, 500px);
     }
 
     .dock-box {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 8px 10px;
-      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
       display: flex;
       align-items: center;
-      gap: 8px;
-    }
-
-    .dock-row {
       justify-content: space-between;
+      gap: 8px;
+      padding: 10px 11px;
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      background: #ffffffed;
+      box-shadow: 0 4px 14px #2c456511;
     }
 
     button {
-      border: none;
-      border-radius: 12px;
-      font-size: 0.87rem;
-      font-weight: 600;
-      cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
-      transition: transform 0.1s, opacity 0.15s, filter 0.15s;
+      gap: 8px;
+      border: none;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 0.91rem;
+      font-weight: 650;
+      cursor: pointer;
+      transition: background-color 0.15s, filter 0.15s;
     }
 
-    button:active { transform: scale(0.98); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:disabled { opacity: 0.58; cursor: not-allowed; }
 
     .btn-mute {
-      background: transparent;
-      color: var(--muted);
-      padding: 10px 14px;
-      flex: 0.7;
-    }
-
-    .btn-mute:hover:not(:disabled) {
-      background: var(--surface-soft);
+      min-height: 44px;
+      padding: 0 clamp(9px, 2.6vw, 21px);
       color: var(--text);
+      background: transparent;
     }
 
-    .btn-call {
-      flex: 1.3;
-      padding: 11px 16px;
-      color: #fff;
-      background: linear-gradient(135deg, #06b6d4 0%, #6366f1 55%, #8b5cf6 100%);
-      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.28);
-    }
+    .btn-mute:hover:not(:disabled) { background: var(--surface-soft); }
 
-    .btn-call:hover:not(:disabled) { filter: brightness(1.05); }
-
+    .btn-call,
     .btn-end {
-      flex: 1.3;
-      padding: 11px 16px;
+      min-height: 47px;
+      padding: 8px clamp(11px, 2vw, 16px);
       color: #fff;
-      background: linear-gradient(135deg, #ef4444, #dc2626);
-      box-shadow: 0 6px 18px rgba(239, 68, 68, 0.25);
+      background: linear-gradient(115deg, #1e3a5d, #102039);
+      box-shadow: 0 5px 11px #13274438;
     }
 
-    .dock-input-box {
-      padding: 8px 12px;
-      gap: 8px;
-    }
+    .btn-end { background: linear-gradient(115deg, #a62c49, #7d233c); }
+    .btn-call:hover:not(:disabled), .btn-end:hover:not(:disabled) { filter: brightness(1.15); }
+    .dock svg { flex: none; width: 18px; height: 18px; }
+    #callBtn.btn-end .mic-icon, #callBtn:not(.btn-end) .end-icon { display: none; }
 
     .dock-label {
-      font-size: 0.78rem;
-      color: var(--muted);
-      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 4px;
+      font-size: 0.91rem;
+      font-weight: 650;
+    }
+
+    #voiceSelect {
+      width: clamp(122px, 28vw, 165px);
+      min-height: 39px;
+      padding: 6px 26px 6px 11px;
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23132744' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 9px center / 12px no-repeat;
+      font: inherit;
+      font-size: 0.88rem;
+    }
+
+    #voiceSelect:disabled { opacity: 0.65; }
+    #editOnboardingBtn { justify-self: center; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid #375d9b;
+      outline-offset: 3px;
+    }
+
+    @media (min-width: 1000px) {
+      .container:has(.chat-panel:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
+        max-width: 1200px;
+        align-items: start;
+      }
+    }
+
+    @media (max-width: 390px) {
+      .dock-box { padding-inline: 8px; }
+      .dock button, .dock-label { font-size: 0.82rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orb, .orb-glow, .orb-ring-outer, .orb-ring-inner, .wave span { transition: none; }
     }
 
     input, select {
@@ -387,10 +342,11 @@
 
     input::placeholder { color: #94a3b8; font-weight: 400; }
 
-    /* Right: Conversation Panel */
+    /* Conversation stays out of the way until the session needs it. */
     .chat-panel {
-      padding: 20px 22px;
-      min-height: 540px;
+      padding: clamp(12px, 3vw, 22px);
+      min-width: 0;
+      min-height: 260px;
       max-height: 620px;
       justify-content: space-between;
       position: relative;
@@ -497,32 +453,31 @@
     }
 
     /* Onboarding Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.35);
+    .modal-card::backdrop {
+      background: #101d3b60;
       backdrop-filter: blur(8px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
-      z-index: 50;
-    }
-
-    .modal-backdrop.hidden {
-      display: none;
     }
 
     .modal-card {
-      width: 100%;
-      max-width: 540px;
-      max-height: 88vh;
+      width: min(calc(100% - 28px), 540px);
+      max-height: 88dvh;
+      margin: auto;
       overflow-y: auto;
       background: #ffffff;
+      color: var(--text);
       border: 1px solid var(--border);
       border-radius: 24px;
       padding: 24px 28px;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+    }
+
+    .modal-close {
+      float: right;
+      width: 34px;
+      height: 34px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 1.3rem;
     }
 
     .modal-actions {
@@ -660,83 +615,83 @@
   </style>
 </head>
 <body>
-  <header class="header">
-    <div class="brand">
-      <div class="brand-logo">
-        <div class="brand-logo-inner">M</div>
-      </div>
-      <div>
-        <div class="brand-title-row">
-          <h1>MANIFEST 2027</h1>
-          <span class="brand-tag">2027 REFLECTION SPACE</span>
-        </div>
-        <div class="brand-sub">Hero · Your 2027 Voice Companion</div>
-      </div>
-    </div>
-
-    <div class="quote-pill">
-      <span class="quote-star">✦</span>
-      <span>"What you seek in 2027 is already alive within you."</span>
-    </div>
-  </header>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="icon-mic" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <rect x="9" y="3" width="6" height="12" rx="3" />
+        <path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6" />
+      </g>
+    </symbol>
+    <symbol id="icon-voice" viewBox="0 0 24 24">
+      <path d="M4 9v6h4l5 4V5L8 9H4zm12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="icon-end" viewBox="0 0 24 24">
+      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+    </symbol>
+  </svg>
 
   <main class="container">
-    <!-- Left: Voice Orb -->
-    <section class="card voice-panel">
-      <div id="statusPill" class="status-pill">
-        <span class="status-dot"></span>
-        <span id="statusText">Ready to Begin</span>
+    <section class="card voice-panel" aria-labelledby="voiceTitle">
+      <header class="voice-intro">
+        <h1 id="voiceTitle"><span class="brand-orb" aria-hidden="true"></span>Speak It Into Being</h1>
+        <p>A voice ritual for setting intentions</p>
+      </header>
+
+      <div id="statusPill" class="status-pill" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">Ready to set an intention</span>
       </div>
 
-      <div class="orb-stage">
+      <div class="orb-stage" aria-hidden="true">
         <div id="orbGlow" class="orb-glow"></div>
         <div id="orbRingOuter" class="orb-ring-outer"></div>
         <div id="orbRingInner" class="orb-ring-inner"></div>
         <div id="orb" class="orb">
           <div id="wave" class="wave">
-            <span></span><span></span><span></span><span></span><span></span>
+            <span style="--bar-height:14px"></span><span style="--bar-height:20px"></span>
+            <span style="--bar-height:53px"></span><span style="--bar-height:33px"></span>
+            <span style="--bar-height:60px"></span><span style="--bar-height:34px"></span>
+            <span style="--bar-height:10px"></span>
           </div>
         </div>
       </div>
 
-      <div style="text-align:center;">
-        <div id="memoryBadge" class="memory-badge">Hero remembers your last conversation</div>
-      </div>
+      <div id="memoryBadge" class="memory-badge">Hero remembers your last conversation</div>
 
       <div class="dock">
-        <div class="dock-box dock-row">
-          <button id="muteBtn" class="btn-mute" disabled>Mute</button>
-          <button id="callBtn" class="btn-call">Start Voice Call</button>
-        </div>
-
-        <div class="dock-box dock-input-box">
-          <span class="dock-label">Name:</span>
-          <input id="nameInput" type="text" placeholder="Optional" />
-          <span style="display:none;">
-            <span class="dock-label" style="border-left:1px solid var(--border); padding-left:10px;">Voice:</span>
-            <select id="voiceSelect" title="Hero's voice">
-              <option value="Aoede">Aoede (Warm)</option>
-              <option value="Puck">Puck (Friendly)</option>
-              <option value="Kore">Kore (Gentle)</option>
-              <option value="Charon">Charon (Grounded)</option>
-            </select>
-          </span>
-        </div>
-        <div style="text-align:center;">
-          <button id="editOnboardingBtn" type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-radius:999px; display:none;">
-            Start New Session
+        <div class="dock-box">
+          <button id="muteBtn" class="btn-mute" disabled>
+            <svg aria-hidden="true"><use href="#icon-mic" /></svg><span>Mute</span>
+          </button>
+          <button id="callBtn" class="btn-call">
+            <svg class="mic-icon" aria-hidden="true"><use href="#icon-mic" /></svg>
+            <svg class="end-icon" aria-hidden="true"><use href="#icon-end" /></svg>
+            <span>Start voice session</span>
           </button>
         </div>
+
+        <div class="dock-box">
+          <label class="dock-label" for="voiceSelect">
+            <svg aria-hidden="true"><use href="#icon-voice" /></svg>Agent voice
+          </label>
+          <select id="voiceSelect">
+            <option value="Aoede">Aoede · Warm</option>
+            <option value="Puck">Puck · Friendly</option>
+            <option value="Kore">Kore · Gentle</option>
+            <option value="Charon">Charon · Grounded</option>
+          </select>
+        </div>
+        <button id="editOnboardingBtn" type="button" class="btn-ghost" hidden>Start new session</button>
       </div>
     </section>
 
     <!-- Right: Conversation -->
-    <section class="card chat-panel">
+    <section id="chatPanel" class="card chat-panel" aria-label="Conversation" hidden>
       <div id="messages" class="messages">
         <div id="emptyState" class="empty-state">
           <div class="empty-icon">✨</div>
           <h2>Hero is ready to listen</h2>
-          <p>Click <strong>Start Voice Call</strong> or type a message below to begin.</p>
+          <p>Speak or type a message below.</p>
         </div>
       </div>
 
@@ -754,8 +709,8 @@
   </main>
 
   <!-- 2-Step Email & Questionnaire Modal -->
-  <div id="onboardingModal" class="modal-backdrop">
-    <div class="modal-card">
+  <dialog id="onboardingModal" class="modal-card" aria-label="Before your voice session">
+      <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
       <!-- Step 1: Email -->
       <div id="stepEmail">
         <span class="modal-step-tag">STEP 1 OF 2 · YOUR PRIVATE SPACE</span>
@@ -764,7 +719,7 @@
         <form id="emailForm">
           <div class="field-group">
             <label for="emailInput">Email Address</label>
-            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" required />
+            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
 
           </div>
           <div id="emailError" class="modal-error">Please enter a valid email address.</div>
@@ -811,13 +766,13 @@
           </div>
         </form>
       </div>
-    </div>
-  </div>
+  </dialog>
 
   <script>
     const callBtn = document.getElementById("callBtn");
+    const callLabel = callBtn.querySelector("span");
     const muteBtn = document.getElementById("muteBtn");
-    const nameInput = document.getElementById("nameInput");
+    const muteLabel = muteBtn.querySelector("span");
     const voiceSelect = document.getElementById("voiceSelect");
     const statusPill = document.getElementById("statusPill");
     const statusText = document.getElementById("statusText");
@@ -827,6 +782,7 @@
     const orbRingInner = document.getElementById("orbRingInner");
     const waveBars = document.querySelectorAll("#wave span");
     const memoryBadge = document.getElementById("memoryBadge");
+    const chatPanel = document.getElementById("chatPanel");
     const messagesEl = document.getElementById("messages");
     const emptyState = document.getElementById("emptyState");
     const textForm = document.getElementById("textForm");
@@ -865,10 +821,13 @@
 
     let activeBubble = { role: null, el: null };
     let currentEmail = "";
+    let currentName = "";
+    let onboardingComplete = false;
     let callTurnCount = 0;
     let sessionTranscript = [];
 
     const onboardingModal = document.getElementById("onboardingModal");
+    const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -896,7 +855,7 @@
         sessionStorage.setItem(VISIT_KEY, JSON.stringify({
           ...prev,
           email: currentEmail,
-          userName: nameInput.value.trim(),
+          userName: currentName,
           callCompleted,
           transcript: sessionTranscript,
           ...extra,
@@ -912,8 +871,8 @@
         if (!st || !st.email) return;
 
         currentEmail = st.email;
-        if (st.userName) nameInput.value = st.userName;
-        onboardingModal.classList.add("hidden");
+        currentName = st.userName || "";
+        onboardingComplete = true;
 
         if (Array.isArray(st.transcript) && st.transcript.length > 0) {
           hideEmpty();
@@ -930,10 +889,10 @@
         if (st.callCompleted) {
           callCompleted = true;
           callBtn.disabled = true;
-          callBtn.textContent = "Call Completed";
+          callLabel.textContent = "Session complete";
           callBtn.className = "btn-call";
           statusText.textContent = "Session Complete";
-          editOnboardingBtn.style.display = "inline-block";
+          editOnboardingBtn.hidden = false;
           if (st.boardData) {
             renderBoardCardFromData(st.boardData, st.miroBoardUrl, null, st.miroStatus);
           } else {
@@ -943,30 +902,40 @@
       } catch (_) {}
     }
 
+    closeOnboardingBtn.addEventListener("click", () => onboardingModal.close());
+    onboardingModal.addEventListener("cancel", (event) => {
+      if (startCallFromModalBtn.disabled) event.preventDefault();
+    });
+
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
+      onboardingComplete = false;
       voiceCallId = null;
+      currentName = "";
       sessionTranscript = [];
       messagesEl.innerHTML = "";
       if (emptyState) {
         emptyState.style.display = "block";
         messagesEl.appendChild(emptyState);
       }
+      chatPanel.hidden = true;
+      memoryBadge.style.display = "none";
       callBtn.disabled = false;
-      callBtn.textContent = "Start Voice Call";
+      callLabel.textContent = "Start voice session";
       callBtn.className = "btn-call";
-      statusText.textContent = "Ready to Begin";
-      editOnboardingBtn.style.display = "none";
+      statusText.textContent = "Ready to set an intention";
+      editOnboardingBtn.hidden = true;
       stepEmail.style.display = "block";
       stepQuestions.style.display = "none";
-      onboardingModal.classList.remove("hidden");
+      onboardingModal.showModal();
     });
 
     qBackBtn.addEventListener("click", () => {
       stepQuestions.style.display = "none";
       stepEmail.style.display = "block";
+      emailInput.focus();
     });
 
     emailForm.addEventListener("submit", async (e) => {
@@ -979,6 +948,7 @@
       }
       currentEmail = email;
       questionnaireForm.reset();
+      memoryBadge.style.display = "none";
       emailNextBtn.disabled = true;
       emailNextBtn.textContent = "Loading...";
       try {
@@ -987,7 +957,6 @@
           const data = await res.json();
           if (data.user_name) {
             qName.value = data.user_name;
-            nameInput.value = data.user_name;
           }
           const q = data.questionnaire || {};
           if (q.pride_2026) qPride2026.value = q.pride_2026;
@@ -1002,6 +971,7 @@
       emailNextBtn.textContent = "Next →";
       stepEmail.style.display = "none";
       stepQuestions.style.display = "block";
+      if (onboardingModal.open) qName.focus();
     });
 
     questionnaireForm.addEventListener("submit", async (e) => {
@@ -1013,8 +983,8 @@
         qError.style.display = "block";
         return;
       }
-      nameInput.value = userName;
       startCallFromModalBtn.disabled = true;
+      closeOnboardingBtn.disabled = true;
       startCallFromModalBtn.textContent = "Starting Call...";
 
       try {
@@ -1034,35 +1004,23 @@
           }),
         });
         if (!res.ok) throw new Error("Failed to save onboarding");
+        currentName = userName;
+        onboardingComplete = true;
         callCompleted = false;
         saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
-        onboardingModal.classList.add("hidden");
-        startCallFromModalBtn.disabled = false;
-        startCallFromModalBtn.textContent = "Start the Call →";
+        onboardingModal.close();
         startCall();
       } catch (err) {
         qError.style.display = "block";
+      } finally {
         startCallFromModalBtn.disabled = false;
+        closeOnboardingBtn.disabled = false;
         startCallFromModalBtn.textContent = "Start the Call →";
       }
     });
 
-    nameInput.addEventListener("blur", async () => {
-      const name = nameInput.value.trim();
-      if (!name) {
-        memoryBadge.style.display = "none";
-        return;
-      }
-      try {
-        const res = await fetch(`/api/memory/${encodeURIComponent(name)}`);
-        if (res.ok) {
-          const data = await res.json();
-          memoryBadge.style.display = data.has_memory ? "inline-block" : "none";
-        }
-      } catch (_) {}
-    });
-
     function hideEmpty() {
+      chatPanel.hidden = false;
       if (emptyState) emptyState.style.display = "none";
     }
 
@@ -1157,7 +1115,7 @@
     }
 
     async function renderManifestationBoard(completedCallId) {
-      const userId = currentEmail || nameInput.value.trim();
+      const userId = currentEmail || currentName;
       if (!userId) return;
       const transcript = sessionTranscript;
 
@@ -1173,7 +1131,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: currentEmail || null,
-            user_name: nameInput.value.trim() || null,
+            user_name: currentName || null,
             transcript,
             call_id: completedCallId || null,
           }),
@@ -1192,10 +1150,9 @@
     }
 
     function updateWave(level) {
-      const base = [12, 24, 34, 22, 14];
       waveBars.forEach((bar, i) => {
         const boost = Math.min(level * 48, 22) * (i % 2 === 0 ? 1 : 0.75);
-        bar.style.height = `${Math.round(base[i] + boost)}px`;
+        bar.style.setProperty("--bar-boost", `${Math.round(boost)}px`);
       });
     }
 
@@ -1215,7 +1172,7 @@
         } else {
           statusText.textContent = isConnected
             ? (isMuted ? "Mic Muted" : "Listening")
-            : "Ready to Begin";
+            : "Ready to set an intention";
         }
       }
       const scale = 1 + Math.min(level * 0.28, 0.2);
@@ -1536,22 +1493,20 @@
       }
 
       callBtn.disabled = false;
-      callBtn.textContent = voiceCallId && voiceWasReady ? "Resume Call" : "Start Voice Call";
+      callLabel.textContent = voiceCallId && voiceWasReady ? "Resume session" : "Start voice session";
       callBtn.className = "btn-call";
       muteBtn.disabled = true;
       textInput.disabled = true;
       sendBtn.disabled = true;
-      nameInput.disabled = Boolean(voiceCallId && voiceWasReady);
-      voiceSelect.disabled = nameInput.disabled;
-      statusText.textContent = "Ready to Begin";
+      voiceSelect.disabled = Boolean(voiceCallId && voiceWasReady);
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
       if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
         callCompleted = true;
         callBtn.disabled = true;
-        callBtn.textContent = "Call Completed";
+        callLabel.textContent = "Session complete";
         statusText.textContent = "Session Complete";
-        editOnboardingBtn.style.display = "inline-block";
+        editOnboardingBtn.hidden = false;
         saveVisitState({ callCompleted: true });
         renderManifestationBoard(completedCallId);
       }
@@ -1594,7 +1549,7 @@
         socket.send(JSON.stringify({
           type: "config",
           voice: voiceSelect.value,
-          user_name: nameInput.value.trim(),
+          user_name: currentName,
           email: currentEmail,
           call_id: voiceCallId,
           attempt,
@@ -1626,14 +1581,14 @@
           voiceReconnecting = false;
           reconnectAttempts = 0;
           callBtn.disabled = false;
-          callBtn.textContent = "End Call";
+          callLabel.textContent = "End session";
           callBtn.className = "btn-end";
           muteBtn.disabled = false;
           textInput.disabled = false;
           sendBtn.disabled = false;
+          chatPanel.hidden = false;
           const qp = document.getElementById("quickPrompts");
           if (qp && sessionTranscript.length <= 1) qp.style.display = "flex";
-          nameInput.disabled = true;
           voiceSelect.disabled = true;
           statusPill.classList.add("live");
           setOrbSpeaking(false);
@@ -1751,6 +1706,7 @@
 
     callBtn.addEventListener("click", () => {
       if (ws) stopCall();
+      else if (!onboardingComplete) onboardingModal.showModal();
       else if (!callCompleted) startCall();
     });
 
@@ -1761,7 +1717,7 @@
       if (isMuted && ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "audio_stream_end" }));
       }
-      muteBtn.textContent = isMuted ? "Unmute" : "Mute";
+      muteLabel.textContent = isMuted ? "Unmute" : "Mute";
       setOrbSpeaking(isHeroSpeaking, 0);
     });
 
