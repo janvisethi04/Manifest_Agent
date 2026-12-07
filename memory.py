@@ -83,17 +83,35 @@ def save_onboarding_profile(
     email: str,
     user_name: str,
     questionnaire: Dict[str, Any],
+    profile_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Save or update a user's email, name, and pre-call questionnaire."""
+    key = profile_id or email
     with profile_lock:
-        data = load_user_memory(email)
+        data = load_user_memory(key)
+        if profile_id and not data.get("email"):
+            data["user_name"] = ""
         data["email"] = email.strip().lower()
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
         data["questionnaire"] = usable_questionnaire({**data["questionnaire"], **questionnaire})
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
-        _write_profile(email, data)
+        _write_profile(key, data)
     return data
+
+
+def save_journey_note(profile_id: str, prompt: str, transcript: str) -> dict:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        profile.setdefault("journey_notes", {})[prompt] = bool(transcript)
+        if prompt == "name":
+            profile["user_name"] = transcript
+        elif transcript:
+            profile["questionnaire"][prompt] = transcript
+        else:
+            profile["questionnaire"].pop(prompt, None)
+        _write_profile(profile_id, profile)
+    return profile
 
 
 def save_board_result(

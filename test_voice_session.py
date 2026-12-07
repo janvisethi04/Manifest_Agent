@@ -8,7 +8,9 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from google.genai import errors, types
+from starlette.websockets import WebSocketDisconnect
 
+import journey
 import memory
 import server
 
@@ -38,6 +40,47 @@ class LiveSession:
 
 
 class VoiceRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.object(memory, "SESSIONS_DIR", Path(directory)))
+
+    def complete_roar(self, client):
+        client.post("/api/journey", json={"email": "voice@example.test"}).raise_for_status()
+        profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+        memory.save_journey_note(profile_id, "roar_2027", "I want to make a place where people can paint.")
+
+    def test_voice_waits_for_roar_and_does_not_load_a_profile_by_email(self):
+        with TestClient(server.app) as owner, TestClient(server.app) as other:
+            with self.assertRaises(WebSocketDisconnect):
+                with owner.websocket_connect("/ws/voice"):
+                    pass
+            self.complete_roar(owner)
+            self.assertEqual(other.get("/api/journey").status_code, 401)
+            self.assertEqual(other.get("/api/user/voice@example.test").status_code, 404)
+            other.post("/api/journey", json={"email": "voice@example.test"}).raise_for_status()
+            self.assertEqual(other.get("/api/journey").json()["notes"], {})
+            self.assertEqual(other.put(
+                "/api/journey/notes/roar_2027", content=b"x" * 64, headers={"Content-Type": "audio/webm"},
+            ).status_code, 409)
+            with self.assertRaises(WebSocketDisconnect):
+                with other.websocket_connect("/ws/voice"):
+                    pass
+
+    def test_voice_notes_keep_transcripts_and_reject_a_silent_roar(self):
+        with TestClient(server.app) as client:
+            client.post("/api/journey", json={"email": "voice@example.test"}).raise_for_status()
+            for key in journey.PROMPTS - {"roar_2027"}:
+                client.delete(f"/api/journey/notes/{key}").raise_for_status()
+            with patch.object(journey, "transcribe_note", AsyncMock(side_effect=["", "I teach painting in my studio."])):
+                def upload():
+                    return client.put("/api/journey/notes/roar_2027", content=b"x" * 64,
+                                      headers={"Content-Type": "audio/webm"})
+                self.assertEqual(upload().status_code, 422)
+                self.assertTrue(upload().json()["notes"]["roar_2027"])
+            profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+            self.assertEqual(memory.load_user_memory(profile_id)["questionnaire"]["roar_2027"],
+                             "I teach painting in my studio.")
+
     def test_call_wrap_up_sends_one_mirror_prompt_without_recording_it_as_user_speech(self):
         session = LiveSession()
         saved = Event()
@@ -47,6 +90,7 @@ class VoiceRecoveryTests(unittest.TestCase):
             patch.object(server, "save_session_and_summarize", side_effect=lambda *args, **kwargs: saved.set()) as save,
             TestClient(server.app) as client,
         ):
+            self.complete_roar(client)
             with client.websocket_connect("/ws/voice") as ws:
                 ws.send_json({"type": "config"})
                 self.assertEqual(ws.receive_json()["type"], "ready")
@@ -61,6 +105,7 @@ class VoiceRecoveryTests(unittest.TestCase):
                 self.assertEqual(ws.receive()["type"], "websocket.close")
                 self.assertTrue(saved.wait(2))
         self.assertEqual(session.prompts.count(server.VOICE_WRAP_UP_PROMPT), 1)
+        self.assertIn("I want to make a place", session.prompts[0])
         self.assertEqual([t["text"] for t in save.call_args.args[2] if t["role"] == "user"], ["I helped three beginners."])
 
     def test_inactivity_resumes_the_same_call_and_keeps_the_transcript(self):
@@ -90,6 +135,7 @@ class VoiceRecoveryTests(unittest.TestCase):
             patch.object(server, "save_session_and_summarize", side_effect=lambda *args, **kwargs: saved.set()) as save,
             TestClient(server.app) as client,
         ):
+            self.complete_roar(client)
             with client.websocket_connect("/ws/voice") as ws:
                 ws.send_json({"type": "config"})
                 self.assertEqual(ws.receive_json()["type"], "ready")
@@ -149,6 +195,7 @@ class VoiceRecoveryTests(unittest.TestCase):
             patch.object(server, "save_session_and_summarize", side_effect=save_transcript) as save,
             TestClient(server.app) as client,
         ):
+            self.complete_roar(client)
             with client.websocket_connect("/ws/voice") as ws:
                 ws.send_json({"type": "config", "call_id": call_id})
                 self.assertFalse(ws.receive_json()["resumed"])

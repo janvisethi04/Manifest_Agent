@@ -782,9 +782,114 @@
       font: 400 1.85rem/1.1 "Instrument Serif", Georgia, serif;
     }
 
-    .reflection-period ~ .field-group label {
-      font: 650 0.9rem/1.35 system-ui, "Segoe UI", sans-serif;
-      margin-bottom: 5px;
+    .priming-title {
+      font: 400 clamp(1.85rem, 5vw, 2.7rem)/1.1 "Instrument Serif", Georgia, serif;
+      margin-bottom: 14px;
+    }
+
+    .note-recorder {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 9px;
+      margin-top: 12px;
+    }
+
+    .note-recorder audio { width: min(100%, 230px); height: 42px; }
+    .record-status { flex-basis: 100%; font-size: 0.85rem; min-height: 1.2em; }
+    .record-status[data-error] { color: #a92945; }
+    .priming-stage {
+      background: radial-gradient(ellipse at 50% 7%, #334771 0%, #111c35 51%, #0a1328 100%);
+      color: #f0f5ff;
+      border-color: #526188;
+    }
+    .priming-stage .journal-heading .modal-sub { color: #d9e6ff; }
+    .priming-stage .modal-close { z-index: 6; }
+    .priming-stage .journal-calendar { color: var(--text); }
+    .roar-stage {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      align-content: center;
+      min-height: clamp(350px, 68svh, 560px);
+      padding: clamp(18px, 5vw, 42px);
+      background: radial-gradient(ellipse at 50% 46%, #eed4be 2%, #ab8faa 22%, #45567c 49%, #121e38 74%);
+      border: 1px solid #a9b7d85e;
+      border-radius: 18px;
+    }
+    .journey-quote,
+    .journey-year,
+    .roar-title {
+      font: 400 clamp(2rem, 6vw, 3.6rem)/1.04 "Instrument Serif", Georgia, serif;
+      text-wrap: balance;
+    }
+    .journey-quote { max-width: 18ch; }
+    .quote-credit { margin-top: 12px; font-size: 0.8rem; }
+    .journey-transition { text-align: center; }
+    .journey-reveal { animation: journey-reveal .45s ease both; }
+    @keyframes journey-reveal {
+      from { opacity: 0; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .journey-dissolve { animation: journey-dissolve .55s ease both; }
+    @keyframes journey-dissolve { to { opacity: 0; } }
+    .roar-content {
+      width: min(100%, 460px);
+      padding: 20px;
+      border-radius: 17px;
+      background: #101b35df;
+    }
+    #roarStage::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      background: radial-gradient(ellipse 58% 14% at 50% 46%, #ffe8caad, transparent 88%),
+        linear-gradient(to bottom, transparent 46%, #f8cea35c 47%, #314b6f88 49%, #0e1a32 100%);
+    }
+    .roar-content p:not(.record-status) { margin-top: 9px; color: #e5ecff; }
+    .roar-content .note-recorder { justify-content: center; }
+    .roar-stage .record-status[data-error] { color: #ffc7d5; }
+    .roar-figures { display: flex; justify-content: center; height: 70px; margin: 8px 0; }
+    .roar-figures span {
+      position: relative;
+      align-self: end;
+      width: 24px;
+      height: 48px;
+      border-radius: 45% 45% 16% 16%;
+      background: #16233c;
+      animation: merge-figure 1.7s ease-out both;
+    }
+    .roar-figures span:nth-child(2) { --from: 30px; --to: -12px; }
+    .roar-figures span:first-child { --from: -30px; --to: 12px; }
+    .roar-figures span::before {
+      content: "";
+      position: absolute;
+      top: -13px;
+      left: 5px;
+      width: 14px;
+      height: 16px;
+      border-radius: 50%;
+      background: inherit;
+    }
+    @keyframes merge-figure {
+      from { transform: translateX(var(--from)); }
+      to { transform: translateX(var(--to)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .journey-reveal, .journey-dissolve, .roar-figures span { animation: none; }
+      .roar-figures span { transform: translateX(var(--to)); }
+    }
+    @media (max-width: 450px) {
+      .priming-stage .journal-sheet .modal-actions {
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
+        gap: 5px;
+      }
+      .priming-stage .modal-actions button { padding-inline: 7px; font-size: .82rem; }
     }
 
     .modal-sub {
@@ -988,35 +1093,33 @@
       </div>
 
       <form id="textForm" class="text-form">
-        <input id="textInput" type="text" aria-label="Message" placeholder="Type a message…" autocomplete="off" />
-        <button id="sendBtn" type="submit" class="btn-send" aria-label="Send">→</button>
+        <input id="textInput" type="text" aria-label="Message" placeholder="Type a message…" autocomplete="off" disabled />
+        <button id="sendBtn" type="submit" class="btn-send" aria-label="Send" disabled>→</button>
       </form>
     </section>
   </main>
 
   <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle">
       <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
-      <header class="journal-heading">
-        <h2 id="journalTitle">Write your <em>2027 vision.</em></h2>
-        <p class="modal-sub">Reflect on 2026 and say your 2027 dream out loud.</p>
+      <header id="journalHeading" class="journal-heading" hidden>
+        <h2 id="journalTitle">Your 2027 vision</h2>
       </header>
 
-      <div class="journal-calendar">
+      <div id="journalCalendar" class="journal-calendar">
         <button id="journalFlip" class="journal-flip" type="submit" form="emailForm" aria-label="Flip to the next page">Flip me ↷</button>
         <div class="journal-rings" aria-hidden="true"></div>
         <div class="journal-stack">
           <div id="journalSheet" class="journal-sheet">
             <div id="stepEmail" class="journal-cover">
               <div>
-                <h3>Dear future me,</h3>
-                <p class="modal-sub">I’m making space for the life I want to create.</p>
+                <h3>Manifest 2027</h3>
                 <form id="emailForm">
                   <div class="field-group">
                     <label for="emailInput">What’s your email address?</label>
                     <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
                   </div>
                   <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
-                  <button id="emailNextBtn" type="submit" class="btn-call">Set my intention →</button>
+                  <button id="emailNextBtn" type="submit" class="btn-call">Continue →</button>
                 </form>
               </div>
               <div class="journal-cover-art" aria-hidden="true"></div>
@@ -1025,62 +1128,75 @@
             <div id="stepQuestions" hidden>
               <form id="questionnaireForm">
                 <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
-                <div class="field-group" data-reflection-page>
-                  <label for="qName">What should we call you?</label>
-                  <input id="qName" class="field-input" type="text" placeholder="Your first name" autocomplete="given-name" required />
+                <div data-reflection-page="name">
+                  <h3 class="priming-title">What should we call you?</h3>
                 </div>
-                <div class="field-group" data-reflection-page hidden>
-                  <label for="qStart2026">How did your 2026 begin?</label>
-                  <textarea id="qStart2026" name="start_2026" class="field-textarea"></textarea>
+                <div data-reflection-page="start_2026" hidden>
+                  <h3 class="priming-title">How did your 2026 begin?</h3>
                 </div>
-                <div data-reflection-page hidden>
-                  <h3 class="reflection-period">Before July</h3>
-                  <div class="field-group">
-                    <label for="qPrideBeforeJuly">What’s one moment you’re proud of?</label>
-                    <input id="qPrideBeforeJuly" name="pride_before_july" class="field-input" type="text" />
-                  </div>
-                  <div class="field-group">
-                    <label for="qThankfulBeforeJuly">Who’s one person you’re thankful to?</label>
-                    <input id="qThankfulBeforeJuly" name="thankful_before_july" class="field-input" type="text" />
-                  </div>
+                <div data-reflection-page="pride_before_july" hidden>
+                  <p class="reflection-period">Before July</p>
+                  <h3 class="priming-title">What’s one moment you’re proud of?</h3>
+                  <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
                 </div>
-                <div data-reflection-page hidden>
-                  <h3 class="reflection-period">After July</h3>
-                  <div class="field-group">
-                    <label for="qPrideAfterJuly">What’s one moment you’re proud of?</label>
-                    <input id="qPrideAfterJuly" name="pride_after_july" class="field-input" type="text" />
-                  </div>
-                  <div class="field-group">
-                    <label for="qThankfulAfterJuly">Who’s one person you’re thankful to?</label>
-                    <input id="qThankfulAfterJuly" name="thankful_after_july" class="field-input" type="text" />
-                  </div>
+                <div data-reflection-page="thankful_before_july" hidden>
+                  <p class="reflection-period">Before July</p>
+                  <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
                 </div>
-                <div class="field-group" data-reflection-page hidden>
-                  <label for="qJuly2026">July itself. What happened?</label>
-                  <textarea id="qJuly2026" name="july_2026" class="field-textarea"></textarea>
+                <div data-reflection-page="pride_after_july" hidden>
+                  <p class="reflection-period">After July</p>
+                  <h3 class="priming-title">What’s one moment you’re proud of?</h3>
+                  <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
                 </div>
-                <div class="field-group" data-reflection-page hidden>
-                  <label for="qRitual2026">What’s a ritual you actually practise that carried you through 2026?</label>
-                  <textarea id="qRitual2026" name="ritual_2026" class="field-textarea"></textarea>
+                <div data-reflection-page="thankful_after_july" hidden>
+                  <p class="reflection-period">After July</p>
+                  <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
                 </div>
-                <div class="field-group" data-reflection-page hidden>
-                  <label for="qGift2026">What’s the big gift 2026 is handing you?</label>
-                  <textarea id="qGift2026" name="gift_2026" class="field-textarea"></textarea>
+                <div data-reflection-page="july_2026" hidden>
+                  <h3 class="priming-title">July itself. What happened?</h3>
+                  <p class="modal-sub">A whole month is a lot to remember. One little thing is enough.</p>
                 </div>
-                <div class="field-group" data-reflection-page hidden>
-                  <label for="qDream2027">And then the one that matters. What’s your 2027 dream? Say it out loud.</label>
-                  <textarea id="qDream2027" name="meaning_2027" class="field-textarea"></textarea>
+                <div data-reflection-page="ritual_2026" hidden>
+                  <h3 class="priming-title">What’s a ritual you actually practise that carried you through 2026?</h3>
                 </div>
-                <p id="journalHint" class="modal-sub" hidden>You can leave this blank and continue.</p>
-                <div id="qError" class="modal-error" role="alert">Could not save your reflection. Please try again.</div>
+                <div data-reflection-page="gift_2026" hidden>
+                  <h3 class="priming-title">What’s the big gift 2026 is handing you?</h3>
+                </div>
+                <div data-reflection-page="meaning_2027" hidden>
+                  <h3 class="priming-title">What’s your 2027 dream? Say it out loud.</h3>
+                </div>
+                <div id="primingRecorder"></div>
                 <div class="modal-actions">
                   <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
-                  <button id="startCallFromModalBtn" type="submit" class="btn-call">Next →</button>
+                  <button id="skipNoteBtn" type="button" class="btn-ghost">Skip</button>
+                  <button id="startCallFromModalBtn" type="submit" class="btn-call" disabled>Next page ↷</button>
                 </div>
               </form>
             </div>
           </div>
         </div>
+      </div>
+      <div id="journeyTransition" class="roar-stage journey-transition" hidden>
+        <div id="journeyQuote">
+          <blockquote class="journey-quote">“Whatever you can do, or dream you can do, begin it. Boldness has genius, power, magic in it. Begin it now.”</blockquote>
+          <p class="quote-credit">Adapted from John Anster’s rendering of Goethe’s <em>Faust</em></p>
+        </div>
+        <p id="journeyYear" class="journey-year" hidden></p>
+      </div>
+      <section id="roarStage" class="roar-stage" aria-labelledby="roarTitle" hidden>
+        <div class="roar-figures" aria-hidden="true"><span></span><span></span></div>
+        <div class="roar-content">
+          <h2 id="roarTitle" class="roar-title">Roar with courage</h2>
+          <p>Say your 2027 dream as a speech. What are you building, and what does it feel like to live it?</p>
+          <div id="roarRecorder"></div>
+          <button id="roarContinueBtn" type="button" class="btn-call" disabled>Continue with Hero</button>
+        </div>
+      </section>
+      <div id="noteRecorder" class="note-recorder" hidden>
+        <button id="recordNoteBtn" class="btn-call" type="button">Record</button>
+        <audio id="notePlayback" controls preload="none" aria-label="Replay voice note" hidden></audio>
+        <button id="retryNoteBtn" class="btn-ghost" type="button" hidden>Retry saving</button>
+        <p id="recordStatus" class="record-status" role="status"></p>
       </div>
   </dialog>
 
@@ -1110,7 +1226,6 @@
     let isConnected = false;
     let isMuted = false;
     let sessionMode = "voice";
-    let setupMode = "voice";
     let sendDraftOnReady = false;
     let userEndedCall = false;
     let reconnectAttempts = 0;
@@ -1151,6 +1266,8 @@
     const journalSheet = document.getElementById("journalSheet");
     const journalStack = journalSheet.parentElement;
     const journalFlip = document.getElementById("journalFlip");
+    const journalCalendar = document.getElementById("journalCalendar");
+    const journalHeading = document.getElementById("journalHeading");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -1160,23 +1277,38 @@
     const questionnaireForm = document.getElementById("questionnaireForm");
     const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")];
     const journalProgress = document.getElementById("journalProgress");
-    const journalHint = document.getElementById("journalHint");
-    const qName = document.getElementById("qName");
-    const questionnaireFields = [...questionnaireForm.querySelectorAll("[name]")];
-    const qError = document.getElementById("qError");
+    const primingRecorder = document.getElementById("primingRecorder");
+    const roarRecorder = document.getElementById("roarRecorder");
+    const noteRecorder = document.getElementById("noteRecorder");
+    const recordNoteBtn = document.getElementById("recordNoteBtn");
+    const skipNoteBtn = document.getElementById("skipNoteBtn");
+    const retryNoteBtn = document.getElementById("retryNoteBtn");
+    const notePlayback = document.getElementById("notePlayback");
+    const recordStatus = document.getElementById("recordStatus");
+    const journeyTransition = document.getElementById("journeyTransition");
+    const journeyQuote = document.getElementById("journeyQuote");
+    const journeyYear = document.getElementById("journeyYear");
+    const roarStage = document.getElementById("roarStage");
+    const roarContinueBtn = document.getElementById("roarContinueBtn");
     const qBackBtn = document.getElementById("qBackBtn");
     const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
     const editOnboardingBtn = document.getElementById("editOnboardingBtn");
 
-    const VISIT_KEY = "hero_visit_state";
+    const VISIT_KEY = "hero_voice_journey_state";
     let callCompleted = false;
     let reflectionPage = 0;
+    let journeyNotes = {};
+    let activeNote = null;
+    let recording = null;
+    let noteBusy = false;
+    let recordRequest = 0;
+    const noteDrafts = new Map();
 
     function showJournalStep(step, focusTarget) {
       stepEmail.hidden = step !== stepEmail;
       stepQuestions.hidden = step !== stepQuestions;
       journalFlip.setAttribute("form", step === stepEmail ? "emailForm" : "questionnaireForm");
-      journalFlip.hidden = step === stepQuestions && reflectionPage === reflectionPages.length - 1;
+      journalFlip.hidden = step === stepQuestions && !Object.hasOwn(journeyNotes, activeNote);
       if (!journalSheet.inert) {
         onboardingModal.scrollTop = 0;
         if (onboardingModal.open) focusTarget.focus();
@@ -1283,18 +1415,20 @@
       reflectionPage = index;
       reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
       journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
-      journalHint.hidden = index === 0;
+      activeNote = reflectionPages[index].dataset.reflectionPage;
+      noteRecorder.hidden = false;
+      primingRecorder.append(noteRecorder);
+      renderRecorder();
       startCallFromModalBtn.textContent = index < reflectionPages.length - 1
-        ? "Next page ↷" : (setupMode === "text" ? "Start chat →" : "Start voice session →");
-      qError.style.display = "none";
-      return showJournalStep(stepQuestions, reflectionPages[index].querySelector("input, textarea"));
+        ? "Next page ↷" : "Continue →";
+      return showJournalStep(stepQuestions, recordNoteBtn);
     }
 
-    function openSetup(mode) {
-      setupMode = mode;
-      onboardingModal.showModal();
-      if (!stepQuestions.hidden) showReflectionPage(reflectionPage);
-      else if (!stepEmail.hidden) emailInput.focus();
+    function openSetup() {
+      if (!onboardingModal.open) onboardingModal.showModal();
+      if (!roarStage.hidden) recordNoteBtn.focus();
+      else if (!stepQuestions.hidden && journeyTransition.hidden) recordNoteBtn.focus();
+      else if (!stepEmail.hidden && journeyTransition.hidden) emailInput.focus();
     }
 
     function saveVisitState(extra = {}) {
@@ -1316,7 +1450,7 @@
         const raw = sessionStorage.getItem(VISIT_KEY);
         if (!raw) return;
         const st = JSON.parse(raw);
-        if (!st || !st.email) return;
+        if (!st || st.email !== currentEmail) return;
 
         currentEmail = st.email;
         currentName = st.userName || "";
@@ -1352,11 +1486,190 @@
       } catch (_) {}
     }
 
+    function noteIsLocked() {
+      return noteBusy || recording !== null;
+    }
+
+    function setRecordStatus(text, error = false) {
+      recordStatus.textContent = text;
+      recordStatus.toggleAttribute("data-error", error);
+    }
+
+    function renderRecorder() {
+      const hasNote = Object.hasOwn(journeyNotes, activeNote);
+      const draft = noteDrafts.get(activeNote);
+      const isRoar = activeNote === "roar_2027";
+      const busy = noteIsLocked();
+      recordNoteBtn.disabled = noteBusy;
+      recordNoteBtn.textContent = recording ? "Stop recording" : (hasNote || draft ? "Record again" : "Record");
+      retryNoteBtn.hidden = busy || !draft || draft.saved;
+      skipNoteBtn.disabled = busy;
+      qBackBtn.disabled = busy || reflectionPage === 0;
+      startCallFromModalBtn.disabled = busy || !hasNote;
+      journalFlip.hidden = !hasNote || isRoar;
+      journalFlip.disabled = busy || journalSheet.inert;
+      roarContinueBtn.disabled = busy || !journeyNotes.roar_2027;
+      if (!draft) notePlayback.removeAttribute("src");
+      else if (notePlayback.getAttribute("src") !== draft.url) notePlayback.src = draft.url;
+      notePlayback.hidden = busy || !draft;
+      if (!busy) setRecordStatus(hasNote ? (journeyNotes[activeNote] ? "Voice note saved" : "Skipped") : "");
+    }
+
+    function releaseRecording(discard = false) {
+      if (!recording) return;
+      const current = recording;
+      current.discard = discard;
+      clearTimeout(current.timer);
+      if (current.media.state !== "inactive") current.media.stop();
+      current.stream.getTracks().forEach((track) => track.stop());
+    }
+
+    async function saveNoteDraft(key) {
+      const draft = noteDrafts.get(key);
+      if (!draft) return;
+      noteBusy = true;
+      renderRecorder();
+      setRecordStatus("Saving your voice note…");
+      let errorMessage = "";
+      try {
+        const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), {
+          method: "PUT", headers: { "Content-Type": draft.blob.type }, body: draft.blob,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Could not save this note.");
+        journeyNotes = data.notes;
+        currentName = data.name;
+        draft.saved = true;
+        if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
+      } catch (error) {
+        errorMessage = error.message || "Could not save this note.";
+      } finally {
+        noteBusy = false;
+        renderRecorder();
+      }
+      if (errorMessage) setRecordStatus(errorMessage, true);
+    }
+
+    recordNoteBtn.addEventListener("click", async () => {
+      if (recording) {
+        releaseRecording();
+        return;
+      }
+      if (noteBusy || journalSheet.inert) return;
+      if (!window.MediaRecorder || !navigator.mediaDevices?.getUserMedia) {
+        setRecordStatus("Voice recording is unavailable in this browser.", true);
+        return;
+      }
+      const key = activeNote;
+      const request = ++recordRequest;
+      noteBusy = true;
+      notePlayback.pause();
+      renderRecorder();
+      setRecordStatus("Waiting for microphone access…");
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+        if (!onboardingModal.open || request !== recordRequest) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
+          .find((mime) => MediaRecorder.isTypeSupported(mime));
+        const media = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64000 });
+        const current = { media, stream, chunks: [], discard: false, timer: null };
+        media.ondataavailable = ({ data }) => { if (data.size) current.chunks.push(data); };
+        media.onerror = () => releaseRecording();
+        media.onstop = () => {
+          clearTimeout(current.timer);
+          stream.getTracks().forEach((track) => track.stop());
+          recording = null;
+          const blob = new Blob(current.chunks, { type: media.mimeType || mimeType || "" });
+          if (current.discard || !blob.size) {
+            renderRecorder();
+            if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
+            return;
+          }
+          const previous = noteDrafts.get(key);
+          if (previous) URL.revokeObjectURL(previous.url);
+          noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
+          saveNoteDraft(key);
+        };
+        media.start();
+        recording = current;
+        current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
+      } catch (_) {
+        stream?.getTracks().forEach((track) => track.stop());
+        setRecordStatus("Microphone unavailable. Allow access to record a voice note.", true);
+      } finally {
+        noteBusy = false;
+        const error = recordStatus.hasAttribute("data-error") ? recordStatus.textContent : "";
+        renderRecorder();
+        if (error) setRecordStatus(error, true);
+        else if (recording) setRecordStatus("Recording… tap Stop when you’re done.");
+      }
+    });
+
+    retryNoteBtn.addEventListener("click", () => saveNoteDraft(activeNote));
+
+    function showRoar() {
+      journalCalendar.hidden = true;
+      journalHeading.hidden = true;
+      journeyTransition.hidden = true;
+      roarStage.hidden = false;
+      activeNote = "roar_2027";
+      noteRecorder.hidden = false;
+      roarRecorder.append(noteRecorder);
+      renderRecorder();
+      onboardingModal.scrollTop = 0;
+      if (onboardingModal.open) recordNoteBtn.focus();
+    }
+
+    async function showJourneyTransition() {
+      journalCalendar.hidden = true;
+      journalHeading.hidden = true;
+      journeyTransition.hidden = false;
+      journeyQuote.hidden = false;
+      journeyYear.hidden = true;
+      onboardingModal.scrollTop = 0;
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, reducedMotion ? Math.min(ms, 300) : ms));
+      await pause(3000);
+      journeyQuote.classList.add("journey-dissolve");
+      await pause(550);
+      journeyQuote.hidden = true;
+      journeyQuote.classList.remove("journey-dissolve");
+      const stages = ["Manifesting 2027 now", "December 2026", "September 2026", "July 2026", "January 2026", "2027"];
+      journeyYear.hidden = false;
+      for (const stage of stages) {
+        journeyYear.textContent = stage;
+        if (!reducedMotion) journeyYear.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+        await pause(stage === stages[0] ? 1050 : 525);
+      }
+      showRoar();
+    }
+
+    function nextReflection() {
+      notePlayback.pause();
+      if (reflectionPage < reflectionPages.length - 1) {
+        return flipJournalPage(() => showReflectionPage(reflectionPage + 1));
+      }
+      return showJourneyTransition();
+    }
+
     closeOnboardingBtn.addEventListener("click", () => {
-      if (!journalSheet.hasAttribute("data-turning")) onboardingModal.close();
+      if (!journalSheet.inert) onboardingModal.close();
     });
     onboardingModal.addEventListener("cancel", (event) => {
-      if (startCallFromModalBtn.disabled || journalSheet.hasAttribute("data-turning")) event.preventDefault();
+      if (journalSheet.inert) event.preventDefault();
+    });
+    onboardingModal.addEventListener("close", () => {
+      ++recordRequest;
+      releaseRecording(true);
+      notePlayback.pause();
+    });
+    window.addEventListener("pagehide", () => {
+      ++recordRequest;
+      releaseRecording(true);
     });
 
     editOnboardingBtn.addEventListener("click", () => {
@@ -1367,119 +1680,134 @@
       voiceCallId = null;
       currentEmail = "";
       currentName = "";
+      journeyNotes = {};
+      activeNote = null;
+      noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));
+      noteDrafts.clear();
       sessionTranscript = [];
-      messagesEl.innerHTML = "";
-      if (emptyState) {
-        emptyState.style.display = "block";
-        messagesEl.appendChild(emptyState);
-      }
+      messagesEl.replaceChildren(emptyState);
+      emptyState.style.display = "block";
       updateTranscriptScroll(false);
       textInput.value = "";
-      textInput.disabled = false;
-      sendBtn.disabled = false;
+      textInput.disabled = true;
+      sendBtn.disabled = true;
       memoryBadge.style.display = "none";
       callBtn.disabled = false;
       callLabel.textContent = "Start voice session";
       callBtn.className = "btn-call";
       statusText.textContent = "Ready to set an intention";
       editOnboardingBtn.hidden = true;
+      journalCalendar.hidden = false;
+      journalHeading.hidden = true;
+      roarStage.hidden = true;
+      journeyTransition.hidden = true;
+      onboardingModal.classList.remove("priming-stage");
       showJournalStep(stepEmail, emailInput);
-      openSetup("voice");
+      openSetup();
     });
 
     qBackBtn.addEventListener("click", () => {
-      if (journalSheet.hasAttribute("data-turning")) return;
-      flipJournalPage(() => reflectionPage > 0
-        ? showReflectionPage(reflectionPage - 1)
-        : showJournalStep(stepEmail, emailInput), true);
+      if (noteIsLocked() || journalSheet.inert || reflectionPage === 0) return;
+      notePlayback.pause();
+      flipJournalPage(() => showReflectionPage(reflectionPage - 1), true);
     });
 
-    emailForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (emailNextBtn.disabled || journalSheet.hasAttribute("data-turning")) return;
-      emailError.style.display = "none";
+    function enterPriming() {
+      onboardingModal.classList.add("priming-stage");
+      journalHeading.hidden = false;
+      const firstOpen = reflectionPages.findIndex((page) => !Object.hasOwn(journeyNotes, page.dataset.reflectionPage));
+      if (firstOpen === -1) {
+        showRoar();
+      } else {
+        showReflectionPage(firstOpen);
+      }
+    }
+
+    emailForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (emailNextBtn.disabled || journalSheet.inert) return;
       const email = emailInput.value.trim().toLowerCase();
-      if (!email || !email.includes("@")) {
-        emailError.style.display = "block";
-        return;
-      }
-      if (currentEmail === email) {
-        await flipJournalPage(() => showReflectionPage(0));
-        return;
-      }
-      currentEmail = email;
-      questionnaireForm.reset();
-      memoryBadge.style.display = "none";
+      emailError.style.display = "none";
       emailNextBtn.disabled = true;
       journalFlip.disabled = true;
-      emailNextBtn.textContent = "Loading...";
       try {
-        const res = await fetch(`/api/user/${encodeURIComponent(email)}`);
+        const res = await fetch("/api/journey", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
+        const data = await res.json();
+        currentEmail = data.email;
+        currentName = data.name;
+        journeyNotes = data.notes;
+        await flipJournalPage(() => {
+          onboardingModal.classList.add("priming-stage");
+          journalHeading.hidden = false;
+          return showReflectionPage(0);
+        });
+      } catch (error) {
+        emailError.textContent = error.message;
+        emailError.style.display = "block";
+      } finally {
+        emailNextBtn.disabled = false;
+        renderRecorder();
+      }
+    });
+
+    questionnaireForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!noteIsLocked() && !journalSheet.inert && Object.hasOwn(journeyNotes, activeNote)) nextReflection();
+    });
+
+    skipNoteBtn.addEventListener("click", async () => {
+      if (noteIsLocked() || journalSheet.inert) return;
+      const key = activeNote;
+      noteBusy = true;
+      renderRecorder();
+      try {
+        const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), { method: "DELETE" });
+        if (!res.ok) throw new Error("Could not skip this prompt. Try again.");
+        const data = await res.json();
+        journeyNotes = data.notes;
+        currentName = data.name;
+        const draft = noteDrafts.get(key);
+        if (draft) URL.revokeObjectURL(draft.url);
+        noteDrafts.delete(key);
+      } catch (error) {
+        noteBusy = false;
+        renderRecorder();
+        setRecordStatus(error.message, true);
+        return;
+      }
+      noteBusy = false;
+      renderRecorder();
+      nextReflection();
+    });
+
+    roarContinueBtn.addEventListener("click", () => {
+      if (!journeyNotes.roar_2027 || noteIsLocked()) return;
+      onboardingComplete = true;
+      saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
+      onboardingModal.close();
+      startCall("voice", false);
+    });
+
+    async function initializeJourney() {
+      try {
+        const res = await fetch("/api/journey", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          if (data.user_name) {
-            qName.value = data.user_name;
-          }
-          const q = data.questionnaire || {};
-          for (const field of questionnaireFields) {
-            if (typeof q[field.name] === "string") field.value = q[field.name];
-          }
-          memoryBadge.style.display = data.has_memory ? "inline-block" : "none";
+          currentEmail = data.email;
+          currentName = data.name;
+          journeyNotes = data.notes;
+          if (journeyNotes.roar_2027) restoreVisitState();
+          if (!onboardingComplete) enterPriming();
         }
-      } catch (_) {}
-      emailNextBtn.disabled = false;
-      journalFlip.disabled = false;
-      emailNextBtn.textContent = "Set my intention →";
-      if (!stepEmail.hidden) await flipJournalPage(() => showReflectionPage(0));
-    });
-
-    questionnaireForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (startCallFromModalBtn.disabled || journalSheet.hasAttribute("data-turning")) return;
-      qError.style.display = "none";
-      const userName = qName.value.trim();
-      if (!userName) {
-        showReflectionPage(0);
-        qError.textContent = "Please enter your name.";
-        qError.style.display = "block";
-        return;
+      } catch (_) {
+        // Keep the single email entry available when the status check is offline.
       }
-      if (reflectionPage < reflectionPages.length - 1) {
-        await flipJournalPage(() => showReflectionPage(reflectionPage + 1));
-        return;
-      }
-      startCallFromModalBtn.disabled = true;
-      closeOnboardingBtn.disabled = true;
-      qBackBtn.disabled = true;
-      startCallFromModalBtn.textContent = "Saving…";
-
-      try {
-        const res = await fetch("/api/onboarding", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: currentEmail,
-            user_name: userName,
-            questionnaire: Object.fromEntries(questionnaireFields.map((field) => [field.name, field.value.trim()])),
-          }),
-        });
-        if (!res.ok) throw new Error("Failed to save onboarding");
-        currentName = userName;
-        onboardingComplete = true;
-        callCompleted = false;
-        saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
-        onboardingModal.close();
-        startCall(setupMode);
-      } catch (err) {
-        qError.textContent = "Could not save your reflection. Please try again.";
-        qError.style.display = "block";
-      } finally {
-        startCallFromModalBtn.disabled = false;
-        closeOnboardingBtn.disabled = false;
-        qBackBtn.disabled = false;
-        startCallFromModalBtn.textContent = setupMode === "text" ? "Start chat →" : "Start voice session →";
-      }
-    });
+      if (!onboardingComplete) openSetup();
+    }
 
     function hideEmpty() {
       if (emptyState) emptyState.style.display = "none";
@@ -2035,8 +2363,6 @@
         socket.send(JSON.stringify({
           type: "config",
           voice: voiceSelect.value,
-          user_name: currentName,
-          email: currentEmail,
           call_id: voiceCallId,
           attempt,
           ...(resuming ? {
@@ -2208,12 +2534,11 @@
 
     callBtn.addEventListener("click", () => {
       if (ws) stopCall();
-      else if (!onboardingComplete) openSetup("voice");
+      else if (!onboardingComplete) openSetup();
       else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : "voice", false);
     });
 
-    restoreVisitState();
-    if (!onboardingComplete) openSetup("voice");
+    initializeJourney();
 
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
@@ -2257,7 +2582,6 @@
       event.preventDefault();
       if (!textInput.value.trim() || sendBtn.disabled || callCompleted) return;
       if (isConnected) sendTextDraft();
-      else if (!onboardingComplete) openSetup("text");
       else if (!ws) startCall("text");
     });
   </script>

@@ -1,16 +1,17 @@
-// Run against a configured local or deployed service. Add a 16 kHz mono PCM WAV
-// as the second argument to exercise microphone streaming and publish one QA board.
+// Use a 16 kHz mono PCM WAV of a test speaker describing a 2027 dream.
+// Pass --publish-board to run the optional Miro check.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [service, wavFile] = process.argv.slice(2);
-if (!service) throw Error("Usage: node qa_voice_flow.mjs <app-url> [16k-mono.wav]");
+const [service, wavFile, flag] = process.argv.slice(2);
+if (!service || !wavFile) throw Error("Usage: node qa_voice_flow.mjs <app-url> <16k-mono.wav> [--publish-board]");
 const base = new URL(service).origin;
 const voiceUrl = base.replace(/^http/, "ws") + "/ws/voice";
+const wav = await readFile(wavFile);
 
-async function openCall(profile = {}) {
-  const socket = new WebSocket(voiceUrl);
+async function openCall(cookie) {
+  const socket = new WebSocket(voiceUrl, { headers: { Cookie: cookie, Origin: base } });
   socket.binaryType = "arraybuffer";
   let pending;
   let failure;
@@ -20,7 +21,7 @@ async function openCall(profile = {}) {
     pending?.reject(error);
   }
   const send = data => socket.send(JSON.stringify(data));
-  socket.addEventListener("open", () => send({ type: "config", voice: "Aoede", ...profile }));
+  socket.addEventListener("open", () => send({ type: "config", voice: "Aoede" }));
   socket.addEventListener("error", () => fail(Error("Voice WebSocket error")));
   socket.addEventListener("close", e => fail(Error("Voice WebSocket closed: " + e.code)));
   socket.addEventListener("message", ({ data }) => {
@@ -64,37 +65,29 @@ async function openCall(profile = {}) {
   }
 }
 
-const cold = await openCall();
-try {
-  const result = await cold.next(() => cold.send({ type: "text", text: "What is Manifest 2027 for? Explain it in your own words." }));
-  console.log("Cold purpose:", result.hero.trim());
-  assert.match(result.hero, /2027|year ahead/i);
-  assert.match(result.hero, /board|visual/i);
-  assert.match(result.hero, /past|already|done|2026|moment|evidence|proof|experience/i);
-} finally {
-  cold.end();
-}
-
-if (wavFile) {
+{
   const email = "manifest-hero-flow-qa-" + Date.now() + "@example.com";
-  const user_name = "Maya";
-  const questionnaire = {
-    pride_2026: "I got braver about helping people, but it is hard to pin down one moment.",
-    meaning_2027: "A sunlit pottery studio with free Saturday classes for my neighbors.",
-    future_self: "Welcome nervous beginners in my blue apron without overthinking it.",
-    people_support: "I would text my sister Nisha first.",
-    next_prototype: "Text three neighbors this weekend to invite them to a practice class.",
-  };
-  const profile = await fetch(base + "/api/onboarding", {
+  const profile = await fetch(base + "/api/journey", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, user_name, questionnaire }),
+    body: JSON.stringify({ email }),
     signal: AbortSignal.timeout(20000),
   });
   assert.equal(profile.status, 200);
-  const saved = (await profile.json()).questionnaire;
-  for (const [key, value] of Object.entries(questionnaire)) assert.equal(saved[key], value);
-  const call = await openCall({ email, user_name });
+  const cookie = profile.headers.getSetCookie()[0].split(";")[0];
+  for (const prompt of [
+    "name", "start_2026", "pride_before_july", "thankful_before_july", "pride_after_july",
+    "thankful_after_july", "july_2026", "ritual_2026", "gift_2026", "meaning_2027",
+  ]) {
+    const skip = await fetch(base + "/api/journey/notes/" + prompt, { method: "DELETE", headers: { Cookie: cookie } });
+    assert.equal(skip.status, 200);
+  }
+  const roar = await fetch(base + "/api/journey/notes/roar_2027", {
+    method: "PUT", headers: { Cookie: cookie, "Content-Type": "audio/wav" },
+    body: wav, signal: AbortSignal.timeout(40000),
+  });
+  assert.equal(roar.status, 200, await roar.text());
+  const call = await openCall(cookie);
   const transcript = [{ role: "hero", text: call.greeting.hero.trim() }];
   console.log("Opening:", transcript[0].text);
   function append(reply, text = reply.user) {
@@ -103,7 +96,6 @@ if (wavFile) {
     console.log("User:", text.trim(), "\nHero:", reply.hero.trim());
   }
   try {
-    const wav = await readFile(wavFile);
     assert.equal(wav.toString("ascii", 0, 4), "RIFF");
     assert.equal(wav.readUInt16LE(22), 1, "Use mono audio");
     assert.equal(wav.readUInt32LE(24), 16000, "Use 16 kHz audio");
@@ -146,10 +138,11 @@ if (wavFile) {
     call.end();
   }
 
+  if (flag !== "--publish-board") process.exit(0);
   const result = await fetch(base + "/api/board/generate", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, user_name, transcript }),
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript }),
     signal: AbortSignal.timeout(150000),
   });
   assert.equal(result.status, 200);
