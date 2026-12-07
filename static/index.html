@@ -457,8 +457,8 @@
     }
 
     .modal-card {
-      width: min(calc(100% - 24px), 670px);
-      max-height: 88dvh;
+      width: min(calc(100% - 24px), 740px);
+      max-height: 94dvh;
       margin: auto;
       overflow-y: auto;
       background: linear-gradient(145deg, #eef0ff, #fafdff 63%, #e8f3fa);
@@ -482,7 +482,7 @@
 
     .journal-heading {
       text-align: center;
-      margin: 4px 23px 30px;
+      margin: 4px 23px 16px;
     }
 
     .journal-heading h2, .journal-cover h3 {
@@ -492,33 +492,97 @@
 
     .journal-heading h2 em { color: var(--indigo); }
 
-    .journal-paper {
+    .journal-calendar {
+      --calendar-left: clamp(9px, 3vw, 22px);
+      --calendar-right: clamp(23px, 5vw, 47px);
       position: relative;
-      margin: 0 0 8px;
-      padding: clamp(22px, 5vw, 40px);
-      background: radial-gradient(#899dc42b 0.55px, transparent 0.75px) 0 0 / 6px 6px,
-        linear-gradient(125deg, #fff, #f3f7ff);
-      border: 1px solid #c8d5ed;
-      border-radius: 8px 8px 16px 16px;
-      box-shadow: 0 3px #ebeffb, 0 5px #c9d7ee, 0 9px #7994b7, 0 15px 27px #324e803a;
+      isolation: isolate;
+      padding: 42px var(--calendar-right) 40px var(--calendar-left);
+      border: 1px solid #c9d5e9;
+      border-radius: 21px;
+      background: repeating-linear-gradient(180deg, transparent 0 32px, #9badcf2b 32px 33px),
+        linear-gradient(155deg, #e3e9f8, #dfe9f8 65%, #d5e2f4);
+      perspective: 950px;
     }
 
-    .journal-paper::before {
+    .journal-calendar::before,
+    .journal-calendar::after {
       content: "";
       position: absolute;
-      top: -13px;
-      inset-inline: 15px;
-      height: 24px;
-      background: radial-gradient(ellipse 5px 11px at 12px 12px, transparent 57%, #4d6c92 65% 82%, transparent 91%) left top / 24px 24px repeat-x;
       pointer-events: none;
     }
+
+    .journal-calendar::before {
+      z-index: -1;
+      inset: 42px 10px 18px var(--calendar-left);
+      border-radius: 6px 8px 12px 8px;
+      clip-path: polygon(0 0, calc(100% - var(--calendar-right) + 8px) 0, 100% 91%,
+        calc(100% - var(--calendar-right) + 7px) 100%, 0 100%);
+      background: linear-gradient(82deg, #405c85 15%, #6c89b6 67%, #284366 100%);
+    }
+
+    .journal-calendar::after {
+      z-index: -2;
+      inset: auto 12px 7px var(--calendar-left);
+      height: 34px;
+      border-radius: 50%;
+      background: #36527c69;
+      filter: blur(13px);
+    }
+
+    .journal-flip {
+      position: absolute;
+      z-index: 3;
+      inset: 2px var(--calendar-right) auto auto;
+      padding: 3px 8px;
+      color: #274b78;
+      background: transparent;
+      font: italic 400 1.38rem/1.2 "Instrument Serif", Georgia, serif;
+      transform: rotate(5deg);
+    }
+
+    .journal-flip:hover:not(:disabled) { background: #ffffff8c; }
+
+    .journal-rings {
+      position: absolute;
+      z-index: 2;
+      inset: 28px calc(var(--calendar-right) + 8px) auto calc(var(--calendar-left) + 8px);
+      height: 27px;
+      background:
+        radial-gradient(ellipse 4px 5px at center 22px, #172d50 57%, transparent 76%) 0 0 / 32px 27px round no-repeat,
+        radial-gradient(ellipse 5px 12px at center 13px, transparent 47%, #c0d8f6 53% 61%, #304b72 67% 87%, transparent 93%) 0 0 / 32px 27px round no-repeat;
+      pointer-events: none;
+    }
+
+    .journal-stack {
+      position: relative;
+      border-radius: 5px 5px 3px 3px;
+      background: repeating-linear-gradient(180deg, #f5f8ff 0 25px, #d2def1 25px 26px);
+      box-shadow: 0 2px #b6c9e3, 0 4px #eaf2ff, 0 6px #a9bddc;
+    }
+
+    .journal-sheet {
+      position: relative;
+      display: grid;
+      align-items: center;
+      min-height: clamp(275px, 42svh, 375px);
+      padding: clamp(17px, 4vw, 37px);
+      border: 1px solid #b7c9e5;
+      border-radius: 5px 5px 3px 3px;
+      background: radial-gradient(#93a9ce42 0.55px, transparent 0.8px) 0 0 / 6px 6px,
+        linear-gradient(125deg, #fff, #f1f6ff);
+      box-shadow: 0 1px #a4b9d9, 0 3px #edf3ff, 0 4px #a5b9d8, 0 6px #eaf2ff, 0 7px #a9bddc, 0 11px 20px #102f5647;
+      transform-origin: 50% 0;
+      backface-visibility: hidden;
+    }
+
+    .journal-sheet[data-turning] { pointer-events: none; }
 
     .journal-cover {
       display: grid;
       grid-template-columns: 1fr minmax(70px, 32%);
       align-items: center;
       gap: 12px;
-      min-height: 235px;
     }
 
     .journal-cover .field-group label {
@@ -527,18 +591,16 @@
 
     .journal-cover .btn-call { margin-top: 5px; }
 
-    @media (max-width: 450px) {
-      .journal-cover { grid-template-columns: minmax(0, 1fr); }
-      .journal-cover-art { display: none; }
-    }
-
     .journal-cover-art {
       display: grid;
       aspect-ratio: 0.86;
       place-items: center;
       border: 1px solid var(--border);
       border-radius: 12px;
-      background: linear-gradient(#f1f4fd88, #e6f0fbba), var(--intention-art) center / cover;
+      background:
+        linear-gradient(#7f9ab82e 1px, transparent 1px) 0 0 / 16px 16px,
+        linear-gradient(90deg, #7f9ab82e 1px, transparent 1px) 0 0 / 16px 16px,
+        linear-gradient(150deg, #f3f6ff, #dcecfb);
     }
 
     .journal-cover-art::after {
@@ -548,6 +610,11 @@
       border-radius: 50%;
       background: var(--intention-art) 49.5% 48.8% / 261%;
       box-shadow: 0 13px 23px -9px #568cc6a0;
+    }
+
+    @media (max-width: 450px) {
+      .journal-cover { grid-template-columns: minmax(0, 1fr); }
+      .journal-cover-art { display: none; }
     }
 
     .journal-progress {
@@ -599,14 +666,6 @@
 
     @media (max-width: 799px) {
       .text-form input, .field-input, .field-textarea { font-size: 1rem; }
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-      .field-group[data-reflection-page]:not([hidden]) { animation: journal-turn 170ms ease-out; }
-      @keyframes journal-turn {
-        from { opacity: 0; transform: translateX(6px); }
-        to { opacity: 1; transform: translateX(0); }
-      }
     }
 
     .modal-actions {
@@ -777,56 +836,64 @@
         <p class="modal-sub">Turn through five prompts to reflect and imagine what comes next.</p>
       </header>
 
-      <div id="stepEmail" class="journal-paper journal-cover">
-        <div>
-          <h3>Dear future me,</h3>
-          <p class="modal-sub">I’m making space for the life I want to create.</p>
-          <form id="emailForm">
-            <div class="field-group">
-              <label for="emailInput">What’s your email address?</label>
-              <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
+      <div class="journal-calendar">
+        <button id="journalFlip" class="journal-flip" type="submit" form="emailForm" aria-label="Flip to the next page">Flip me ↷</button>
+        <div class="journal-rings" aria-hidden="true"></div>
+        <div class="journal-stack">
+          <div id="journalSheet" class="journal-sheet">
+            <div id="stepEmail" class="journal-cover">
+              <div>
+                <h3>Dear future me,</h3>
+                <p class="modal-sub">I’m making space for the life I want to create.</p>
+                <form id="emailForm">
+                  <div class="field-group">
+                    <label for="emailInput">What’s your email address?</label>
+                    <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
+                  </div>
+                  <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
+                  <button id="emailNextBtn" type="submit" class="btn-call">Set my intention →</button>
+                </form>
+              </div>
+              <div class="journal-cover-art" aria-hidden="true"></div>
             </div>
-            <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
-            <button id="emailNextBtn" type="submit" class="btn-call">Set my intention →</button>
-          </form>
-        </div>
-        <div class="journal-cover-art" aria-hidden="true"></div>
-      </div>
 
-      <div id="stepQuestions" class="journal-paper" hidden>
-        <form id="questionnaireForm">
-          <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
-          <div class="field-group" data-reflection-page>
-            <label for="qName">What should Hero call you?</label>
-            <input id="qName" class="field-input" type="text" placeholder="Your first name" autocomplete="given-name" required />
+            <div id="stepQuestions" hidden>
+              <form id="questionnaireForm">
+                <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+                <div class="field-group" data-reflection-page>
+                  <label for="qName">What should Hero call you?</label>
+                  <input id="qName" class="field-input" type="text" placeholder="Your first name" autocomplete="given-name" required />
+                </div>
+                <div class="field-group" data-reflection-page hidden>
+                  <label for="qPride2026">What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
+                  <textarea id="qPride2026" class="field-textarea" placeholder="A small win or a tough moment you got through"></textarea>
+                </div>
+                <div class="field-group" data-reflection-page hidden>
+                  <label for="qMeaning2027">Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
+                  <textarea id="qMeaning2027" class="field-textarea" placeholder="Teaching a class, cooking with friends, or taking a slow morning walk"></textarea>
+                </div>
+                <div class="field-group" data-reflection-page hidden>
+                  <label for="qFutureSelf">What would your 2027 self do without overthinking that you hesitate to do today?</label>
+                  <input id="qFutureSelf" class="field-input" type="text" placeholder="Share my work, ask for help, or make time for myself" />
+                </div>
+                <div class="field-group" data-reflection-page hidden>
+                  <label for="qPeople">Who would you text first if something you’ve been dreaming about finally happened?</label>
+                  <input id="qPeople" class="field-input" type="text" placeholder="My sister, a close friend, or someone who believed in me" />
+                </div>
+                <div class="field-group" data-reflection-page hidden>
+                  <label for="qNextStep">If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
+                  <input id="qNextStep" class="field-input" type="text" placeholder="Sketch an idea, send an invite, or book a practice session" />
+                </div>
+                <p id="journalHint" class="modal-sub" hidden>You can leave this blank and continue.</p>
+                <div id="qError" class="modal-error" role="alert">Could not save your reflection. Please try again.</div>
+                <div class="modal-actions">
+                  <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
+                  <button id="startCallFromModalBtn" type="submit" class="btn-call">Next →</button>
+                </div>
+              </form>
+            </div>
           </div>
-          <div class="field-group" data-reflection-page hidden>
-            <label for="qPride2026">What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
-            <textarea id="qPride2026" class="field-textarea" placeholder="A small win or a tough moment you got through"></textarea>
-          </div>
-          <div class="field-group" data-reflection-page hidden>
-            <label for="qMeaning2027">Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
-            <textarea id="qMeaning2027" class="field-textarea" placeholder="Teaching a class, cooking with friends, or taking a slow morning walk"></textarea>
-          </div>
-          <div class="field-group" data-reflection-page hidden>
-            <label for="qFutureSelf">What would your 2027 self do without overthinking that you hesitate to do today?</label>
-            <input id="qFutureSelf" class="field-input" type="text" placeholder="Share my work, ask for help, or make time for myself" />
-          </div>
-          <div class="field-group" data-reflection-page hidden>
-            <label for="qPeople">Who would you text first if something you’ve been dreaming about finally happened?</label>
-            <input id="qPeople" class="field-input" type="text" placeholder="My sister, a close friend, or someone who believed in me" />
-          </div>
-          <div class="field-group" data-reflection-page hidden>
-            <label for="qNextStep">If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
-            <input id="qNextStep" class="field-input" type="text" placeholder="Sketch an idea, send an invite, or book a practice session" />
-          </div>
-          <p id="journalHint" class="modal-sub" hidden>You can leave this blank and continue.</p>
-          <div id="qError" class="modal-error" role="alert">Could not save your reflection. Please try again.</div>
-          <div class="modal-actions">
-            <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
-            <button id="startCallFromModalBtn" type="submit" class="btn-call">Next →</button>
-          </div>
-        </form>
+        </div>
       </div>
   </dialog>
 
@@ -893,6 +960,8 @@
 
     const onboardingModal = document.getElementById("onboardingModal");
     const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
+    const journalSheet = document.getElementById("journalSheet");
+    const journalFlip = document.getElementById("journalFlip");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -921,8 +990,35 @@
     function showJournalStep(step, focusTarget) {
       stepEmail.hidden = step !== stepEmail;
       stepQuestions.hidden = step !== stepQuestions;
+      journalFlip.setAttribute("form", step === stepEmail ? "emailForm" : "questionnaireForm");
+      journalFlip.hidden = step === stepQuestions && reflectionPage === reflectionPages.length - 1;
       onboardingModal.scrollTop = 0;
       if (onboardingModal.open) focusTarget.focus();
+    }
+
+    async function flipJournalPage(showPage, direction = 1) {
+      if (!onboardingModal.open || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        showPage();
+        return;
+      }
+      journalSheet.setAttribute("data-turning", "");
+      journalFlip.disabled = true;
+      try {
+        const outgoing = journalSheet.animate([
+          { transform: "rotateX(0deg)" },
+          { transform: `rotateX(${direction * 87}deg)` },
+        ], { duration: 250, easing: "ease-in", fill: "forwards" });
+        await outgoing.finished;
+        showPage();
+        outgoing.cancel();
+        await journalSheet.animate([
+          { transform: `rotateX(${direction * -61}deg)` },
+          { transform: "rotateX(0deg)" },
+        ], { duration: 270, easing: "ease-out" }).finished;
+      } finally {
+        journalSheet.removeAttribute("data-turning");
+        journalFlip.disabled = false;
+      }
     }
 
     function showReflectionPage(index) {
@@ -931,7 +1027,7 @@
       journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
       journalHint.hidden = index === 0;
       startCallFromModalBtn.textContent = index < reflectionPages.length - 1
-        ? "Next →" : (setupMode === "text" ? "Start chat →" : "Start voice session →");
+        ? "Next page ↷" : (setupMode === "text" ? "Start chat →" : "Start voice session →");
       qError.style.display = "none";
       showJournalStep(stepQuestions, reflectionPages[index].querySelector("input, textarea"));
     }
@@ -998,9 +1094,11 @@
       } catch (_) {}
     }
 
-    closeOnboardingBtn.addEventListener("click", () => onboardingModal.close());
+    closeOnboardingBtn.addEventListener("click", () => {
+      if (!journalSheet.hasAttribute("data-turning")) onboardingModal.close();
+    });
     onboardingModal.addEventListener("cancel", (event) => {
-      if (startCallFromModalBtn.disabled) event.preventDefault();
+      if (startCallFromModalBtn.disabled || journalSheet.hasAttribute("data-turning")) event.preventDefault();
     });
 
     editOnboardingBtn.addEventListener("click", () => {
@@ -1031,12 +1129,16 @@
     });
 
     qBackBtn.addEventListener("click", () => {
-      if (reflectionPage > 0) showReflectionPage(reflectionPage - 1);
-      else showJournalStep(stepEmail, emailInput);
+      if (journalSheet.hasAttribute("data-turning")) return;
+      flipJournalPage(() => {
+        if (reflectionPage > 0) showReflectionPage(reflectionPage - 1);
+        else showJournalStep(stepEmail, emailInput);
+      }, -1);
     });
 
     emailForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (emailNextBtn.disabled || journalSheet.hasAttribute("data-turning")) return;
       emailError.style.display = "none";
       const email = emailInput.value.trim().toLowerCase();
       if (!email || !email.includes("@")) {
@@ -1044,13 +1146,14 @@
         return;
       }
       if (currentEmail === email) {
-        showReflectionPage(0);
+        await flipJournalPage(() => showReflectionPage(0));
         return;
       }
       currentEmail = email;
       questionnaireForm.reset();
       memoryBadge.style.display = "none";
       emailNextBtn.disabled = true;
+      journalFlip.disabled = true;
       emailNextBtn.textContent = "Loading...";
       try {
         const res = await fetch(`/api/user/${encodeURIComponent(email)}`);
@@ -1069,12 +1172,14 @@
         }
       } catch (_) {}
       emailNextBtn.disabled = false;
+      journalFlip.disabled = false;
       emailNextBtn.textContent = "Set my intention →";
-      if (!stepEmail.hidden) showReflectionPage(0);
+      if (!stepEmail.hidden) await flipJournalPage(() => showReflectionPage(0));
     });
 
     questionnaireForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (startCallFromModalBtn.disabled || journalSheet.hasAttribute("data-turning")) return;
       qError.style.display = "none";
       const userName = qName.value.trim();
       if (!userName) {
@@ -1084,7 +1189,7 @@
         return;
       }
       if (reflectionPage < reflectionPages.length - 1) {
-        showReflectionPage(reflectionPage + 1);
+        await flipJournalPage(() => showReflectionPage(reflectionPage + 1));
         return;
       }
       startCallFromModalBtn.disabled = true;
