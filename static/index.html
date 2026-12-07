@@ -796,6 +796,10 @@
     }
 
     .note-recorder audio { width: min(100%, 230px); height: 42px; }
+    .typed-note { flex: 1 0 100%; text-align: left; }
+    .typed-note label { display: block; margin-bottom: 6px; font-size: .88rem; font-weight: 650; }
+    .typed-note textarea[rows="1"] { min-height: 42px; }
+    .typed-note button { margin-top: 6px; }
     .record-status { flex-basis: 100%; font-size: 0.85rem; min-height: 1.2em; }
     .record-status[data-error] { color: #a92945; }
     .priming-stage {
@@ -1187,13 +1191,19 @@
         <div class="roar-figures" aria-hidden="true"><span></span><span></span></div>
         <div class="roar-content">
           <h2 id="roarTitle" class="roar-title">Roar with courage</h2>
-          <p>Say your 2027 dream as a speech. What are you building, and what does it feel like to live it?</p>
+          <p>Say or write your 2027 dream. What are you building, and what does it feel like to live it?</p>
           <div id="roarRecorder"></div>
           <button id="roarContinueBtn" type="button" class="btn-call" disabled>Continue with Hero</button>
         </div>
       </section>
       <div id="noteRecorder" class="note-recorder" hidden>
         <button id="recordNoteBtn" class="btn-call" type="button">Record</button>
+        <button id="typeNoteBtn" class="btn-ghost" type="button" aria-controls="typedNote" aria-expanded="false">Type instead</button>
+        <div id="typedNote" class="typed-note" hidden>
+          <label for="typedReply">Your answer</label>
+          <textarea id="typedReply" class="field-textarea" rows="3" maxlength="6000"></textarea>
+          <button id="saveTypedNoteBtn" class="btn-call" type="button">Save answer</button>
+        </div>
         <audio id="notePlayback" controls preload="none" aria-label="Replay voice note" hidden></audio>
         <button id="retryNoteBtn" class="btn-ghost" type="button" hidden>Retry saving</button>
         <p id="recordStatus" class="record-status" role="status"></p>
@@ -1281,6 +1291,10 @@
     const roarRecorder = document.getElementById("roarRecorder");
     const noteRecorder = document.getElementById("noteRecorder");
     const recordNoteBtn = document.getElementById("recordNoteBtn");
+    const typeNoteBtn = document.getElementById("typeNoteBtn");
+    const typedNote = document.getElementById("typedNote");
+    const typedReply = document.getElementById("typedReply");
+    const saveTypedNoteBtn = document.getElementById("saveTypedNoteBtn");
     const skipNoteBtn = document.getElementById("skipNoteBtn");
     const retryNoteBtn = document.getElementById("retryNoteBtn");
     const notePlayback = document.getElementById("notePlayback");
@@ -1298,11 +1312,14 @@
     let callCompleted = false;
     let reflectionPage = 0;
     let journeyNotes = {};
+    let typedAnswers = {};
+    let typingNote = false;
     let activeNote = null;
     let recording = null;
     let noteBusy = false;
     let recordRequest = 0;
     const noteDrafts = new Map();
+    const typedDrafts = new Map();
 
     function showJournalStep(step, focusTarget) {
       stepEmail.hidden = step !== stepEmail;
@@ -1416,18 +1433,19 @@
       reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
       journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
       activeNote = reflectionPages[index].dataset.reflectionPage;
+      prepareNoteEditor();
       noteRecorder.hidden = false;
       primingRecorder.append(noteRecorder);
       renderRecorder();
       startCallFromModalBtn.textContent = index < reflectionPages.length - 1
         ? "Next page ↷" : "Continue →";
-      return showJournalStep(stepQuestions, recordNoteBtn);
+      return showJournalStep(stepQuestions, noteFocusTarget());
     }
 
     function openSetup() {
       if (!onboardingModal.open) onboardingModal.showModal();
-      if (!roarStage.hidden) recordNoteBtn.focus();
-      else if (!stepQuestions.hidden && journeyTransition.hidden) recordNoteBtn.focus();
+      if (!roarStage.hidden) noteFocusTarget().focus();
+      else if (!stepQuestions.hidden && journeyTransition.hidden) noteFocusTarget().focus();
       else if (!stepEmail.hidden && journeyTransition.hidden) emailInput.focus();
     }
 
@@ -1490,6 +1508,32 @@
       return noteBusy || recording !== null;
     }
 
+    function applyJourneyState(data) {
+      currentEmail = data.email;
+      currentName = data.name;
+      journeyNotes = data.notes;
+      typedAnswers = data.typed_answers || {};
+    }
+
+    function prepareNoteEditor() {
+      typingNote = typedDrafts.has(activeNote) || Object.hasOwn(typedAnswers, activeNote);
+      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? "";
+      typedReply.rows = activeNote === "name" ? 1 : 3;
+      typedReply.maxLength = activeNote === "name" ? 80 : 6000;
+    }
+
+    function noteFocusTarget() {
+      return typingNote ? typedReply : recordNoteBtn;
+    }
+
+    function typedAnswerChanged() {
+      return typingNote && typedReply.value.trim() !== (typedAnswers[activeNote] ?? "");
+    }
+
+    function noteCanContinue() {
+      return !noteIsLocked() && !typedAnswerChanged() && Object.hasOwn(journeyNotes, activeNote);
+    }
+
     function setRecordStatus(text, error = false) {
       recordStatus.textContent = text;
       recordStatus.toggleAttribute("data-error", error);
@@ -1500,19 +1544,30 @@
       const draft = noteDrafts.get(activeNote);
       const isRoar = activeNote === "roar_2027";
       const busy = noteIsLocked();
+      const ready = noteCanContinue();
+      recordNoteBtn.hidden = typingNote;
       recordNoteBtn.disabled = noteBusy;
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasNote || draft ? "Record again" : "Record");
-      retryNoteBtn.hidden = busy || !draft || draft.saved;
+      typeNoteBtn.disabled = noteBusy;
+      typeNoteBtn.textContent = typingNote ? "Use voice instead" : "Type instead";
+      typeNoteBtn.setAttribute("aria-expanded", String(typingNote));
+      typedNote.hidden = !typingNote;
+      typedReply.disabled = busy;
+      saveTypedNoteBtn.disabled = busy || !typedReply.value.trim() || !typedAnswerChanged();
+      retryNoteBtn.hidden = busy || typingNote || !draft || draft.saved;
       skipNoteBtn.disabled = busy;
       qBackBtn.disabled = busy || reflectionPage === 0;
-      startCallFromModalBtn.disabled = busy || !hasNote;
-      journalFlip.hidden = !hasNote || isRoar;
-      journalFlip.disabled = busy || journalSheet.inert;
-      roarContinueBtn.disabled = busy || !journeyNotes.roar_2027;
+      startCallFromModalBtn.disabled = !ready;
+      journalFlip.hidden = Boolean(activeNote) && (!hasNote || isRoar);
+      journalFlip.disabled = activeNote ? !ready || journalSheet.inert : busy;
+      roarContinueBtn.disabled = !ready || !journeyNotes.roar_2027;
       if (!draft) notePlayback.removeAttribute("src");
       else if (notePlayback.getAttribute("src") !== draft.url) notePlayback.src = draft.url;
-      notePlayback.hidden = busy || !draft;
-      if (!busy) setRecordStatus(hasNote ? (journeyNotes[activeNote] ? "Voice note saved" : "Skipped") : "");
+      notePlayback.hidden = busy || typingNote || !draft;
+      if (!busy) {
+        const saved = Object.hasOwn(typedAnswers, activeNote) ? "Answer saved" : "Voice note saved";
+        setRecordStatus(typedAnswerChanged() ? "Unsaved changes" : (hasNote ? (journeyNotes[activeNote] ? saved : "Skipped") : ""));
+      }
     }
 
     function releaseRecording(discard = false) {
@@ -1537,8 +1592,9 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Could not save this note.");
-        journeyNotes = data.notes;
-        currentName = data.name;
+        applyJourneyState(data);
+        typedDrafts.delete(key);
+        typedReply.value = "";
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {
@@ -1587,6 +1643,7 @@
           if (current.discard || !blob.size) {
             renderRecorder();
             if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
+            else if (typingNote && onboardingModal.open) typedReply.focus();
             return;
           }
           const previous = noteDrafts.get(key);
@@ -1611,17 +1668,63 @@
 
     retryNoteBtn.addEventListener("click", () => saveNoteDraft(activeNote));
 
+    typeNoteBtn.addEventListener("click", () => {
+      if (noteBusy) return;
+      typingNote = !typingNote;
+      if (typingNote) {
+        releaseRecording(true);
+        notePlayback.pause();
+      }
+      renderRecorder();
+      if (!recording) noteFocusTarget().focus();
+    });
+
+    typedReply.addEventListener("input", () => {
+      typedDrafts.set(activeNote, typedReply.value);
+      renderRecorder();
+    });
+
+    saveTypedNoteBtn.addEventListener("click", async () => {
+      if (saveTypedNoteBtn.disabled || journalSheet.inert) return;
+      const key = activeNote;
+      noteBusy = true;
+      renderRecorder();
+      setRecordStatus("Saving your answer…");
+      let errorMessage = "";
+      try {
+        const res = await fetch("/api/journey/notes/" + encodeURIComponent(key) + "/text", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: typedReply.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not save this answer.");
+        applyJourneyState(data);
+        typedReply.value = typedAnswers[key];
+        typedDrafts.delete(key);
+        const draft = noteDrafts.get(key);
+        if (draft) URL.revokeObjectURL(draft.url);
+        noteDrafts.delete(key);
+      } catch (error) {
+        errorMessage = error.message;
+      } finally {
+        noteBusy = false;
+        renderRecorder();
+      }
+      if (errorMessage) setRecordStatus(errorMessage, true);
+    });
+
     function showRoar() {
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
       journeyTransition.hidden = true;
       roarStage.hidden = false;
       activeNote = "roar_2027";
+      prepareNoteEditor();
       noteRecorder.hidden = false;
       roarRecorder.append(noteRecorder);
       renderRecorder();
       onboardingModal.scrollTop = 0;
-      if (onboardingModal.open) recordNoteBtn.focus();
+      if (onboardingModal.open) noteFocusTarget().focus();
     }
 
     async function showJourneyTransition() {
@@ -1681,6 +1784,9 @@
       currentEmail = "";
       currentName = "";
       journeyNotes = {};
+      typedAnswers = {};
+      typedDrafts.clear();
+      typingNote = false;
       activeNote = null;
       noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));
       noteDrafts.clear();
@@ -1737,9 +1843,7 @@
         });
         if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
         const data = await res.json();
-        currentEmail = data.email;
-        currentName = data.name;
-        journeyNotes = data.notes;
+        applyJourneyState(data);
         await flipJournalPage(() => {
           onboardingModal.classList.add("priming-stage");
           journalHeading.hidden = false;
@@ -1756,7 +1860,7 @@
 
     questionnaireForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (!noteIsLocked() && !journalSheet.inert && Object.hasOwn(journeyNotes, activeNote)) nextReflection();
+      if (!journalSheet.inert && noteCanContinue()) nextReflection();
     });
 
     skipNoteBtn.addEventListener("click", async () => {
@@ -1768,8 +1872,8 @@
         const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), { method: "DELETE" });
         if (!res.ok) throw new Error("Could not skip this prompt. Try again.");
         const data = await res.json();
-        journeyNotes = data.notes;
-        currentName = data.name;
+        applyJourneyState(data);
+        typedDrafts.delete(key);
         const draft = noteDrafts.get(key);
         if (draft) URL.revokeObjectURL(draft.url);
         noteDrafts.delete(key);
@@ -1784,12 +1888,16 @@
       nextReflection();
     });
 
+    function journeyVoiceMode() {
+      return Object.hasOwn(typedAnswers, "roar_2027") ? "listen" : "voice";
+    }
+
     roarContinueBtn.addEventListener("click", () => {
-      if (!journeyNotes.roar_2027 || noteIsLocked()) return;
+      if (!journeyNotes.roar_2027 || !noteCanContinue()) return;
       onboardingComplete = true;
       saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
       onboardingModal.close();
-      startCall("voice", false);
+      startCall(journeyVoiceMode(), false);
     });
 
     async function initializeJourney() {
@@ -1797,9 +1905,7 @@
         const res = await fetch("/api/journey", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          currentEmail = data.email;
-          currentName = data.name;
-          journeyNotes = data.notes;
+          applyJourneyState(data);
           if (journeyNotes.roar_2027) restoreVisitState();
           if (!onboardingComplete) enterPriming();
         }
@@ -1979,7 +2085,7 @@
           statusText.textContent = sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking";
         } else {
           statusText.textContent = isConnected
-            ? (sessionMode === "text" ? "Chat is live" : (isMuted ? "Mic Muted" : "Listening"))
+            ? (sessionMode !== "voice" ? "Chat is live" : (isMuted ? "Mic Muted" : "Listening"))
             : "Ready to set an intention";
         }
       }
@@ -2520,8 +2626,13 @@
 
       try {
         await initPlayer();
-        await startMicCapture();
+        if (mode === "voice") await startMicCapture();
       } catch (err) {
+        if (mode === "listen") {
+          addSystemMsg("Audio playback is unavailable. You can continue in chat.");
+          connectWebSocket();
+          return;
+        }
         stopCall(false);
         addSystemMsg("Microphone unavailable. You can still type a message to start a chat.");
         callBtn.disabled = false;
@@ -2535,7 +2646,7 @@
     callBtn.addEventListener("click", () => {
       if (ws) stopCall();
       else if (!onboardingComplete) openSetup();
-      else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : "voice", false);
+      else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : journeyVoiceMode(), false);
     });
 
     initializeJourney();

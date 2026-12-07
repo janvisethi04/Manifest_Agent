@@ -7,7 +7,7 @@ A real-time, human-like Speech-to-Speech manifestation companion powered by **Ge
 - **Editable Miro vision board:** After the call, Hero turns the questionnaire and conversation into a lavender Miro frame with an affirmation, editable goal cards, a generated vision-scene image, and an illustrated future-self avatar.
 - **Native Speech-to-Speech:** Low-latency bidirectional audio (16kHz PCM mic -> Gemini Live -> 24kHz PCM voice) with instant barge-in interruption.
 - **Voice + Text Hybrid:** Speak naturally or type in **English or Hinglish** anytime during the call.
-- **Voice-only entry:** Enter an email, record or skip calendar reflections, then record the Roar before Hero joins. The journey belongs to the browser that started it. The app stores transcribed answers and keeps audio replays in the current tab.
+- **Voice or typed entry:** Enter an email, record, type, or skip calendar reflections, then share the Roar before Hero joins. A typed Roar starts with the microphone off. The journey belongs to the browser that started it, and audio replays stay in the current tab.
 - **2026 -> 2027 Bridge:** Connects real past moments and a future you can picture. Hero follows your pace, and you can wrap up whenever you like.
 
 ## Run Locally

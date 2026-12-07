@@ -100,10 +100,15 @@ def save_onboarding_profile(
     return data
 
 
-def save_journey_note(profile_id: str, prompt: str, transcript: str) -> dict:
+def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: bool = False) -> dict:
     with profile_lock:
         profile = load_user_memory(profile_id)
         profile.setdefault("journey_notes", {})[prompt] = bool(transcript)
+        typed_notes = profile.setdefault("journey_typed", {})
+        if typed:
+            typed_notes[prompt] = True
+        else:
+            typed_notes.pop(prompt, None)
         if prompt == "name":
             profile["user_name"] = transcript
         elif transcript:

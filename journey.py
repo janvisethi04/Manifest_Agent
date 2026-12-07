@@ -1,4 +1,4 @@
-"""Private, browser-scoped voice-note priming."""
+"""Private, browser-scoped reflection priming."""
 
 import asyncio
 import hashlib
@@ -30,6 +30,10 @@ class JourneyStart(BaseModel):
     email: str = Field(max_length=254)
 
 
+class TypedAnswer(BaseModel):
+    text: str = Field(max_length=6000)
+
+
 def profile_id_for_token(token: str) -> str:
     return "visit_" + hashlib.sha256(token.encode("ascii")).hexdigest()
 
@@ -50,7 +54,17 @@ def require_browser_profile(request: Request) -> tuple[str, dict]:
 
 
 def journey_state(profile: dict) -> dict:
-    return {"email": profile["email"], "name": profile.get("user_name", ""), "notes": profile.get("journey_notes", {})}
+    name = profile.get("user_name", "")
+    answers = profile.get("questionnaire", {})
+    return {
+        "email": profile["email"],
+        "name": name,
+        "notes": profile.get("journey_notes", {}),
+        "typed_answers": {
+            prompt: name if prompt == "name" else answers.get(prompt, "")
+            for prompt in profile.get("journey_typed", {})
+        },
+    }
 
 
 @router.post("")
@@ -104,13 +118,30 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
         raise HTTPException(502, "Could not transcribe this note. Please try again.") from exc
 
 
-@router.put("/notes/{prompt}")
-async def upload_note(prompt: str, request: Request):
+def require_answer_prompt(prompt: str, request: Request) -> str:
     profile_id, profile = require_browser_profile(request)
     if prompt not in PROMPTS:
         raise HTTPException(404)
     if prompt == "roar_2027" and not (PROMPTS - {prompt}) <= profile.get("journey_notes", {}).keys():
-        raise HTTPException(409, "Finish or skip each reflection before recording your speech.")
+        raise HTTPException(409, "Finish or skip each reflection before sharing your 2027 dream.")
+    return profile_id
+
+
+@router.put("/notes/{prompt}/text")
+def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request):
+    profile_id = require_answer_prompt(prompt, request)
+    text = payload.text.strip()
+    if prompt == "name" and len(text) > 80:
+        raise HTTPException(422, "Use 80 characters or fewer for your name.")
+    answer = usable_questionnaire({prompt: text}).get(prompt)
+    if not answer:
+        raise HTTPException(422, "Enter an answer or skip this prompt.")
+    return journey_state(save_journey_note(profile_id, prompt, answer, typed=True))
+
+
+@router.put("/notes/{prompt}")
+async def upload_note(prompt: str, request: Request):
+    profile_id = require_answer_prompt(prompt, request)
     mime = request.headers.get("content-type", "").split(";", 1)[0].lower()
     if mime not in AUDIO_TYPES:
         raise HTTPException(415, "This audio format is not supported.")

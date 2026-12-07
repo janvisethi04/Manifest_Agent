@@ -81,6 +81,26 @@ class VoiceRecoveryTests(unittest.TestCase):
             self.assertEqual(memory.load_user_memory(profile_id)["questionnaire"]["roar_2027"],
                              "I teach painting in my studio.")
 
+    def test_typed_answers_are_editable_and_can_supply_the_roar(self):
+        with TestClient(server.app) as client, TestClient(server.app) as other:
+            name_url = "/api/journey/notes/name/text"
+            self.assertEqual(other.put(name_url, json={"text": "Maya"}).status_code, 401)
+            client.post("/api/journey", json={"email": "typed@example.test"}).raise_for_status()
+            self.assertEqual(client.put(name_url, json={"text": "  "}).status_code, 422)
+            saved = client.put(name_url, json={"text": " Maya "}).json()
+            self.assertEqual(saved["typed_answers"], {"name": "Maya"})
+            self.assertEqual(client.get("/api/journey").json()["typed_answers"], {"name": "Maya"})
+            roar_url = "/api/journey/notes/roar_2027/text"
+            dream = {"text": "I want to open a community art studio."}
+            self.assertEqual(client.put(roar_url, json=dream).status_code, 409)
+            for key in journey.PROMPTS - {"name", "roar_2027"}:
+                client.delete(f"/api/journey/notes/{key}").raise_for_status()
+            saved = client.put(roar_url, json=dream)
+            self.assertEqual(saved.status_code, 200)
+            self.assertEqual(saved.json()["typed_answers"]["roar_2027"], dream["text"])
+            client.delete("/api/journey/notes/name").raise_for_status()
+            self.assertNotIn("name", client.get("/api/journey").json()["typed_answers"])
+
     def test_call_wrap_up_sends_one_mirror_prompt_without_recording_it_as_user_speech(self):
         session = LiveSession()
         saved = Event()
