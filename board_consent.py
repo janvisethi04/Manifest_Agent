@@ -4,6 +4,8 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
+from questionnaire import SUPPORT_ANSWER_KEYS
+
 
 _RELATION = r"best friend|friend|brother|sister|mother|father|mom|dad|partner|husband|wife|son|daughter|mentor|colleague|cousin|bhai|behen"
 _ROLE_REFERENCE = re.compile(rf"\b(?:my|mere|mera|meri)\s+({_RELATION})\b", re.I)
@@ -142,6 +144,11 @@ def _sentences_with_punctuation(text: str) -> list[str]:
 
 def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
     sources = [value for value in questionnaire.values() if isinstance(value, str)] + user_turns
+    support_aliases = {
+        alias for key in SUPPORT_ANSWER_KEYS
+        for name in _person_names(str(questionnaire.get(key) or ""))
+        for alias in (name, *name.split())
+    }
     requests = [
         line for text in sources for line in _sentences(text)
         if _PRIVACY_ACTION.search(line) and _PRIVACY_CONTEXT.search(line)
@@ -158,16 +165,15 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
                 omitted.add(role)
             if not role_names:
                 omit_support = True
-                for name in _person_names(str(questionnaire.get("people_support") or "")):
-                    for alias in (name, *name.split()):
-                        aliases.setdefault(alias, "")
+                for alias in support_aliases:
+                    aliases.setdefault(alias, "")
                 continue
             for name in role_names:
                 if not names_only or name not in aliases:
                     aliases[name] = role if names_only else ""
         if not roles and names_only and re.search(r"\b(?:no|any|all|people['’]s|everyone['’]s)\b", request, re.I):
             omit_support = True
-            aliases.update({name: "" for name in _person_names(str(questionnaire.get("people_support") or ""))})
+            aliases.update({alias: "" for alias in support_aliases})
         elif not roles:
             # A directly named exclusion is valid even if the questionnaire never mentioned the person.
             target = re.search(

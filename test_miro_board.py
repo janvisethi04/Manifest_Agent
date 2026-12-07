@@ -283,6 +283,34 @@ class BoardConversationTests(unittest.TestCase):
         for attempt in generate.call_args_list:
             self.assertNotIn("Arjun", attempt.kwargs["contents"])
 
+    def test_calendar_answers_reach_hero_and_respect_board_name_privacy(self):
+        answers = {
+            "start_2026": "I took a ceramics class.",
+            "pride_before_july": "I finished a portfolio.",
+            "thankful_before_july": "My sister Nisha",
+            "pride_after_july": "I taught a pottery class.",
+            "thankful_after_july": "My mentor Leena",
+            "july_2026": "I moved to a new city.",
+            "ritual_2026": "A morning walk",
+            "gift_2026": "Confidence",
+            "meaning_2027": "Open a studio.",
+        }
+        prompt = server.build_system_instruction(questionnaire=answers)
+        for answer in answers.values():
+            self.assertIn(answer, prompt)
+
+        profile = {"user_name": "Maya", "questionnaire": answers}
+        board = miro_board.extract_manifestation_board("", profile, [])
+        self.assertEqual(board["reflection"]["past_pride"], answers["pride_after_july"])
+        self.assertIn("Nisha", board["facets"]["people_and_authority"])
+        self.assertIn("Leena", board["facets"]["people_and_authority"])
+
+        private_board = miro_board.extract_manifestation_board("", profile, [
+            {"role": "user", "text": "No names on my board."},
+        ])
+        self.assertFalse(private_board["facets"]["people_and_authority"])
+        self.assertNotRegex(json.dumps(private_board), r"(?i)nisha|leena")
+
     def test_daily_quota_skips_exhausted_model_and_preserves_structured_backup(self):
         class QuotaError(Exception):
             code = 429

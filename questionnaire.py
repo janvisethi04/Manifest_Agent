@@ -4,6 +4,8 @@ import re
 from collections.abc import Mapping
 
 
+SUPPORT_ANSWER_KEYS = ("thankful_before_july", "thankful_after_july", "people_support")
+
 _WORDS = re.compile(r"[^\W\d_]+", re.UNICODE)
 _CONSONANT_RUN = re.compile(r"[b-df-hj-np-tv-xz]{6}", re.IGNORECASE)
 _KEYBOARD_FRAGMENTS = re.compile(r"asd|sdf|dfg|fgh|hjk|jkl|qwe|zxc|vbn")

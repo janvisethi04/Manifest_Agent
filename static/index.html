@@ -777,6 +777,16 @@
       font-weight: 650;
     }
 
+    .reflection-period {
+      margin-bottom: 10px;
+      font: 400 1.85rem/1.1 "Instrument Serif", Georgia, serif;
+    }
+
+    .reflection-period ~ .field-group label {
+      font: 650 0.9rem/1.35 system-ui, "Segoe UI", sans-serif;
+      margin-bottom: 5px;
+    }
+
     .modal-sub {
       font-size: 0.88rem;
       color: var(--muted);
@@ -988,7 +998,7 @@
       <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
       <header class="journal-heading">
         <h2 id="journalTitle">Write your <em>2027 vision.</em></h2>
-        <p class="modal-sub">Turn through five prompts to reflect and imagine what comes next.</p>
+        <p class="modal-sub">Reflect on 2026 and say your 2027 dream out loud.</p>
       </header>
 
       <div class="journal-calendar">
@@ -1016,28 +1026,50 @@
               <form id="questionnaireForm">
                 <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
                 <div class="field-group" data-reflection-page>
-                  <label for="qName">What should Hero call you?</label>
+                  <label for="qName">What should we call you?</label>
                   <input id="qName" class="field-input" type="text" placeholder="Your first name" autocomplete="given-name" required />
                 </div>
                 <div class="field-group" data-reflection-page hidden>
-                  <label for="qPride2026">What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
-                  <textarea id="qPride2026" class="field-textarea" placeholder="A small win or a tough moment you got through"></textarea>
+                  <label for="qStart2026">How did your 2026 begin?</label>
+                  <textarea id="qStart2026" name="start_2026" class="field-textarea"></textarea>
+                </div>
+                <div data-reflection-page hidden>
+                  <h3 class="reflection-period">Before July</h3>
+                  <div class="field-group">
+                    <label for="qPrideBeforeJuly">What’s one moment you’re proud of?</label>
+                    <input id="qPrideBeforeJuly" name="pride_before_july" class="field-input" type="text" />
+                  </div>
+                  <div class="field-group">
+                    <label for="qThankfulBeforeJuly">Who’s one person you’re thankful to?</label>
+                    <input id="qThankfulBeforeJuly" name="thankful_before_july" class="field-input" type="text" />
+                  </div>
+                </div>
+                <div data-reflection-page hidden>
+                  <h3 class="reflection-period">After July</h3>
+                  <div class="field-group">
+                    <label for="qPrideAfterJuly">What’s one moment you’re proud of?</label>
+                    <input id="qPrideAfterJuly" name="pride_after_july" class="field-input" type="text" />
+                  </div>
+                  <div class="field-group">
+                    <label for="qThankfulAfterJuly">Who’s one person you’re thankful to?</label>
+                    <input id="qThankfulAfterJuly" name="thankful_after_july" class="field-input" type="text" />
+                  </div>
                 </div>
                 <div class="field-group" data-reflection-page hidden>
-                  <label for="qMeaning2027">Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
-                  <textarea id="qMeaning2027" class="field-textarea" placeholder="Teaching a class, cooking with friends, or taking a slow morning walk"></textarea>
+                  <label for="qJuly2026">July itself. What happened?</label>
+                  <textarea id="qJuly2026" name="july_2026" class="field-textarea"></textarea>
                 </div>
                 <div class="field-group" data-reflection-page hidden>
-                  <label for="qFutureSelf">What would your 2027 self do without overthinking that you hesitate to do today?</label>
-                  <input id="qFutureSelf" class="field-input" type="text" placeholder="Share my work, ask for help, or make time for myself" />
+                  <label for="qRitual2026">What’s a ritual you actually practise that carried you through 2026?</label>
+                  <textarea id="qRitual2026" name="ritual_2026" class="field-textarea"></textarea>
                 </div>
                 <div class="field-group" data-reflection-page hidden>
-                  <label for="qPeople">Who would you text first if something you’ve been dreaming about finally happened?</label>
-                  <input id="qPeople" class="field-input" type="text" placeholder="My sister, a close friend, or someone who believed in me" />
+                  <label for="qGift2026">What’s the big gift 2026 is handing you?</label>
+                  <textarea id="qGift2026" name="gift_2026" class="field-textarea"></textarea>
                 </div>
                 <div class="field-group" data-reflection-page hidden>
-                  <label for="qNextStep">If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
-                  <input id="qNextStep" class="field-input" type="text" placeholder="Sketch an idea, send an invite, or book a practice session" />
+                  <label for="qDream2027">And then the one that matters. What’s your 2027 dream? Say it out loud.</label>
+                  <textarea id="qDream2027" name="meaning_2027" class="field-textarea"></textarea>
                 </div>
                 <p id="journalHint" class="modal-sub" hidden>You can leave this blank and continue.</p>
                 <div id="qError" class="modal-error" role="alert">Could not save your reflection. Please try again.</div>
@@ -1130,11 +1162,7 @@
     const journalProgress = document.getElementById("journalProgress");
     const journalHint = document.getElementById("journalHint");
     const qName = document.getElementById("qName");
-    const qPride2026 = document.getElementById("qPride2026");
-    const qMeaning2027 = document.getElementById("qMeaning2027");
-    const qFutureSelf = document.getElementById("qFutureSelf");
-    const qPeople = document.getElementById("qPeople");
-    const qNextStep = document.getElementById("qNextStep");
+    const questionnaireFields = [...questionnaireForm.querySelectorAll("[name]")];
     const qError = document.getElementById("qError");
     const qBackBtn = document.getElementById("qBackBtn");
     const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
@@ -1393,11 +1421,9 @@
             qName.value = data.user_name;
           }
           const q = data.questionnaire || {};
-          if (q.pride_2026) qPride2026.value = q.pride_2026;
-          if (q.meaning_2027) qMeaning2027.value = q.meaning_2027;
-          if (q.future_self) qFutureSelf.value = q.future_self;
-          if (q.people_support) qPeople.value = q.people_support;
-          if (q.next_prototype) qNextStep.value = q.next_prototype;
+          for (const field of questionnaireFields) {
+            if (typeof q[field.name] === "string") field.value = q[field.name];
+          }
           memoryBadge.style.display = data.has_memory ? "inline-block" : "none";
         }
       } catch (_) {}
@@ -1434,13 +1460,7 @@
           body: JSON.stringify({
             email: currentEmail,
             user_name: userName,
-            questionnaire: {
-              pride_2026: qPride2026.value.trim(),
-              meaning_2027: qMeaning2027.value.trim(),
-              future_self: qFutureSelf.value.trim(),
-              people_support: qPeople.value.trim(),
-              next_prototype: qNextStep.value.trim(),
-            },
+            questionnaire: Object.fromEntries(questionnaireFields.map((field) => [field.name, field.value.trim()])),
           }),
         });
         if (!res.ok) throw new Error("Failed to save onboarding");

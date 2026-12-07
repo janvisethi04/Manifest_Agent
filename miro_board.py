@@ -16,7 +16,7 @@ from google.genai import types
 
 from board_artwork import board_palette, design_preferences, generate_illustrations
 from board_consent import board_privacy, chosen_character_name, use_written_support_names
-from questionnaire import usable_questionnaire
+from questionnaire import SUPPORT_ANSWER_KEYS, usable_questionnaire
 
 logger = logging.getLogger("hero-miro")
 
@@ -248,9 +248,13 @@ def extract_manifestation_board(
     user_name = privacy.clean_text(user_name)
     questionnaire = privacy.clean(questionnaire)
     if privacy.omit_support:
-        questionnaire.pop("people_support", None)
+        for key in SUPPORT_ANSWER_KEYS:
+            questionnaire.pop(key, None)
+    support_answers = " · ".join(dict.fromkeys(
+        questionnaire[key] for key in SUPPORT_ANSWER_KEYS if questionnaire.get(key)
+    ))
     user_turns = privacy.clean(user_turns)
-    user_turns = use_written_support_names(questionnaire.get("people_support", ""), user_turns)
+    user_turns = use_written_support_names(support_answers, user_turns)
     skipped_facets = _skipped_board_facets(user_turns)
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
@@ -264,7 +268,13 @@ def extract_manifestation_board(
     stated_step = privacy.clean_text(_stated_next_step(transcript))
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
-    questionnaire_pride = _short_text(questionnaire.get("pride_2026"), "", GROUNDING_CARD_LIMIT)
+    past_pride = [questionnaire[key] for key in (
+        "pride_after_july", "pride_before_july", "pride_2026"
+    ) if questionnaire.get(key)]
+    questionnaire_grounding = next(
+        (_short_text(answer, "", GROUNDING_CARD_LIMIT) for answer in past_pride if GROUNDING_ACTION.search(answer)),
+        MISSING_GROUNDING,
+    )
 
     fallback = {
         "user_name": user_name,
@@ -273,12 +283,10 @@ def extract_manifestation_board(
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
         "movie_scene": stated_scene or _usable_board_detail(questionnaire.get("meaning_2027")),
-        "grounding_story": stated_grounding or (
-            questionnaire_pride if GROUNDING_ACTION.search(questionnaire_pride) else MISSING_GROUNDING
-        ),
+        "grounding_story": stated_grounding or questionnaire_grounding,
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
-            "past_pride": questionnaire.get("pride_2026", ""),
+            "past_pride": next(iter(past_pride), ""),
             "future_pride": _user_stated_detail(
                 convo_text, r"what I want to be proud of[^:\n]{0,45}:\s*([^.!?\n]+)",
             ) or questionnaire.get("meaning_2027") or "",
@@ -288,7 +296,7 @@ def extract_manifestation_board(
         },
         "facets": {
             "meaning_and_horizon": questionnaire.get("meaning_2027"),
-            "people_and_authority": questionnaire.get("people_support"),
+            "people_and_authority": support_answers,
             "time_and_energy": _stated_timing(user_turns) or questionnaire.get("time_energy"),
             "thinking_habits": questionnaire.get("future_self")
             or questionnaire.get("thinking_style"),

@@ -71,8 +71,16 @@ HOW TO MOVE BETWEEN GOALS:
 HERO_SYSTEM_INSTRUCTION = f"{PERSONA_AND_STYLE}\n{MANIFEST_2027_KNOWLEDGE}"
 
 QUESTIONNAIRE_LABELS = {
+    "start_2026": "How their 2026 began",
+    "pride_before_july": "A moment they are proud of from before July 2026",
+    "thankful_before_july": "Someone they are thankful to from before July 2026",
+    "pride_after_july": "A moment they are proud of from after July 2026",
+    "thankful_after_july": "Someone they are thankful to from after July 2026",
+    "july_2026": "What happened in July 2026",
+    "ritual_2026": "A ritual they actually practise that carried them through 2026",
+    "gift_2026": "The big gift 2026 is handing them",
     "pride_2026": "A 2026 moment they deserve credit for",
-    "meaning_2027": "A scene or goal for their 2027 life",
+    "meaning_2027": "Their 2027 dream or a scene from their 2027 life",
     "future_self": "What their 2027 self would do with less hesitation",
     "people_support": "People & Support Around Them",
     "time_energy": "Time & Peak Energy Rhythm",
