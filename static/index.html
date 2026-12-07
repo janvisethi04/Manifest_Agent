@@ -347,11 +347,11 @@
 
     .chat-panel {
       min-width: 0;
-      min-height: 232px;
-      height: clamp(232px, 32svh, 330px);
+      height: clamp(300px, 51dvh, 510px);
       padding: clamp(12px, 2.5vw, 22px);
       background: #fafbfff2;
       border-color: #fff;
+      scroll-margin-block-start: 12px;
     }
 
     @media (min-width: 800px) {
@@ -359,6 +359,10 @@
     }
 
     .chat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       padding: 2px 4px 12px;
       border-bottom: 1px solid var(--border);
     }
@@ -367,14 +371,40 @@
       font: 400 1.75rem/1.1 "Instrument Serif", Georgia, serif;
     }
 
+    .chat-latest,
+    .conversation-jump {
+      color: var(--indigo);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      text-decoration: none;
+    }
+
+    .conversation-jump { display: none; }
+
+    @media (max-width: 799px) {
+      .conversation-jump { display: inline-flex; justify-self: center; align-items: center; min-height: 36px; }
+    }
+
     .messages {
-      flex: 1;
+      flex: 1 1 0%;
       min-height: 0;
       overflow-y: auto;
+      scrollbar-gutter: stable;
+      -webkit-overflow-scrolling: touch;
       padding: 10px 4px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+
+    .messages > * { flex: none; }
+
+    .messages:focus-visible {
+      outline: 2px solid var(--indigo);
+      outline-offset: -2px;
     }
 
     .empty-state {
@@ -425,12 +455,32 @@
 
     .text-form {
       display: flex;
+      flex: none;
       align-items: center;
       gap: 10px;
       padding: 8px 8px 8px 16px;
       background: var(--surface-soft);
       border: 1px solid var(--border);
       border-radius: 16px;
+    }
+
+    .quick-prompts {
+      flex: none;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 5px 2px 9px;
+    }
+
+    .quick-chip {
+      flex: none;
+      padding: 6px 12px;
+      background: var(--surface-soft);
+      color: var(--indigo);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 500;
     }
 
     .text-form input {
@@ -458,9 +508,11 @@
 
     .modal-card {
       width: min(calc(100% - 24px), 740px);
-      max-height: 94dvh;
+      max-height: calc(100dvh - 20px);
       margin: auto;
+      overflow-x: hidden;
       overflow-y: auto;
+      overscroll-behavior-y: contain;
       background: linear-gradient(145deg, #eef0ff, #fafdff 63%, #e8f3fa);
       color: var(--text);
       border: 1px solid #fff;
@@ -565,7 +617,7 @@
       position: relative;
       display: grid;
       align-items: center;
-      min-height: clamp(275px, 42svh, 375px);
+      min-height: clamp(345px, 52svh, 445px);
       padding: clamp(17px, 4vw, 37px);
       border: 1px solid #b7c9e5;
       border-radius: 5px 5px 3px 3px;
@@ -615,6 +667,9 @@
     @media (max-width: 450px) {
       .journal-cover { grid-template-columns: minmax(0, 1fr); }
       .journal-cover-art { display: none; }
+      .modal-card { padding: 14px; }
+      .journal-sheet { min-height: clamp(275px, 45svh, 365px); }
+      .journal-sheet .modal-actions { flex-wrap: wrap; }
     }
 
     .journal-progress {
@@ -801,14 +856,16 @@
             <option value="Charon">Charon · Grounded</option>
           </select>
         </div>
+        <a class="conversation-jump" href="#conversation">Conversation ↓</a>
         <button id="editOnboardingBtn" type="button" class="btn-ghost" hidden>Start new session</button>
       </div>
     </section>
 
     <!-- Right: Conversation -->
-    <section class="card chat-panel" aria-labelledby="chatTitle">
+    <section id="conversation" class="card chat-panel" aria-labelledby="chatTitle">
       <header class="chat-header">
         <h2 id="chatTitle">Conversation</h2>
+        <button id="chatLatest" class="chat-latest" type="button" aria-controls="messages" hidden>Latest ↓</button>
       </header>
       <div id="messages" class="messages" role="log" aria-label="Transcript" tabindex="0">
         <div id="emptyState" class="empty-state">
@@ -816,10 +873,10 @@
         </div>
       </div>
 
-      <div id="quickPrompts" style="display:none; flex-wrap:wrap; gap:8px; padding:0 20px 10px;">
-        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">I have zero clarity about 2027</button>
-        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">Stuck after 2026</button>
-        <button type="button" class="quick-chip" style="background:#eef2ff; color:var(--indigo); border:1px solid #c7d2fe; border-radius:999px; padding:6px 12px; font-size:0.78rem; font-weight:500; cursor:pointer;">Need a fresh start</button>
+      <div id="quickPrompts" class="quick-prompts" style="display:none;">
+        <button type="button" class="quick-chip">I have zero clarity about 2027</button>
+        <button type="button" class="quick-chip">Stuck after 2026</button>
+        <button type="button" class="quick-chip">Need a fresh start</button>
       </div>
 
       <form id="textForm" class="text-form">
@@ -912,6 +969,7 @@
     const waveBars = document.querySelectorAll("#wave span");
     const memoryBadge = document.getElementById("memoryBadge");
     const messagesEl = document.getElementById("messages");
+    const chatLatest = document.getElementById("chatLatest");
     const emptyState = document.getElementById("emptyState");
     const textForm = document.getElementById("textForm");
     const textInput = document.getElementById("textInput");
@@ -1073,7 +1131,7 @@
             div.textContent = t.text;
             messagesEl.appendChild(div);
           });
-          messagesEl.scrollTop = messagesEl.scrollHeight;
+          updateTranscriptScroll(true);
         }
 
         if (st.callCompleted) {
@@ -1115,6 +1173,7 @@
         emptyState.style.display = "block";
         messagesEl.appendChild(emptyState);
       }
+      updateTranscriptScroll(false);
       textInput.value = "";
       textInput.disabled = false;
       sendBtn.disabled = false;
@@ -1235,16 +1294,32 @@
       if (emptyState) emptyState.style.display = "none";
     }
 
+    function isNearTranscriptBottom() {
+      return messagesEl.scrollHeight - messagesEl.clientHeight - messagesEl.scrollTop <= 32;
+    }
+
+    function updateTranscriptScroll(follow) {
+      if (follow) messagesEl.scrollTop = messagesEl.scrollHeight;
+      chatLatest.hidden = isNearTranscriptBottom();
+    }
+
+    messagesEl.addEventListener("scroll", () => updateTranscriptScroll(false), { passive: true });
+    chatLatest.addEventListener("click", () => {
+      messagesEl.focus({ preventScroll: true });
+      updateTranscriptScroll(true);
+    });
+
     function addSystemMsg(text) {
+      const follow = isNearTranscriptBottom();
       hideEmpty();
       const div = document.createElement("div");
       div.className = "msg system";
       div.textContent = text;
       messagesEl.appendChild(div);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateTranscriptScroll(follow);
     }
 
-    function appendTranscript(role, text) {
+    function appendTranscript(role, text, follow = isNearTranscriptBottom()) {
       if (!text) return;
       hideEmpty();
       if (sessionTranscript.length > 0 && sessionTranscript[sessionTranscript.length - 1].role === role) {
@@ -1262,7 +1337,7 @@
         messagesEl.appendChild(div);
         activeBubble = { role, el: div };
       }
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateTranscriptScroll(follow);
     }
 
     function escapeBoardText(value) {
@@ -1281,6 +1356,7 @@
     }
 
     function renderBoardCardFromData(b, miroUrl, targetCard = null, miroStatus = null) {
+      const follow = isNearTranscriptBottom();
       const card = targetCard || document.createElement("div");
       card.className = "board-card";
       const f = (b && b.facets) || {};
@@ -1321,8 +1397,8 @@
       `;
       if (!targetCard) {
         messagesEl.appendChild(card);
-        messagesEl.scrollTop = messagesEl.scrollHeight;
       }
+      updateTranscriptScroll(follow);
     }
 
     async function renderManifestationBoard(completedCallId) {
@@ -1333,8 +1409,9 @@
       const card = document.createElement("div");
       card.className = "board-card";
       card.innerHTML = `<h3>✨ Creating your 2027 Vision Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Personalizing the colors, goal cards, scene, and avatar from what you shared.</p>`;
+      const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      updateTranscriptScroll(follow);
 
       try {
         const res = await fetch("/api/board/generate", {
@@ -1354,9 +1431,10 @@
         const miroStatus = { images: data.miro_images_added, error: data.miro_error };
         renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
         saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null, miroStatus });
-        messagesEl.scrollTop = messagesEl.scrollHeight;
       } catch (err) {
+        const follow = isNearTranscriptBottom();
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
+        updateTranscriptScroll(follow);
       }
     }
 
@@ -1803,7 +1881,11 @@
           muteBtn.disabled = sessionMode !== "voice";
           textInput.disabled = false;
           sendBtn.disabled = sendDraftOnReady && awaitingGreeting;
-          if (!sendDraftOnReady && sessionTranscript.length <= 1) quickPrompts.style.display = "flex";
+          if (!sendDraftOnReady && sessionTranscript.length <= 1) {
+            const follow = isNearTranscriptBottom();
+            quickPrompts.style.display = "flex";
+            updateTranscriptScroll(follow);
+          }
           voiceSelect.disabled = true;
           statusPill.classList.add("live");
           setOrbSpeaking(false);
@@ -1819,6 +1901,7 @@
           }
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
+          const follow = isNearTranscriptBottom();
           const userMsgs = messagesEl.querySelectorAll(".msg.user");
           if (userMsgs.length > 0) {
             userMsgs[userMsgs.length - 1].textContent = msg.text;
@@ -1829,6 +1912,7 @@
               break;
             }
           }
+          updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
           stopPlayback();
@@ -1963,7 +2047,7 @@
       quickPrompts.style.display = "none";
       stopPlayback();
       activeBubble = { role: null, el: null };
-      appendTranscript("user", text);
+      appendTranscript("user", text, true);
       awaitingReply = true;
       receivedReplyAudio = false;
       activeBubble = { role: null, el: null };
