@@ -521,6 +521,17 @@
       min-height: 235px;
     }
 
+    .journal-cover .field-group label {
+      font: 650 0.88rem/1.35 system-ui, "Segoe UI", sans-serif;
+    }
+
+    .journal-cover .btn-call { margin-top: 5px; }
+
+    @media (max-width: 450px) {
+      .journal-cover { grid-template-columns: minmax(0, 1fr); }
+      .journal-cover-art { display: none; }
+    }
+
     .journal-cover-art {
       display: grid;
       aspect-ratio: 0.86;
@@ -766,27 +777,20 @@
         <p class="modal-sub">Turn through five prompts to reflect and imagine what comes next.</p>
       </header>
 
-      <div id="stepCover" class="journal-paper journal-cover">
+      <div id="stepEmail" class="journal-paper journal-cover">
         <div>
           <h3>Dear future me,</h3>
           <p class="modal-sub">I’m making space for the life I want to create.</p>
-          <button id="openJournalBtn" class="btn-call" type="button" autofocus>Set my intention →</button>
+          <form id="emailForm">
+            <div class="field-group">
+              <label for="emailInput">What’s your email address?</label>
+              <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
+            </div>
+            <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
+            <button id="emailNextBtn" type="submit" class="btn-call">Set my intention →</button>
+          </form>
         </div>
         <div class="journal-cover-art" aria-hidden="true"></div>
-      </div>
-
-      <div id="stepEmail" class="journal-paper" hidden>
-        <form id="emailForm">
-          <div class="field-group">
-            <label for="emailInput">What’s your email address?</label>
-            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" required />
-          </div>
-          <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
-          <div class="modal-actions">
-            <button id="emailBackBtn" type="button" class="btn-ghost">← Back</button>
-            <button id="emailNextBtn" type="submit" class="btn-call">Next →</button>
-          </div>
-        </form>
       </div>
 
       <div id="stepQuestions" class="journal-paper" hidden>
@@ -889,8 +893,6 @@
 
     const onboardingModal = document.getElementById("onboardingModal");
     const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
-    const stepCover = document.getElementById("stepCover");
-    const openJournalBtn = document.getElementById("openJournalBtn");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -917,7 +919,6 @@
     let reflectionPage = 0;
 
     function showJournalStep(step, focusTarget) {
-      stepCover.hidden = step !== stepCover;
       stepEmail.hidden = step !== stepEmail;
       stepQuestions.hidden = step !== stepQuestions;
       onboardingModal.scrollTop = 0;
@@ -1001,8 +1002,6 @@
     onboardingModal.addEventListener("cancel", (event) => {
       if (startCallFromModalBtn.disabled) event.preventDefault();
     });
-    openJournalBtn.addEventListener("click", () => showJournalStep(stepEmail, emailInput));
-    document.getElementById("emailBackBtn").addEventListener("click", () => showJournalStep(stepCover, openJournalBtn));
 
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
@@ -1027,7 +1026,7 @@
       callBtn.className = "btn-call";
       statusText.textContent = "Ready to set an intention";
       editOnboardingBtn.hidden = true;
-      showJournalStep(stepCover, openJournalBtn);
+      showJournalStep(stepEmail, emailInput);
       openSetup("voice");
     });
 
@@ -1070,7 +1069,7 @@
         }
       } catch (_) {}
       emailNextBtn.disabled = false;
-      emailNextBtn.textContent = "Next →";
+      emailNextBtn.textContent = "Set my intention →";
       if (!stepEmail.hidden) showReflectionPage(0);
     });
 
@@ -1834,6 +1833,7 @@
     });
 
     restoreVisitState();
+    if (!onboardingComplete) openSetup("voice");
 
     muteBtn.addEventListener("click", () => {
       isMuted = !isMuted;
