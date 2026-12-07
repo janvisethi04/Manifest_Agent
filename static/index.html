@@ -554,7 +554,7 @@
       border-radius: 21px;
       background: repeating-linear-gradient(180deg, transparent 0 32px, #9badcf2b 32px 33px),
         linear-gradient(155deg, #e3e9f8, #dfe9f8 65%, #d5e2f4);
-      perspective: 950px;
+      perspective: 1250px;
     }
 
     .journal-calendar::before,
@@ -608,6 +608,7 @@
 
     .journal-stack {
       position: relative;
+      transform-style: preserve-3d;
       border-radius: 5px 5px 3px 3px;
       background: repeating-linear-gradient(180deg, #f5f8ff 0 25px, #d2def1 25px 26px);
       box-shadow: 0 2px #b6c9e3, 0 4px #eaf2ff, 0 6px #a9bddc;
@@ -629,6 +630,103 @@
     }
 
     .journal-sheet[data-turning] { pointer-events: none; }
+
+    .journal-sheet.journal-page-copy {
+      height: 100%;
+      min-height: 0;
+      box-shadow: none;
+    }
+
+    .journal-turning-leaf,
+    .journal-covered-page {
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--page-height);
+      pointer-events: none;
+    }
+
+    .journal-turning-leaf {
+      z-index: 1;
+      transform-style: preserve-3d;
+      transform-origin: 50% 3px;
+    }
+
+    .journal-leaf-segment {
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 100%;
+      transform-origin: 50% 0;
+      transform-style: preserve-3d;
+      animation: journal-paper-curl var(--turn-time) ease-in-out both;
+    }
+
+    .journal-turning-leaf > .journal-leaf-segment {
+      top: 0;
+      height: calc(100% / var(--segments));
+      animation: none;
+    }
+
+    .journal-leaf-face {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      backface-visibility: hidden;
+    }
+
+    .journal-leaf-back { transform: rotateY(180deg); }
+
+    .journal-leaf-art {
+      position: absolute;
+      inset: calc(-100% * var(--segment)) 0 auto;
+      height: var(--page-height);
+    }
+
+    .journal-leaf-back .journal-leaf-art {
+      border-radius: 5px;
+      background: repeating-linear-gradient(transparent 0 25px, #9badcf36 25px 26px),
+        linear-gradient(#dfe8f8, #f5f8ff 82%);
+    }
+
+    .journal-leaf-art::after,
+    .journal-stack[data-direction]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 5px;
+      pointer-events: none;
+      background: linear-gradient(#223e6c62, #354e7630 38%, transparent 87%);
+      animation: journal-paper-shadow var(--turn-time) ease-in-out both;
+    }
+
+    .journal-stack[data-direction]::after {
+      transform-origin: top;
+      animation-name: journal-cast-shadow;
+    }
+
+    .journal-stack[data-direction="back"] .journal-leaf-segment,
+    .journal-stack[data-direction="back"] .journal-leaf-art::after,
+    .journal-stack[data-direction="back"]::after { animation-direction: reverse; }
+
+    .journal-stack[data-direction="back"] > .journal-sheet { visibility: hidden; }
+
+    @keyframes journal-paper-curl {
+      0%, 100% { transform: rotateX(0); }
+      24% { transform: rotateX(var(--bend)); }
+      55% { transform: rotateX(calc(var(--bend) * .55)); }
+      80% { transform: rotateX(calc(var(--bend) * -.4)); }
+    }
+
+    @keyframes journal-paper-shadow {
+      0%, 100% { opacity: 0; }
+      48% { opacity: .56; }
+    }
+
+    @keyframes journal-cast-shadow {
+      0% { opacity: 0; transform: scaleY(1); }
+      32% { opacity: .65; }
+      65% { opacity: .38; transform: scaleY(.45); }
+      100% { opacity: 0; transform: scaleY(.1); }
+    }
 
     .journal-cover {
       display: grid;
@@ -1019,6 +1117,7 @@
     const onboardingModal = document.getElementById("onboardingModal");
     const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
     const journalSheet = document.getElementById("journalSheet");
+    const journalStack = journalSheet.parentElement;
     const journalFlip = document.getElementById("journalFlip");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
@@ -1050,32 +1149,105 @@
       stepQuestions.hidden = step !== stepQuestions;
       journalFlip.setAttribute("form", step === stepEmail ? "emailForm" : "questionnaireForm");
       journalFlip.hidden = step === stepQuestions && reflectionPage === reflectionPages.length - 1;
-      onboardingModal.scrollTop = 0;
-      if (onboardingModal.open) focusTarget.focus();
+      if (!journalSheet.inert) {
+        onboardingModal.scrollTop = 0;
+        if (onboardingModal.open) focusTarget.focus();
+      }
+      return focusTarget;
     }
 
-    async function flipJournalPage(showPage, direction = 1) {
+    function copyJournalPage() {
+      const copy = journalSheet.cloneNode(true);
+      copy.removeAttribute("id");
+      copy.removeAttribute("data-turning");
+      copy.classList.add("journal-page-copy");
+      copy.querySelectorAll("[id]").forEach((element) => element.removeAttribute("id"));
+      copy.querySelectorAll("[for]").forEach((element) => element.removeAttribute("for"));
+      const fields = journalSheet.querySelectorAll("input, textarea");
+      copy.querySelectorAll("input, textarea").forEach((field, index) => {
+        field.value = fields[index].value;
+      });
+      copy.inert = true;
+      copy.setAttribute("aria-hidden", "true");
+      return copy;
+    }
+
+    function makeTurningLeaf(page, height) {
+      const leaf = document.createElement("div");
+      const bends = [0, 7, 9, 10];
+      leaf.className = "journal-turning-leaf";
+      leaf.setAttribute("aria-hidden", "true");
+      leaf.inert = true;
+      leaf.style.setProperty("--page-height", `${height}px`);
+      leaf.style.setProperty("--segments", bends.length);
+      let parent = leaf;
+      bends.forEach((bend, index) => {
+        const segment = document.createElement("div");
+        segment.className = "journal-leaf-segment";
+        segment.style.setProperty("--segment", index);
+        segment.style.setProperty("--bend", `${bend}deg`);
+        segment.innerHTML = '<div class="journal-leaf-face"><div class="journal-leaf-art"></div></div>'
+          + '<div class="journal-leaf-face journal-leaf-back"><div class="journal-leaf-art"></div></div>';
+        segment.querySelector(".journal-leaf-art").append(page.cloneNode(true));
+        parent.append(segment);
+        parent = segment;
+      });
+      return leaf;
+    }
+
+    async function flipJournalPage(showPage, backwards = false) {
       if (!onboardingModal.open || matchMedia("(prefers-reduced-motion: reduce)").matches) {
         showPage();
         return;
       }
+      const duration = 780;
+      const previousHeight = journalSheet.offsetHeight;
+      const previousPage = copyJournalPage();
+      let coveredPage;
+      let leaf;
+      let focusTarget;
       journalSheet.setAttribute("data-turning", "");
+      journalSheet.inert = true;
       journalFlip.disabled = true;
       try {
-        const outgoing = journalSheet.animate([
-          { transform: "rotateX(0deg)" },
-          { transform: `rotateX(${direction * 87}deg)` },
-        ], { duration: 250, easing: "ease-in", fill: "forwards" });
-        await outgoing.finished;
-        showPage();
-        outgoing.cancel();
-        await journalSheet.animate([
-          { transform: `rotateX(${direction * -61}deg)` },
-          { transform: "rotateX(0deg)" },
-        ], { duration: 270, easing: "ease-out" }).finished;
+        focusTarget = showPage();
+        const nextHeight = journalSheet.offsetHeight;
+        journalStack.style.minHeight = `${Math.max(previousHeight, nextHeight)}px`;
+        journalStack.style.setProperty("--turn-time", `${duration}ms`);
+        if (backwards) {
+          coveredPage = document.createElement("div");
+          coveredPage.className = "journal-covered-page";
+          coveredPage.style.setProperty("--page-height", `${previousHeight}px`);
+          coveredPage.append(previousPage);
+          journalStack.append(coveredPage);
+        }
+        leaf = makeTurningLeaf(backwards ? copyJournalPage() : previousPage, backwards ? nextHeight : previousHeight);
+        journalStack.dataset.direction = backwards ? "back" : "forward";
+        journalStack.append(leaf);
+        const turn = leaf.animate([
+          { offset: 0, transform: "translateZ(0.5px) rotateX(0deg)" },
+          { offset: .48, transform: "translateZ(0.5px) rotateX(89deg)" },
+          { offset: 1, transform: "translateZ(0.5px) rotateX(180deg)" },
+        ], {
+          duration,
+          easing: "cubic-bezier(.36,.02,.35,1)",
+          direction: backwards ? "reverse" : "normal",
+          fill: "both",
+        });
+        await turn.finished.catch(() => {});
       } finally {
+        leaf?.remove();
+        coveredPage?.remove();
+        delete journalStack.dataset.direction;
+        journalStack.style.removeProperty("min-height");
+        journalStack.style.removeProperty("--turn-time");
         journalSheet.removeAttribute("data-turning");
+        journalSheet.inert = false;
         journalFlip.disabled = false;
+        if (onboardingModal.open) {
+          onboardingModal.scrollTop = 0;
+          focusTarget?.focus();
+        }
       }
     }
 
@@ -1087,7 +1259,7 @@
       startCallFromModalBtn.textContent = index < reflectionPages.length - 1
         ? "Next page ↷" : (setupMode === "text" ? "Start chat →" : "Start voice session →");
       qError.style.display = "none";
-      showJournalStep(stepQuestions, reflectionPages[index].querySelector("input, textarea"));
+      return showJournalStep(stepQuestions, reflectionPages[index].querySelector("input, textarea"));
     }
 
     function openSetup(mode) {
@@ -1189,10 +1361,9 @@
 
     qBackBtn.addEventListener("click", () => {
       if (journalSheet.hasAttribute("data-turning")) return;
-      flipJournalPage(() => {
-        if (reflectionPage > 0) showReflectionPage(reflectionPage - 1);
-        else showJournalStep(stepEmail, emailInput);
-      }, -1);
+      flipJournalPage(() => reflectionPage > 0
+        ? showReflectionPage(reflectionPage - 1)
+        : showJournalStep(stepEmail, emailInput), true);
     });
 
     emailForm.addEventListener("submit", async (e) => {
