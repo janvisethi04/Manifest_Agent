@@ -886,14 +886,6 @@
       .journey-reveal, .journey-dissolve, .roar-figures span { animation: none; }
       .roar-figures span { transform: translateX(var(--to)); }
     }
-    @media (max-width: 450px) {
-      .priming-stage .journal-sheet .modal-actions {
-        display: grid;
-        grid-template-columns: auto auto minmax(0, 1fr);
-        gap: 5px;
-      }
-      .priming-stage .modal-actions button { padding-inline: 7px; font-size: .82rem; }
-    }
 
     .modal-sub {
       font-size: 0.88rem;
@@ -1171,7 +1163,6 @@
                 <div id="primingRecorder"></div>
                 <div class="modal-actions">
                   <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
-                  <button id="skipNoteBtn" type="button" class="btn-ghost">Skip</button>
                   <button id="startCallFromModalBtn" type="submit" class="btn-call" disabled>Next page ↷</button>
                 </div>
               </form>
@@ -1289,7 +1280,6 @@
     const noteRecorder = document.getElementById("noteRecorder");
     const recordNoteBtn = document.getElementById("recordNoteBtn");
     const typedReply = document.getElementById("typedReply");
-    const skipNoteBtn = document.getElementById("skipNoteBtn");
     const retryNoteBtn = document.getElementById("retryNoteBtn");
     const notePlayback = document.getElementById("notePlayback");
     const recordStatus = document.getElementById("recordStatus");
@@ -1318,7 +1308,7 @@
       stepEmail.hidden = step !== stepEmail;
       stepQuestions.hidden = step !== stepQuestions;
       journalFlip.setAttribute("form", step === stepEmail ? "emailForm" : "questionnaireForm");
-      journalFlip.hidden = step === stepQuestions && !Object.hasOwn(journeyNotes, activeNote) && !typedReply.value.trim();
+      journalFlip.hidden = false;
       if (!journalSheet.inert) {
         onboardingModal.scrollTop = 0;
         if (onboardingModal.open) focusTarget.focus();
@@ -1518,9 +1508,9 @@
       return typedReply.value.trim() !== (typedAnswers[activeNote] ?? "");
     }
 
-    function noteCanContinue() {
+    function roarCanContinue() {
       return !noteIsLocked() && (Boolean(typedReply.value.trim())
-        || (!typedAnswerChanged() && Object.hasOwn(journeyNotes, activeNote)));
+        || (!typedAnswerChanged() && Boolean(journeyNotes.roar_2027)));
     }
 
     function setRecordStatus(text, error = false) {
@@ -1533,18 +1523,16 @@
       const draft = noteDrafts.get(activeNote);
       const isRoar = activeNote === "roar_2027";
       const busy = noteIsLocked();
-      const ready = noteCanContinue();
       recordNoteBtn.disabled = noteBusy;
       const hasRecording = journeyNotes[activeNote] && !Object.hasOwn(typedAnswers, activeNote);
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
       typedReply.disabled = busy;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
-      skipNoteBtn.disabled = busy;
       qBackBtn.disabled = busy || reflectionPage === 0;
-      startCallFromModalBtn.disabled = !ready;
-      journalFlip.hidden = Boolean(activeNote) && ((!hasNote && !typedReply.value.trim()) || isRoar);
-      journalFlip.disabled = activeNote ? !ready || journalSheet.inert : busy;
-      roarContinueBtn.disabled = !ready || !(journeyNotes.roar_2027 || typedReply.value.trim());
+      startCallFromModalBtn.disabled = busy;
+      journalFlip.hidden = isRoar;
+      journalFlip.disabled = busy || journalSheet.inert;
+      roarContinueBtn.disabled = !roarCanContinue();
       if (!draft) notePlayback.removeAttribute("src");
       else if (notePlayback.getAttribute("src") !== draft.url) notePlayback.src = draft.url;
       notePlayback.hidden = busy || !draft;
@@ -1832,11 +1820,14 @@
 
     questionnaireForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!journalSheet.inert && noteCanContinue() && await saveTypedDraft() && onboardingModal.open) nextReflection();
+      if (journalSheet.inert || noteIsLocked()) return;
+      const blank = !typedReply.value.trim();
+      const skip = blank && (!Object.hasOwn(journeyNotes, activeNote) || typedAnswerChanged());
+      const saved = skip ? await skipCurrentNote() : await saveTypedDraft();
+      if (saved && onboardingModal.open) nextReflection();
     });
 
-    skipNoteBtn.addEventListener("click", async () => {
-      if (noteIsLocked() || journalSheet.inert) return;
+    async function skipCurrentNote() {
       const key = activeNote;
       noteBusy = true;
       renderRecorder();
@@ -1853,19 +1844,19 @@
         noteBusy = false;
         renderRecorder();
         setRecordStatus(error.message, true);
-        return;
+        return false;
       }
       noteBusy = false;
       renderRecorder();
-      nextReflection();
-    });
+      return true;
+    }
 
     function journeyVoiceMode() {
       return Object.hasOwn(typedAnswers, "roar_2027") ? "listen" : "voice";
     }
 
     roarContinueBtn.addEventListener("click", async () => {
-      if (!noteCanContinue()) return;
+      if (!roarCanContinue()) return;
       let playbackContext;
       if (typedAnswerChanged()) {
         const Audio = window.AudioContext || window.webkitAudioContext;
