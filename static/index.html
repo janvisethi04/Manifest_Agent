@@ -141,7 +141,8 @@
     }
 
     @media (max-width: 860px) {
-      .container { grid-template-columns: 1fr; }
+      .container { grid-template-columns: 1fr; gap: 12px; }
+      .voice-panel { padding: 14px 16px; }
     }
 
     .card {
@@ -515,13 +516,22 @@
     .modal-card {
       width: 100%;
       max-width: 540px;
-      max-height: 90vh;
+      max-height: 88vh;
       overflow-y: auto;
       background: #ffffff;
       border: 1px solid var(--border);
       border-radius: 24px;
-      padding: 28px;
+      padding: 24px 28px;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+    }
+
+    .modal-actions {
+      position: sticky;
+      bottom: -24px;
+      background: #ffffff;
+      padding: 12px 0 4px;
+      border-top: 1px solid var(--border);
+      z-index: 2;
     }
 
     .modal-step-tag {
@@ -1461,8 +1471,8 @@
         if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
-        // Keep mic echo and overlap out until Hero's queued audio has finished.
-        if (heroTurnInProgress || heroPlaybackPending) return;
+        // Keep mic echo, overlap, and ambient silence out so phantom transcriptions don't trigger.
+        if (heroTurnInProgress || heroPlaybackPending || rms < 0.012) return;
 
         setOrbSpeaking(false, rms * 4.0);
         ws.send(buffer);
