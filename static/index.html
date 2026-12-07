@@ -1537,7 +1537,7 @@
       statusText.textContent = "Ready to Begin";
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
-      if (fromUser && !callCompleted && (sessionTranscript.length >= 2 || (voiceWasReady && currentEmail))) {
+      if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
         callCompleted = true;
         callBtn.disabled = true;
         callBtn.textContent = "Call Completed";
