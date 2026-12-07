@@ -712,13 +712,15 @@
         <div class="dock-box dock-input-box">
           <span class="dock-label">Name:</span>
           <input id="nameInput" type="text" placeholder="Optional" />
-          <span class="dock-label" style="border-left:1px solid var(--border); padding-left:10px;">Voice:</span>
-          <select id="voiceSelect" title="Hero's voice">
-            <option value="Aoede">Aoede (Warm)</option>
-            <option value="Puck">Puck (Friendly)</option>
-            <option value="Kore">Kore (Gentle)</option>
-            <option value="Charon">Charon (Grounded)</option>
-          </select>
+          <span style="display:none;">
+            <span class="dock-label" style="border-left:1px solid var(--border); padding-left:10px;">Voice:</span>
+            <select id="voiceSelect" title="Hero's voice">
+              <option value="Aoede">Aoede (Warm)</option>
+              <option value="Puck">Puck (Friendly)</option>
+              <option value="Kore">Kore (Gentle)</option>
+              <option value="Charon">Charon (Grounded)</option>
+            </select>
+          </span>
         </div>
         <div style="text-align:center;">
           <button id="editOnboardingBtn" type="button" class="btn-ghost" style="padding:6px 12px; font-size:0.78rem; border-radius:999px; display:none;">
