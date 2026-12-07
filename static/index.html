@@ -32,7 +32,7 @@
 
     body {
       min-height: 100vh;
-      padding: clamp(28px, 7vw, 60px) clamp(14px, 3vw, 30px) clamp(28px, 5vw, 44px);
+      padding: clamp(12px, 3svh, 34px) clamp(12px, 3vw, 30px);
       font-family: system-ui, "Segoe UI", sans-serif;
       color: var(--text);
       background: radial-gradient(ellipse at 50% 35%, #fafbff, var(--bg) 67%, #d4d9f3);
@@ -59,7 +59,7 @@
       display: grid;
       gap: 18px;
       width: 100%;
-      max-width: 800px;
+      max-width: 1190px;
       margin: 0 auto;
     }
 
@@ -77,7 +77,7 @@
       isolation: isolate;
       overflow: hidden;
       align-items: center;
-      padding: clamp(23px, 3.3vw, 28px) clamp(13px, 4vw, 35px) clamp(23px, 4vw, 35px);
+      padding: clamp(18px, 3.3svh, 28px) clamp(13px, 4vw, 35px);
       border: 1px solid #fff;
       border-radius: clamp(24px, 4vw, 35px);
       background: linear-gradient(145deg, #f9faffcf, #f2f4ffdd);
@@ -150,9 +150,9 @@
       position: relative;
       display: grid;
       place-items: center;
-      width: min(100%, clamp(222px, 45vw, 358px));
+      width: min(100%, clamp(190px, 43vw, 325px), max(174px, 36svh));
       aspect-ratio: 1;
-      margin: clamp(20px, 4.3vw, 35px) 0 clamp(23px, 4.2vw, 34px);
+      margin: clamp(14px, 3svh, 28px) 0;
     }
 
     .orb-glow,
@@ -291,7 +291,7 @@
     }
 
     #voiceSelect {
-      width: clamp(122px, 28vw, 165px);
+      width: clamp(143px, 28vw, 165px);
       min-height: 39px;
       padding: 6px 26px 6px 11px;
       appearance: none;
@@ -313,12 +313,15 @@
       outline-offset: 3px;
     }
 
-    @media (min-width: 1000px) {
-      .container:has(.chat-panel:not([hidden])) {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
-        max-width: 1200px;
-        align-items: start;
-      }
+    @media (min-width: 800px) {
+      .container { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+    }
+
+    @media (max-width: 799px) {
+      .container { max-width: 540px; gap: 12px; }
+      .voice-panel { padding-block: 14px; }
+      .orb-stage { width: min(49vw, 158px); margin-block: 12px; }
+      .status-pill { margin-top: 14px; }
     }
 
     @media (max-width: 390px) {
@@ -342,18 +345,31 @@
 
     input::placeholder { color: #94a3b8; font-weight: 400; }
 
-    /* Conversation stays out of the way until the session needs it. */
     .chat-panel {
-      padding: clamp(12px, 3vw, 22px);
       min-width: 0;
-      min-height: 260px;
-      max-height: 620px;
-      justify-content: space-between;
-      position: relative;
+      min-height: 232px;
+      height: clamp(232px, 32svh, 330px);
+      padding: clamp(12px, 2.5vw, 22px);
+      background: #fafbfff2;
+      border-color: #fff;
+    }
+
+    @media (min-width: 800px) {
+      .chat-panel { height: 100%; max-height: max(400px, calc(100svh - 2 * clamp(12px, 3svh, 34px))); }
+    }
+
+    .chat-header {
+      padding: 2px 4px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .chat-header h2 {
+      font: 400 1.75rem/1.1 "Instrument Serif", Georgia, serif;
     }
 
     .messages {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
       padding: 10px 4px 16px;
       display: flex;
@@ -364,28 +380,7 @@
     .empty-state {
       margin: auto;
       text-align: center;
-      max-width: 300px;
-      padding: 24px 12px;
-    }
-
-    .empty-icon {
-      width: 44px;
-      height: 44px;
-      margin: 0 auto 14px;
-      border-radius: 14px;
-      background: linear-gradient(135deg, #f5f3ff, #ecfeff);
-      border: 1px solid rgba(139, 92, 246, 0.14);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--indigo);
-      font-size: 1.15rem;
-    }
-
-    .empty-state h2 {
-      font-size: 1.02rem;
-      font-weight: 650;
-      margin-bottom: 6px;
+      padding: 10px 4px;
     }
 
     .empty-state p {
@@ -401,6 +396,7 @@
       font-size: 0.92rem;
       line-height: 1.5;
       white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
 
     .msg.hero {
@@ -439,6 +435,7 @@
 
     .text-form input {
       flex: 1;
+      min-width: 0;
       font-size: 0.9rem;
     }
 
@@ -446,7 +443,8 @@
       width: 38px;
       height: 38px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #06b6d4, #6366f1);
+      flex: none;
+      background: linear-gradient(115deg, #1e3a5d, #102039);
       color: #fff;
       font-size: 1rem;
       padding: 0;
@@ -459,20 +457,22 @@
     }
 
     .modal-card {
-      width: min(calc(100% - 28px), 540px);
+      width: min(calc(100% - 24px), 670px);
       max-height: 88dvh;
       margin: auto;
       overflow-y: auto;
-      background: #ffffff;
+      background: linear-gradient(145deg, #eef0ff, #fafdff 63%, #e8f3fa);
       color: var(--text);
-      border: 1px solid var(--border);
+      border: 1px solid #fff;
       border-radius: 24px;
-      padding: 24px 28px;
+      padding: clamp(15px, 4vw, 32px);
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
     }
 
     .modal-close {
-      float: right;
+      position: absolute;
+      right: 12px;
+      top: 12px;
       width: 34px;
       height: 34px;
       background: var(--surface-soft);
@@ -480,31 +480,70 @@
       font-size: 1.3rem;
     }
 
-    .modal-actions {
-      position: sticky;
-      bottom: -24px;
-      background: #ffffff;
-      padding: 12px 0 4px;
-      border-top: 1px solid var(--border);
-      z-index: 2;
+    .journal-heading {
+      text-align: center;
+      margin: 4px 23px 30px;
     }
 
-    .modal-step-tag {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 650;
-      letter-spacing: 0.04em;
-      color: var(--indigo);
-      background: #eef2ff;
-      padding: 4px 10px;
-      border-radius: 999px;
+    .journal-heading h2, .journal-cover h3 {
+      font: 400 clamp(2.15rem, 6vw, 3.5rem)/1 "Instrument Serif", Georgia, serif;
+      margin-bottom: 8px;
+    }
+
+    .journal-heading h2 em { color: var(--indigo); }
+
+    .journal-paper {
+      position: relative;
+      margin: 0 0 8px;
+      padding: clamp(22px, 5vw, 40px);
+      background: radial-gradient(#899dc42b 0.55px, transparent 0.75px) 0 0 / 6px 6px,
+        linear-gradient(125deg, #fff, #f3f7ff);
+      border: 1px solid #c8d5ed;
+      border-radius: 8px 8px 16px 16px;
+      box-shadow: 0 3px #ebeffb, 0 5px #c9d7ee, 0 9px #7994b7, 0 15px 27px #324e803a;
+    }
+
+    .journal-paper::before {
+      content: "";
+      position: absolute;
+      top: -13px;
+      inset-inline: 15px;
+      height: 24px;
+      background: radial-gradient(ellipse 5px 11px at 12px 12px, transparent 57%, #4d6c92 65% 82%, transparent 91%) left top / 24px 24px repeat-x;
+      pointer-events: none;
+    }
+
+    .journal-cover {
+      display: grid;
+      grid-template-columns: 1fr minmax(70px, 32%);
+      align-items: center;
+      gap: 12px;
+      min-height: 235px;
+    }
+
+    .journal-cover-art {
+      display: grid;
+      aspect-ratio: 0.86;
+      place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: linear-gradient(#f1f4fd88, #e6f0fbba), var(--intention-art) center / cover;
+    }
+
+    .journal-cover-art::after {
+      content: "";
+      width: 68%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--intention-art) 49.5% 48.8% / 261%;
+      box-shadow: 0 13px 23px -9px #568cc6a0;
+    }
+
+    .journal-progress {
       margin-bottom: 10px;
-    }
-
-    .modal-card h2 {
-      font-size: 1.24rem;
-      font-weight: 700;
-      margin-bottom: 6px;
+      color: var(--indigo);
+      font-size: 0.8rem;
+      font-weight: 650;
     }
 
     .modal-sub {
@@ -515,15 +554,14 @@
     }
 
     .field-group {
-      margin-bottom: 13px;
+      margin-bottom: 10px;
     }
 
     .field-group label {
       display: block;
-      font-size: 0.82rem;
-      font-weight: 600;
+      font: 400 clamp(1.4rem, 4vw, 1.9rem)/1.16 "Instrument Serif", Georgia, serif;
       color: var(--text);
-      margin-bottom: 5px;
+      margin-bottom: 9px;
     }
 
     .field-input, .field-textarea {
@@ -544,8 +582,20 @@
     }
 
     .field-textarea {
-      min-height: 60px;
+      min-height: 96px;
       resize: vertical;
+    }
+
+    @media (max-width: 799px) {
+      .text-form input, .field-input, .field-textarea { font-size: 1rem; }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .field-group[data-reflection-page]:not([hidden]) { animation: journal-turn 170ms ease-out; }
+      @keyframes journal-turn {
+        from { opacity: 0; transform: translateX(6px); }
+        to { opacity: 1; transform: translateX(0); }
+      }
     }
 
     .modal-actions {
@@ -686,12 +736,13 @@
     </section>
 
     <!-- Right: Conversation -->
-    <section id="chatPanel" class="card chat-panel" aria-label="Conversation" hidden>
-      <div id="messages" class="messages">
+    <section class="card chat-panel" aria-labelledby="chatTitle">
+      <header class="chat-header">
+        <h2 id="chatTitle">Conversation</h2>
+      </header>
+      <div id="messages" class="messages" role="log" aria-label="Transcript" tabindex="0">
         <div id="emptyState" class="empty-state">
-          <div class="empty-icon">✨</div>
-          <h2>Hero is ready to listen</h2>
-          <p>Speak or type a message below.</p>
+          <p>Your conversation will appear here.</p>
         </div>
       </div>
 
@@ -702,67 +753,74 @@
       </div>
 
       <form id="textForm" class="text-form">
-        <input id="textInput" type="text" placeholder="Type a thought or speak freely..." disabled />
-        <button id="sendBtn" type="submit" class="btn-send" disabled aria-label="Send">→</button>
+        <input id="textInput" type="text" aria-label="Message" placeholder="Type a message…" autocomplete="off" />
+        <button id="sendBtn" type="submit" class="btn-send" aria-label="Send">→</button>
       </form>
     </section>
   </main>
 
-  <!-- 2-Step Email & Questionnaire Modal -->
-  <dialog id="onboardingModal" class="modal-card" aria-label="Before your voice session">
+  <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle">
       <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
-      <!-- Step 1: Email -->
-      <div id="stepEmail">
-        <span class="modal-step-tag">STEP 1 OF 2 · YOUR PRIVATE SPACE</span>
-        <h2>Before we dream out loud</h2>
-        <p class="modal-sub">Enter your email to begin your 2027 reflection.</p>
+      <header class="journal-heading">
+        <h2 id="journalTitle">Write your <em>2027 vision.</em></h2>
+        <p class="modal-sub">Turn through five prompts to reflect and imagine what comes next.</p>
+      </header>
+
+      <div id="stepCover" class="journal-paper journal-cover">
+        <div>
+          <h3>Dear future me,</h3>
+          <p class="modal-sub">I’m making space for the life I want to create.</p>
+          <button id="openJournalBtn" class="btn-call" type="button" autofocus>Set my intention →</button>
+        </div>
+        <div class="journal-cover-art" aria-hidden="true"></div>
+      </div>
+
+      <div id="stepEmail" class="journal-paper" hidden>
         <form id="emailForm">
           <div class="field-group">
-            <label for="emailInput">Email Address</label>
-            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
-
+            <label for="emailInput">What’s your email address?</label>
+            <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" required />
           </div>
-          <div id="emailError" class="modal-error">Please enter a valid email address.</div>
-          <div class="modal-actions" style="justify-content:flex-end;">
-            <button id="emailNextBtn" type="submit" class="btn-call" style="flex:0 0 auto; padding:11px 22px;">Next →</button>
+          <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
+          <div class="modal-actions">
+            <button id="emailBackBtn" type="button" class="btn-ghost">← Back</button>
+            <button id="emailNextBtn" type="submit" class="btn-call">Next →</button>
           </div>
         </form>
       </div>
 
-      <!-- Step 2: 2026 & 2027 Questionnaire -->
-      <div id="stepQuestions" style="display:none;">
-        <span class="modal-step-tag">STEP 2 OF 2 · QUICK REFLECTION</span>
-        <h2>Share a little context for Hero</h2>
-        <p class="modal-sub">A line or two is plenty. Skip anything you’d rather talk about on the call.</p>
+      <div id="stepQuestions" class="journal-paper" hidden>
         <form id="questionnaireForm">
-          <div class="field-group">
+          <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+          <div class="field-group" data-reflection-page>
             <label for="qName">What should Hero call you?</label>
-            <input id="qName" class="field-input" type="text" placeholder="Your first name" required />
+            <input id="qName" class="field-input" type="text" placeholder="Your first name" autocomplete="given-name" required />
           </div>
-          <div class="field-group">
-            <label for="qPride2026">1. What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
+          <div class="field-group" data-reflection-page hidden>
+            <label for="qPride2026">What’s a moment from 2026 you wish you’d given yourself more credit for?</label>
             <textarea id="qPride2026" class="field-textarea" placeholder="A small win or a tough moment you got through"></textarea>
           </div>
-          <div class="field-group">
-            <label for="qMeaning2027">2. Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
+          <div class="field-group" data-reflection-page hidden>
+            <label for="qMeaning2027">Imagine a random Tuesday in 2027 and you think, “I really like my life.” What are you doing in that moment?</label>
             <textarea id="qMeaning2027" class="field-textarea" placeholder="Teaching a class, cooking with friends, or taking a slow morning walk"></textarea>
           </div>
-          <div class="field-group">
-            <label for="qFutureSelf">3. What would your 2027 self do without overthinking that you hesitate to do today?</label>
+          <div class="field-group" data-reflection-page hidden>
+            <label for="qFutureSelf">What would your 2027 self do without overthinking that you hesitate to do today?</label>
             <input id="qFutureSelf" class="field-input" type="text" placeholder="Share my work, ask for help, or make time for myself" />
           </div>
-          <div class="field-group">
-            <label for="qPeople">4. Who would you text first if something you’ve been dreaming about finally happened?</label>
+          <div class="field-group" data-reflection-page hidden>
+            <label for="qPeople">Who would you text first if something you’ve been dreaming about finally happened?</label>
             <input id="qPeople" class="field-input" type="text" placeholder="My sister, a close friend, or someone who believed in me" />
           </div>
-          <div class="field-group">
-            <label for="qNextStep">5. If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
+          <div class="field-group" data-reflection-page hidden>
+            <label for="qNextStep">If you had one free hour this week, what’s one small thing you’d do to make that future feel a little closer?</label>
             <input id="qNextStep" class="field-input" type="text" placeholder="Sketch an idea, send an invite, or book a practice session" />
           </div>
-          <div id="qError" class="modal-error">Could not save your reflection. Please try again.</div>
+          <p id="journalHint" class="modal-sub" hidden>You can leave this blank and continue.</p>
+          <div id="qError" class="modal-error" role="alert">Could not save your reflection. Please try again.</div>
           <div class="modal-actions">
             <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
-            <button id="startCallFromModalBtn" type="submit" class="btn-call" style="flex:1;">Start the Call →</button>
+            <button id="startCallFromModalBtn" type="submit" class="btn-call">Next →</button>
           </div>
         </form>
       </div>
@@ -782,16 +840,19 @@
     const orbRingInner = document.getElementById("orbRingInner");
     const waveBars = document.querySelectorAll("#wave span");
     const memoryBadge = document.getElementById("memoryBadge");
-    const chatPanel = document.getElementById("chatPanel");
     const messagesEl = document.getElementById("messages");
     const emptyState = document.getElementById("emptyState");
     const textForm = document.getElementById("textForm");
     const textInput = document.getElementById("textInput");
     const sendBtn = document.getElementById("sendBtn");
+    const quickPrompts = document.getElementById("quickPrompts");
 
     let ws = null;
     let isConnected = false;
     let isMuted = false;
+    let sessionMode = "voice";
+    let setupMode = "voice";
+    let sendDraftOnReady = false;
     let userEndedCall = false;
     let reconnectAttempts = 0;
     let reconnectTimer = null;
@@ -828,6 +889,8 @@
 
     const onboardingModal = document.getElementById("onboardingModal");
     const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
+    const stepCover = document.getElementById("stepCover");
+    const openJournalBtn = document.getElementById("openJournalBtn");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -835,6 +898,9 @@
     const emailError = document.getElementById("emailError");
     const emailNextBtn = document.getElementById("emailNextBtn");
     const questionnaireForm = document.getElementById("questionnaireForm");
+    const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")];
+    const journalProgress = document.getElementById("journalProgress");
+    const journalHint = document.getElementById("journalHint");
     const qName = document.getElementById("qName");
     const qPride2026 = document.getElementById("qPride2026");
     const qMeaning2027 = document.getElementById("qMeaning2027");
@@ -848,6 +914,33 @@
 
     const VISIT_KEY = "hero_visit_state";
     let callCompleted = false;
+    let reflectionPage = 0;
+
+    function showJournalStep(step, focusTarget) {
+      stepCover.hidden = step !== stepCover;
+      stepEmail.hidden = step !== stepEmail;
+      stepQuestions.hidden = step !== stepQuestions;
+      onboardingModal.scrollTop = 0;
+      if (onboardingModal.open) focusTarget.focus();
+    }
+
+    function showReflectionPage(index) {
+      reflectionPage = index;
+      reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
+      journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+      journalHint.hidden = index === 0;
+      startCallFromModalBtn.textContent = index < reflectionPages.length - 1
+        ? "Next →" : (setupMode === "text" ? "Start chat →" : "Start voice session →");
+      qError.style.display = "none";
+      showJournalStep(stepQuestions, reflectionPages[index].querySelector("input, textarea"));
+    }
+
+    function openSetup(mode) {
+      setupMode = mode;
+      onboardingModal.showModal();
+      if (!stepQuestions.hidden) showReflectionPage(reflectionPage);
+      else if (!stepEmail.hidden) emailInput.focus();
+    }
 
     function saveVisitState(extra = {}) {
       try {
@@ -889,6 +982,8 @@
         if (st.callCompleted) {
           callCompleted = true;
           callBtn.disabled = true;
+          textInput.disabled = true;
+          sendBtn.disabled = true;
           callLabel.textContent = "Session complete";
           callBtn.className = "btn-call";
           statusText.textContent = "Session Complete";
@@ -906,6 +1001,8 @@
     onboardingModal.addEventListener("cancel", (event) => {
       if (startCallFromModalBtn.disabled) event.preventDefault();
     });
+    openJournalBtn.addEventListener("click", () => showJournalStep(stepEmail, emailInput));
+    document.getElementById("emailBackBtn").addEventListener("click", () => showJournalStep(stepCover, openJournalBtn));
 
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
@@ -913,6 +1010,7 @@
       callCompleted = false;
       onboardingComplete = false;
       voiceCallId = null;
+      currentEmail = "";
       currentName = "";
       sessionTranscript = [];
       messagesEl.innerHTML = "";
@@ -920,22 +1018,22 @@
         emptyState.style.display = "block";
         messagesEl.appendChild(emptyState);
       }
-      chatPanel.hidden = true;
+      textInput.value = "";
+      textInput.disabled = false;
+      sendBtn.disabled = false;
       memoryBadge.style.display = "none";
       callBtn.disabled = false;
       callLabel.textContent = "Start voice session";
       callBtn.className = "btn-call";
       statusText.textContent = "Ready to set an intention";
       editOnboardingBtn.hidden = true;
-      stepEmail.style.display = "block";
-      stepQuestions.style.display = "none";
-      onboardingModal.showModal();
+      showJournalStep(stepCover, openJournalBtn);
+      openSetup("voice");
     });
 
     qBackBtn.addEventListener("click", () => {
-      stepQuestions.style.display = "none";
-      stepEmail.style.display = "block";
-      emailInput.focus();
+      if (reflectionPage > 0) showReflectionPage(reflectionPage - 1);
+      else showJournalStep(stepEmail, emailInput);
     });
 
     emailForm.addEventListener("submit", async (e) => {
@@ -944,6 +1042,10 @@
       const email = emailInput.value.trim().toLowerCase();
       if (!email || !email.includes("@")) {
         emailError.style.display = "block";
+        return;
+      }
+      if (currentEmail === email) {
+        showReflectionPage(0);
         return;
       }
       currentEmail = email;
@@ -969,9 +1071,7 @@
       } catch (_) {}
       emailNextBtn.disabled = false;
       emailNextBtn.textContent = "Next →";
-      stepEmail.style.display = "none";
-      stepQuestions.style.display = "block";
-      if (onboardingModal.open) qName.focus();
+      if (!stepEmail.hidden) showReflectionPage(0);
     });
 
     questionnaireForm.addEventListener("submit", async (e) => {
@@ -979,13 +1079,19 @@
       qError.style.display = "none";
       const userName = qName.value.trim();
       if (!userName) {
+        showReflectionPage(0);
         qError.textContent = "Please enter your name.";
         qError.style.display = "block";
         return;
       }
+      if (reflectionPage < reflectionPages.length - 1) {
+        showReflectionPage(reflectionPage + 1);
+        return;
+      }
       startCallFromModalBtn.disabled = true;
       closeOnboardingBtn.disabled = true;
-      startCallFromModalBtn.textContent = "Starting Call...";
+      qBackBtn.disabled = true;
+      startCallFromModalBtn.textContent = "Saving…";
 
       try {
         const res = await fetch("/api/onboarding", {
@@ -1009,18 +1115,19 @@
         callCompleted = false;
         saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
         onboardingModal.close();
-        startCall();
+        startCall(setupMode);
       } catch (err) {
+        qError.textContent = "Could not save your reflection. Please try again.";
         qError.style.display = "block";
       } finally {
         startCallFromModalBtn.disabled = false;
         closeOnboardingBtn.disabled = false;
-        startCallFromModalBtn.textContent = "Start the Call →";
+        qBackBtn.disabled = false;
+        startCallFromModalBtn.textContent = setupMode === "text" ? "Start chat →" : "Start voice session →";
       }
     });
 
     function hideEmpty() {
-      chatPanel.hidden = false;
       if (emptyState) emptyState.style.display = "none";
     }
 
@@ -1166,12 +1273,12 @@
         if (voiceReconnecting) {
           statusText.textContent = "Reconnecting Hero…";
         } else if (awaitingGreeting) {
-          statusText.textContent = "Hero is Greeting...";
+          statusText.textContent = "Hero is greeting…";
         } else if (heroTurnInProgress || heroPlaybackPending) {
-          statusText.textContent = "Hero is Speaking";
+          statusText.textContent = sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking";
         } else {
           statusText.textContent = isConnected
-            ? (isMuted ? "Mic Muted" : "Listening")
+            ? (sessionMode === "text" ? "Chat is live" : (isMuted ? "Mic Muted" : "Listening"))
             : "Ready to set an intention";
         }
       }
@@ -1460,6 +1567,7 @@
         voiceCallId = null;
       }
       isConnected = false;
+      sendDraftOnReady = false;
       awaitingGreeting = false;
       voiceReconnecting = false;
       stopPlayback();
@@ -1496,14 +1604,19 @@
       callLabel.textContent = voiceCallId && voiceWasReady ? "Resume session" : "Start voice session";
       callBtn.className = "btn-call";
       muteBtn.disabled = true;
-      textInput.disabled = true;
-      sendBtn.disabled = true;
+      isMuted = false;
+      muteLabel.textContent = "Mute";
+      quickPrompts.style.display = "none";
+      textInput.disabled = callCompleted;
+      sendBtn.disabled = callCompleted;
       voiceSelect.disabled = Boolean(voiceCallId && voiceWasReady);
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
       if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
         callCompleted = true;
         callBtn.disabled = true;
+        textInput.disabled = true;
+        sendBtn.disabled = true;
         callLabel.textContent = "Session complete";
         statusText.textContent = "Session Complete";
         editOnboardingBtn.hidden = false;
@@ -1567,7 +1680,7 @@
           if (event.data.byteLength) {
             receivedReplyAudio = true;
             heroTurnInProgress = true;
-            heroPlaybackPending = true;
+            heroPlaybackPending = Boolean(playerNode);
             playbackRevision++;
           }
           playPcm24k(event.data);
@@ -1583,22 +1696,22 @@
           callBtn.disabled = false;
           callLabel.textContent = "End session";
           callBtn.className = "btn-end";
-          muteBtn.disabled = false;
+          muteBtn.disabled = sessionMode !== "voice";
           textInput.disabled = false;
-          sendBtn.disabled = false;
-          chatPanel.hidden = false;
-          const qp = document.getElementById("quickPrompts");
-          if (qp && sessionTranscript.length <= 1) qp.style.display = "flex";
+          sendBtn.disabled = sendDraftOnReady && awaitingGreeting;
+          if (!sendDraftOnReady && sessionTranscript.length <= 1) quickPrompts.style.display = "flex";
           voiceSelect.disabled = true;
           statusPill.classList.add("live");
           setOrbSpeaking(false);
           scheduleCallClose(socket);
+          if (sendDraftOnReady && !awaitingGreeting) sendInitialDraft();
         } else if (msg.type === "transcript") {
           if (msg.role === "user") {
             awaitingReply = true;
             receivedReplyAudio = false;
           } else if (msg.role === "hero") {
             heroTurnInProgress = true;
+            if (sessionMode === "text") setOrbSpeaking(false);
           }
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
@@ -1626,6 +1739,7 @@
           }
           awaitingGreeting = false;
           setOrbSpeaking(isHeroSpeaking);
+          if (sendDraftOnReady) sendInitialDraft();
         } else if (msg.type === "voice_idle" || msg.type === "voice_reconnecting") {
           awaitingGreeting = false;
           voiceReconnecting = msg.type === "voice_reconnecting";
@@ -1663,8 +1777,8 @@
         }
         if (!userEndedCall) {
           addSystemMsg(voiceWasReady
-            ? "Connection closed. Select Resume Call to pick up where you left off."
-            : "Connection closed. Please click Start Voice Call again.");
+            ? "Connection closed. Resume the session or send a message to reconnect."
+            : "Connection closed. Start a voice session or try sending your message again.");
         }
         stopCall(false);
       };
@@ -1674,7 +1788,9 @@
       };
     }
 
-    async function startCall() {
+    async function startCall(mode = "voice", sendDraft = mode === "text") {
+      sessionMode = mode;
+      sendDraftOnReady = sendDraft;
       userEndedCall = false;
       reconnectAttempts = 0;
       if (!voiceCallId || !voiceWasReady) {
@@ -1685,17 +1801,24 @@
         awaitingReply = false;
         receivedReplyAudio = false;
         sessionTranscript = [];
+        activeBubble = { role: null, el: null };
         callTurnCount = 0;
       }
       callBtn.disabled = true;
-      statusText.textContent = "Connecting...";
+      sendBtn.disabled = true;
+      statusText.textContent = "Connecting…";
+
+      if (mode === "text") {
+        connectWebSocket();
+        return;
+      }
 
       try {
         await initPlayer();
         await startMicCapture();
       } catch (err) {
         stopCall(false);
-        addSystemMsg("Mic permission denied or unavailable. Please allow microphone access.");
+        addSystemMsg("Microphone unavailable. You can still type a message to start a chat.");
         callBtn.disabled = false;
         statusText.textContent = "Mic Error";
         return;
@@ -1706,8 +1829,8 @@
 
     callBtn.addEventListener("click", () => {
       if (ws) stopCall();
-      else if (!onboardingComplete) onboardingModal.showModal();
-      else if (!callCompleted) startCall();
+      else if (!onboardingComplete) openSetup("voice");
+      else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : "voice", false);
     });
 
     restoreVisitState();
@@ -1723,19 +1846,16 @@
 
     document.querySelectorAll(".quick-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
-        if (textInput.disabled) return;
+        if (sendBtn.disabled) return;
         textInput.value = chip.textContent;
-        document.getElementById("quickPrompts").style.display = "none";
         textForm.requestSubmit();
       });
     });
 
-    textForm.addEventListener("submit", (e) => {
-      const qp = document.getElementById("quickPrompts");
-      if (qp) qp.style.display = "none";
-      e.preventDefault();
+    function sendTextDraft() {
       const text = textInput.value.trim();
-      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!text || !isConnected || ws?.readyState !== WebSocket.OPEN) return;
+      quickPrompts.style.display = "none";
       stopPlayback();
       activeBubble = { role: null, el: null };
       appendTranscript("user", text);
@@ -1744,6 +1864,21 @@
       activeBubble = { role: null, el: null };
       ws.send(JSON.stringify({ type: "text", text }));
       textInput.value = "";
+    }
+
+    function sendInitialDraft() {
+      sendDraftOnReady = false;
+      sendBtn.disabled = false;
+      sendTextDraft();
+      textInput.focus({ preventScroll: true });
+    }
+
+    textForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!textInput.value.trim() || sendBtn.disabled || callCompleted) return;
+      if (isConnected) sendTextDraft();
+      else if (!onboardingComplete) openSetup("text");
+      else if (!ws) startCall("text");
     });
   </script>
 </body>
