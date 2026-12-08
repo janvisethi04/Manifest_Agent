@@ -191,3 +191,21 @@ For release measurements, record model/revision, device/browser, connection, col
 - **Recommendation engine (`resource_catalog.json`, `recommendations.py`, `server.py`):** Expanded catalog from 4 to 16 verified public resources across GitHub repositories, agentic systems, AI tools, prompt collections, practical workflows, learning resources, Instagram/LinkedIn guides, business/entrepreneurship, communication, personal development, books, and nontechnical frameworks. Added skill-level, constraint, privacy-exclusion, deduplication, and `why_it_fits` matching, and connected `constraints` and `privacy_exclusions` from `board_data["editorial"]` in `server.py`.
 - **Mirror Card & Three Doors (`frontend/app/board/card.tsx`):** Updated the Three Doors beneath the Mirror Card to surface recommendation counts and `why_it_fits` explanations, and explicit safe unavailable states for Voice Coach and Daily Practice pending approved specifications.
 - **Remaining external dependencies:** Approved Character Economics methodology, Daily Practice (Flowing Indian & Ethos) and Voice Coach specifications, partner context (Ethos, Flowing Indian, Qubit, Converse AI), delivery SLA (24h vs 7-day), conversation cutoff/grace policy, optional July magician joke, surprise mechanism, and real-device/human/provider acceptance gates.
+
+
+### Local acceptance & Python 3.15 runtime compatibility (`c904947` → local `staging`)
+
+- **Confirmed local runtime:** `pythoncore-3.15-64` (no Python 3.12 installed locally).
+- **Passed locally:**
+  - `npx.cmd tsc --noEmit` (0 errors)
+  - `npm.cmd run build` (Next.js static export)
+  - `node scripts/verify-parity.cjs next` (`81 ms` synthetic browser output)
+  - `node scripts/verify-parity.cjs legacy` (`147 ms` synthetic browser output)
+  - `node scripts/verify-same-origin.cjs http://127.0.0.1:8769` (HTTP-only owner cookie, `/journey-runtime.js` 404, 401/403 isolation, `/legacy` rollback)
+  - `recommendations.py` (16-resource catalog, `support_matches` weight `3`, `excluded_topics` privacy filtering, `constraints=['nontechnical']`, deduplication)
+  - `test_miro_board`: `BoardConversationTests` and `MiroPublicationTests` passed after `support_matches` weight fix (`c904947`).
+- **Hung on Windows Python 3.15:**
+  - `test_miro_board.PostCallBoardTests.test_concurrent_and_repeated_requests_reuse_the_same_miro_board` (`TestClient` / `anyio` hang)
+  - `test_private_delivery.PrivateDeliveryTests.test_board_and_assets_are_browser_owned_even_with_same_email` (`TestClient` / `anyio` hang)
+  - `test_voice_session.SpokenProbeTests.test_audio_without_transcript_is_a_reply` (`IsolatedAsyncioTestCase` hang)
+- **External credentials in local environment:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, `MIRO_ACCESS_TOKEN`, `RESEND_API_KEY` are all `False` (unconfigured).
