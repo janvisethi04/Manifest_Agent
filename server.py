@@ -416,7 +416,8 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-synthesis-v13", allow_miro, profile.get("user_name"), profile.get("questionnaire"), transcript]
+    persist_profile = profile_snapshot is None
+    inputs = ["board-synthesis-v14", allow_miro, persist_profile, profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint
@@ -437,7 +438,8 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
         task_key = (user_id, fingerprint)
         task = board_tasks.get(task_key)
         if task is None:
-            task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint, allow_miro=allow_miro))
+            task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint,
+                                                      allow_miro=allow_miro, persist_profile=persist_profile))
             board_tasks[task_key] = task
             task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
         result = await asyncio.shield(task)
@@ -446,7 +448,8 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
 
 
 async def _publish_board(
-    user_id: str, profile: Dict[str, Any], transcript: List[Dict[str, str]], fingerprint: str, *, allow_miro: bool
+    user_id: str, profile: Dict[str, Any], transcript: List[Dict[str, str]], fingerprint: str, *, allow_miro: bool,
+    persist_profile: bool
 ) -> Dict[str, Any]:
     board_data = await asyncio.to_thread(
         extract_manifestation_board,
@@ -477,9 +480,10 @@ async def _publish_board(
             logger.warning("Miro board creation failed: %s", exc)
             miro_error = "Could not publish the editable board to Miro."
 
-    save_board_result(
-        user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors, miro_illustrated_images
-    )
+    if persist_profile:
+        save_board_result(
+            user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors, miro_illustrated_images
+        )
     return {
         "status": "ok",
         "board_data": board_data,

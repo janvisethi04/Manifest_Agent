@@ -147,6 +147,26 @@ class PrivateDeliveryTests(unittest.TestCase):
                          {"status": "failed", "delivery_status": "withheld"})
         self.assertIsNone(board_jobs.claim_job(mail=True))
 
+    def test_correction_during_synthesis_does_not_cache_or_publish_stale_result(self):
+        transcript = [{"role": "user", "text": "I want to teach pottery."}]
+        memory.save_voice_progress(self.profile, self.call, 1, transcript, completed=True)
+        snapshot = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, snapshot)
+        job = board_jobs.claim_job()
+
+        def synthesize(*args):
+            memory.save_journey_note(self.profile, "roar_2027", "Please leave pottery off my board.", typed=True)
+            return {"generation_mode": "fallback", "movie_scene": "Teaching pottery."}
+
+        with patch.object(server, "extract_manifestation_board", side_effect=synthesize), patch.object(
+            server, "generate_board_photos"
+        ) as photos:
+            asyncio.run(server.process_board_job(job))
+        self.assertIsNone(memory.load_user_memory(self.profile)["board_data"])
+        self.assertEqual(board_jobs.read(self.profile, self.call),
+                         {"status": "failed", "delivery_status": "withheld"})
+        photos.assert_not_called()
+
     def test_updated_reflection_withholds_ready_preview_and_photo(self):
         trusted = [{"role": "user", "text": "A photography studio."}]
         memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)

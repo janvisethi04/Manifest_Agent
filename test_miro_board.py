@@ -202,6 +202,26 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_editorial_evidence_uses_corrected_user_turns_and_clean_calendar_sources(self):
+        profile = {"questionnaire": {
+            "pride_before_july": "I completed a course.",
+            "pride_after_july": "I helped three beginners.",
+            "roar_2027": "I want to create a painting studio.",
+        }}
+        transcript = [
+            {"role": "hero", "text": "You were a famous painter."},
+            {"role": "user", "text": "Actually, I want to teach pottery. I need a mentor."},
+            {"role": "user", "text": "My board quote is Make room to learn."},
+        ]
+        evidence = miro_board.extract_manifestation_board("", profile, transcript)["evidence"]
+        self.assertEqual(evidence["sections"]["proud_before_july"]["sources"],
+                         [{"kind": "calendar", "prompt": "pride_before_july"}])
+        self.assertEqual(evidence["sections"]["2027_goal"],
+                         {"text": "teach pottery", "sources": [{"kind": "user_turn", "turn": 1}]})
+        self.assertEqual(evidence["sections"]["user_quote"]["text"], "Make room to learn")
+        self.assertEqual(evidence["support_assessment"]["pathway"], "additional_support_requested")
+        self.assertNotIn("famous painter", str(evidence))
+
     def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
         profile = {"user_name": "Maya", "questionnaire": {
             "meaning_2027": "A road trip with my family.",

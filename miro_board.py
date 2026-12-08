@@ -9,6 +9,7 @@ import re
 from time import monotonic
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
+from board_evidence import editorial_evidence
 
 import requests
 from google import genai
@@ -247,10 +248,11 @@ def extract_manifestation_board(
 
     # The board is evidence about the user, so the agent's suggestions and interpretations
     # are not source material for personal facts.
-    user_turns = [
-        turn["text"] for turn in transcript
+    indexed_user_turns = [
+        (index, turn["text"]) for index, turn in enumerate(transcript)
         if turn.get("role") == "user" and turn.get("text")
     ]
+    user_turns = [text for _, text in indexed_user_turns]
     privacy = board_privacy(questionnaire, user_turns)
     if privacy.unresolved_exclusion:
         return {"generation_mode": "privacy_hold", "user_name": "Your", "facets": {}}
@@ -339,6 +341,18 @@ def extract_manifestation_board(
         key: "" if key in skipped_facets else _usable_board_detail(value, 145)
         for key, value in fallback["facets"].items()
     }
+    fallback["evidence"] = editorial_evidence(
+        questionnaire,
+        [(index, text) for (index, _), text in zip(indexed_user_turns, user_turns)],
+        {
+            "vision": fallback["movie_scene"],
+            "2027_goal": fallback["facets"]["meaning_and_horizon"],
+            "future_identity": character_name,
+            "grounding": fallback["grounding_story"],
+            "user_quote": explicit_affirmation,
+            "agreed_first_step": stated_step,
+        },
+    )
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
     # personal context to the model and use the conservative board.
@@ -421,6 +435,7 @@ def extract_manifestation_board(
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
                     "editorial": fallback["editorial"],
+                    "evidence": fallback["evidence"],
                     "generation_mode": "model",
                     "generation_model": model,
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
