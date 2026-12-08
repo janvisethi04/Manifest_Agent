@@ -12,6 +12,7 @@ _DECLINE = re.compile(r"\b(?:let['’]s skip|i['’]d rather not|don['’]t want
 _PRIVACY = re.compile(r"\b(?:leave|keep|remove|hide|don['’]t (?:put|include|mention|share)).{0,120}\bboard\b", re.I)
 _GOAL = re.compile(r"\b(?:i want to|my (?:dream|goal) is|i hope to|i(?:'d| would) like to|mera sapna|main chaht[ai])\b", re.I)
 _HELP = re.compile(r"\b(?:can you help|how (?:can|should) i|where do i start|i need help|mujhe madad)\b", re.I)
+_PREFERENCE = re.compile(r"\b(?:i prefer|i(?:'d| would) rather|i work best|my preference is|mujhe .{1,60} pasand hai)\b", re.I)
 _SUGGESTION = re.compile(r"\b(?:you could|you might try|one step would be|we could start)\b", re.I)
 _PRIDE = re.compile(r"\b(?:i(?:'m| am| was) proud|meant a lot to me|i was glad i)\b", re.I)
 _MEANING = re.compile(r"\b(?:it matters(?: to me)? because|i care about|because i (?:want|hope))\b", re.I)
@@ -99,6 +100,8 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
                 evidence.append({"kind": "goal", "turn": index, "quote": text[:350]})
             if _HELP.search(text):
                 evidence.append({"kind": "help_requested", "turn": index, "quote": text[:350]})
+            if _PREFERENCE.search(text):
+                evidence.append({"kind": "preference", "turn": index, "quote": text[:350]})
     if completed and objectives["close_on_user_or_deadline"]["state"] == "open":
         objectives["close_on_user_or_deadline"] = {"state": "session_completed"}
     return {
@@ -121,6 +124,12 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
         "latest_corrections": context["latest_corrections"][-2:],
         "declined_topics": context["declined_topics"][-2:],
         "privacy_requests": context["privacy_requests"][-2:],
+        "latest_goals": [item["quote"] for item in context["turn_evidence"] if item["kind"] == "goal"][-2:],
+        "latest_preferences": [item["quote"] for item in context["turn_evidence"] if item["kind"] == "preference"][-2:],
         "offers_already_made": [item["quote"] for item in context["turn_evidence"]
                                 if item["kind"] == "suggestion_offered"][-2:],
     }
+
+
+def needs_spoken_context_refresh(text: str) -> bool:
+    return any(pattern.search(text) for pattern in (_CORRECTION, _DECLINE, _PRIVACY, _PREFERENCE, _GOAL))

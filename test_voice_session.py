@@ -344,6 +344,47 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertIn("Actually, I want to teach pottery.", session.content_parts[2][1])
         self.assertEqual(len(session.content_parts[3]), 1)
 
+    def test_spoken_correction_queues_context_on_same_live_session_without_triggering_a_turn(self):
+        received = Event()
+
+        class SpokenSession(LiveSession):
+            async def send_client_content(self, *, turns, turn_complete):
+                if turn_complete:
+                    await super().send_client_content(turns=turns, turn_complete=turn_complete)
+                else:
+                    self.content_parts.append([part.text for part in turns.parts])
+                    received.set()
+
+            async def send_realtime_input(self, **kwargs):
+                self.responses.put_nowait(types.LiveServerMessage(server_content=types.LiveServerContent(
+                    input_transcription=types.Transcription(text="Actually, I want to build an AI education platform."),
+                    output_transcription=types.Transcription(text="I hear the change."),
+                    turn_complete=True,
+                )))
+
+        session = SpokenSession()
+        opener = AsyncMock(return_value=(None, session, "gemini-3.8-live"))
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "test-key"), patch.object(
+            server, "open_live_session", opener
+        ), patch.object(server, "save_session_and_summarize"):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config"})
+                ws.receive_json()
+                ws.receive_json()
+                ws.receive_bytes()
+                ws.receive_json()
+                ws.send_bytes(b"\x01\x00")
+                self.assertEqual(ws.receive_json()["role"], "user")
+                self.assertEqual(ws.receive_json()["role"], "hero")
+                self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                self.assertTrue(received.wait(2))
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+        self.assertEqual(opener.await_count, 1)
+        self.assertEqual(len(session.prompts), 1)
+        self.assertIn("AI education platform", session.content_parts[-1][0])
+
     def test_browser_playback_receipt_annotates_only_the_matching_completed_turn(self):
         call_id = str(uuid4())
         session = LiveSession()
