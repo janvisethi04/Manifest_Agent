@@ -26,6 +26,19 @@ Execution baseline verified on 8 December 2026. Render reported `48858d5299005c2
 
 Email Entry → Quiet Reflection → Calendar → Goethe Quote → Reverse Timeline → user-completed Roar → future-perspective HERO → Time Compression → approved Character Economics → Builder and Dreamer → evidence-based support → personalized Mirror Card → Voice Coach, Recommendations and Daily Practice → premium photorealistic board → private recipient-specific view-only Miro access → verified email delivery. Preserve accessibility, reduced motion, typed entry, calendar skip, transcript access, early exit and partial conversation handling. Enable business destinations after approval and operational verification.
 
+## Second batch checkpoint
+
+| Change | Evidence and remaining verification |
+| --- | --- |
+| Server-owned HERO timer (`e1b3ff1`) | The owner profile stores the call deadline and the once-only wrap claim. Default duration remains nine minutes with a 35-second wrap window. A mocked reconnect test verifies the original deadline and server expiry. This retains the existing hard-stop behaviour while the production grace and hard-cutoff policy awaits approval. |
+| Transcript evidence (`bab8bfe`) | Corrections, goals, help requests, privacy exclusions, suggestions and possible repeated priming intents now have source-turn references. A regression test covers paraphrased name questions, a correction and excluding interrupted suggestions. Intent matching remains bounded and rule-based. Real active-session semantic prevention and live context-update validation remain open. |
+| Typed React priming email (`ab7b5fc`) | The candidate renders and submits the email entry via React and a typed same-origin API client. The legacy runtime owns the current page transition, calendar, Roar and call. The original HTML remains recoverable. Local production export and Chrome fixtures pass the email failure/retry and full existing flow in both frontends. Real Safari and hosted Next.js authentication parity remain open. |
+| Browser audio instrumentation (`2a31f69`) | Opt-in `?voiceMetrics=1` emits local events using the AudioWorklet's rendered frames and the browser output timestamp. The two local synthetic text-to-audio fixtures reported 57 ms for legacy and 60 ms for the Next.js candidate. Their WebSocket and audio response were mocked. These single samples exercise the measurement path. Captured mic RMS is a voiced-block/onset estimate. Real audible voice and barge-in percentiles, device calibration and recorded speech quality remain open. |
+
+The combined local suite passed 45 tests before deployment. For the spoken release matrix, start with at least 20 diverse multi-turn scenarios, 200 first-audio-output measurements, 100 interruption measurements, 20 long Roar recordings and 30 reconnect/recovery checks. Label the input/output clocks, device and failure counts, and adjust sampling based on observed variability.
+
+The timing change adds a field to existing profile JSON; the original client remains compatible with the fallback browser timer on older servers. To roll back application code on staging, revert the second-batch commits without resetting branch history. Use the pre-migration checkpoint for the legacy frontend. Preserve current profiles, job state and provider identifiers throughout recovery.
+
 ## Requirement traceability
 
 | Requirement | Implementation | Evidence or release gate |
