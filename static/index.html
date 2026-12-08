@@ -941,15 +941,17 @@
 
     .record-status:empty { display: none; }
 
-    @media (max-height: 900px), (max-width: 520px) {
-      .modal-card.priming-stage { padding: clamp(12px, 2.5dvh, 22px); }
-      .priming-stage .journal-heading { margin: 2px 24px 10px; }
-      .priming-stage .journal-heading h2 { font-size: clamp(1.8rem, 5dvh, 2.65rem); margin-bottom: 0; }
-      .priming-stage .journal-calendar { padding-block: 31px 18px; }
-      .priming-stage .journal-calendar::before { inset-block: 31px 6px; }
-      .priming-stage .journal-rings { top: 17px; }
-      .priming-stage .journal-flip { font-size: 1.1rem; }
-      .priming-stage .journal-sheet { min-height: 0; padding: clamp(12px, 2.5dvh, 24px); }
+    @media (min-width: 521px) {
+      .modal-card.priming-stage:has(.journal-calendar:not([hidden]) #stepQuestions:not([hidden])) {
+        min-height: min(670px, calc(100dvh - 20px));
+      }
+    }
+
+    @media (max-height: 860px), (max-width: 520px) {
+      .priming-stage .journal-calendar { padding-block: 34px 22px; }
+      .priming-stage .journal-calendar::before { inset-block: 34px 10px; }
+      .priming-stage .journal-rings { top: 20px; }
+      .priming-stage .journal-sheet { min-height: 0; padding: clamp(13px, 3dvh, 28px); }
       .priming-stage .journal-progress, .priming-stage .reflection-period { margin-bottom: 5px; }
       .priming-stage .reflection-period { font-size: 1.35rem; }
       .priming-stage .priming-title { font-size: clamp(1.55rem, 4.5dvh, 2.25rem); margin-bottom: 7px; }
@@ -962,10 +964,22 @@
     }
 
     @media (max-width: 360px) {
-      .modal-card.priming-stage { padding-block: 8px; }
-      .priming-stage .journal-heading { margin-bottom: 6px; }
-      .priming-stage .journal-calendar { --calendar-right: 17px; padding-bottom: 12px; }
+      .priming-stage .journal-calendar { --calendar-right: 17px; padding-block: 29px 12px; }
+      .priming-stage .journal-calendar::before { inset-block: 29px 6px; }
+      .priming-stage .journal-rings { top: 15px; }
       .priming-stage .journal-sheet { padding: 10px; }
+    }
+
+    @media (max-height: 620px) {
+      .priming-stage .journal-calendar { padding-bottom: 12px; }
+      .priming-stage .journal-sheet { padding-block: 8px; }
+      .priming-stage #stepQuestions .modal-sub { margin-bottom: 5px; }
+      .priming-stage #stepQuestions .field-textarea { height: 56px; min-height: 56px; }
+    }
+
+    @media (max-width: 360px) and (max-height: 620px) {
+      .priming-stage .journal-calendar { padding-bottom: 8px; }
+      .priming-stage .reflection-period { margin-bottom: 3px; }
     }
 
     .btn-ghost {
