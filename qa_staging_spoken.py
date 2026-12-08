@@ -159,8 +159,11 @@ async def run_batch(fixtures, directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=20)
+    parser.add_argument("--offset", type=int, default=0, help="Start at this fixture index.")
     args = parser.parse_args()
-    selected = FIXTURES[:max(1, args.count)]
+    if args.offset < 0 or args.offset >= len(FIXTURES) or args.count < 1:
+        parser.error("Select a positive count and a valid fixture offset.")
+    selected = FIXTURES[args.offset:args.offset + args.count]
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         synthesize(selected, directory)
