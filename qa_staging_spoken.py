@@ -134,7 +134,7 @@ async def spoken_reply(socket, file, call_id, turn):
 async def run_case(index, fixture, directory):
     name, dream, *turns = fixture
     client = await asyncio.to_thread(prepare, {"roar_2027": dream})
-    record_roar = 2 <= index <= 4
+    record_roar = name in {"Janvi synthetic", "Rahul synthetic", "John synthetic"}
     if record_roar:
         response = await asyncio.to_thread(
             client.put, BASE + "/api/journey/notes/roar_2027",

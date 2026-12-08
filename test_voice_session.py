@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -14,6 +15,35 @@ import journey
 import memory
 import server
 from board_consent import chosen_character_name
+from qa_staging_spoken import SpokenProbeError, spoken_reply
+
+
+class SpokenProbeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.fixture = Path(directory) / "synthetic.wav"
+        with wave.open(str(self.fixture), "wb") as output:
+            output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            output.writeframes(b"\0\0")
+
+    async def test_audio_without_transcript_is_a_reply(self):
+        socket = AsyncMock()
+        socket.recv.side_effect = [b"\x01\x00", '{"type":"turn_complete"}']
+        reply = await spoken_reply(socket, self.fixture, "synthetic-call", 2)
+        self.assertEqual(reply["reply"], "")
+        self.assertEqual(reply["signals"]["audio_frames"], 1)
+        self.assertEqual(reply["signals"]["hero_transcripts"], 0)
+        socket.send.assert_any_await('{"type":"audio_stream_end"}')
+
+    async def test_timeout_keeps_phase_and_signal_counts(self):
+        socket = AsyncMock()
+        socket.recv.side_effect = [b"\x01\x00", TimeoutError()]
+        with self.assertRaises(SpokenProbeError) as failure:
+            await spoken_reply(socket, self.fixture, "synthetic-call", 3)
+        self.assertEqual(failure.exception.phase, "spoken_turn_3")
+        self.assertEqual(failure.exception.call_id, "synthetic-call")
+        self.assertEqual(failure.exception.observations["audio_frames"], 1)
+        self.assertEqual(failure.exception.observations["provider_turn_complete"], 0)
 
 
 class LiveSession:
