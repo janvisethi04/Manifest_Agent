@@ -307,6 +307,19 @@ class VoiceRecoveryTests(unittest.TestCase):
         config = server.with_voice_history(server.build_live_config(), history)
         self.assertNotIn("Path Maker", config.system_instruction.parts[-1].text)
 
+    def test_context_links_corrected_goals_and_covered_question_intents_to_source_turns(self):
+        history = [
+            {"role": "user", "text": "Actually, I want to offer pottery lessons. Can you help me start?"},
+            {"role": "hero", "text": "What name do you go by? You could start with one class."},
+            {"role": "hero", "text": "You might try a second option.", "interrupted": True},
+            {"role": "user", "text": "Don't include my old address in the board."},
+        ]
+        evidence = server.conversation_context({"name": False}, history)["turn_evidence"]
+        self.assertEqual([(item["kind"], item["turn"]) for item in evidence], [
+            ("correction", 0), ("goal", 0), ("help_requested", 0),
+            ("possible_repeated_intent", 1), ("suggestion_offered", 1), ("privacy", 3),
+        ])
+
     def test_provider_interruption_marks_incomplete_transcript_before_saving(self):
         class InterruptedSession(LiveSession):
             async def send_client_content(self, *, turns, turn_complete):
