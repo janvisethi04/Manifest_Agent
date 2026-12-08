@@ -521,17 +521,6 @@
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
     }
 
-    .modal-close {
-      position: absolute;
-      right: 12px;
-      top: 12px;
-      width: 34px;
-      height: 34px;
-      background: var(--surface-soft);
-      color: var(--text);
-      font-size: 1.3rem;
-    }
-
     .journal-heading {
       text-align: center;
       margin: 4px 23px 16px;
@@ -807,7 +796,6 @@
       border-color: #526188;
     }
     .priming-stage .journal-heading .modal-sub { color: #d9e6ff; }
-    .priming-stage .modal-close { z-index: 6; }
     .priming-stage .journal-calendar { color: var(--text); }
     .roar-stage {
       position: relative;
@@ -1013,7 +1001,7 @@
     </symbol>
   </svg>
 
-  <main class="container">
+  <main id="heroExperience" class="container" hidden inert>
     <section class="card voice-panel" aria-labelledby="voiceTitle">
       <header class="voice-intro">
         <h1 id="voiceTitle"><span class="brand-orb" aria-hidden="true"></span>Speak It Into Being</h1>
@@ -1094,8 +1082,7 @@
     </section>
   </main>
 
-  <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle">
-      <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
+  <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle" closedby="none">
       <header id="journalHeading" class="journal-heading" hidden>
         <h2 id="journalTitle">Your 2027 vision</h2>
         <button id="verifyEmailBtn" class="btn-ghost" type="button" hidden>Send email verification link</button>
@@ -1262,7 +1249,7 @@
     let sessionTranscript = [];
 
     const onboardingModal = document.getElementById("onboardingModal");
-    const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
+    const heroExperience = document.getElementById("heroExperience");
     const journalSheet = document.getElementById("journalSheet");
     const journalStack = journalSheet.parentElement;
     const journalFlip = document.getElementById("journalFlip");
@@ -1436,6 +1423,12 @@
       else if (!stepEmail.hidden && journeyTransition.hidden) emailInput.focus();
     }
 
+    function setOnboardingComplete(complete) {
+      onboardingComplete = complete;
+      heroExperience.hidden = !complete;
+      heroExperience.inert = !complete;
+    }
+
     function saveVisitState(extra = {}) {
       try {
         const prev = JSON.parse(sessionStorage.getItem(VISIT_KEY) || "{}");
@@ -1459,7 +1452,7 @@
 
         currentEmail = st.email;
         currentName = st.userName || "";
-        onboardingComplete = true;
+        setOnboardingComplete(true);
 
         if (Array.isArray(st.transcript) && st.transcript.length > 0) {
           hideEmpty();
@@ -1746,16 +1739,14 @@
       return showJourneyTransition();
     }
 
-    closeOnboardingBtn.addEventListener("click", () => {
-      if (!journalSheet.inert) onboardingModal.close();
-    });
     onboardingModal.addEventListener("cancel", (event) => {
-      if (journalSheet.inert) event.preventDefault();
+      if (!onboardingComplete) event.preventDefault();
     });
     onboardingModal.addEventListener("close", () => {
       ++recordRequest;
       releaseRecording(true);
       notePlayback.pause();
+      if (!onboardingComplete) openSetup();
     });
     window.addEventListener("pagehide", () => {
       ++recordRequest;
@@ -1766,7 +1757,7 @@
       if (isConnected) return;
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
-      onboardingComplete = false;
+      setOnboardingComplete(false);
       voiceCallId = null;
       currentEmail = "";
       currentName = "";
@@ -1899,7 +1890,7 @@
         playbackContext?.close().catch(() => {});
         return;
       }
-      onboardingComplete = true;
+      setOnboardingComplete(true);
       saveVisitState({ callCompleted: false, transcript: [], completedCallId: null, boardData: null, photos: [], photo_errors: [], miroStatus: null });
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
@@ -2714,6 +2705,10 @@
     }
 
     async function startCall(mode = "voice", sendDraft = mode === "text", playbackContext) {
+      if (!onboardingComplete) {
+        openSetup();
+        return;
+      }
       sessionMode = mode;
       sendDraftOnReady = sendDraft;
       userEndedCall = false;
