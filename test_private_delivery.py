@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from contextlib import closing
 from datetime import datetime, timezone
 import hmac
 import json
@@ -177,7 +178,7 @@ class PrivateDeliveryTests(unittest.TestCase):
         board_jobs.enqueue(self.profile, pending, context)
         original = Path(os.environ["MANIFEST_STATE_DB"])
         restored = original.with_name("restore.sqlite")
-        with sqlite3.connect(original) as source, sqlite3.connect(restored) as target:
+        with closing(sqlite3.connect(original)) as source, closing(sqlite3.connect(restored)) as target:
             source.backup(target)
         with patch.dict("os.environ", {"MANIFEST_STATE_DB": str(restored)}):
             self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "delivered")
