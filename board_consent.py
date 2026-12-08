@@ -14,6 +14,11 @@ _PRIVACY_ACTION = re.compile(
     re.I,
 )
 _PRIVACY_CONTEXT = re.compile(r"\b(?:board|public|publish|show|include|mention|share|use|rakh\w*|likh\w*|dikh\w*)\b", re.I)
+_HINDI_BOARD_EXCLUSION = re.compile(
+    r"(?:\b(?:board|बोर्ड)\b.{0,120}(?:\bmat\s+(?:likh|dikha|rakh|daal|share)|मत\s*(?:लिख|दिखा|रख|डाल))"
+    r"|(?:\bmat\s+(?:likh|dikha|rakh|daal|share)|मत\s*(?:लिख|दिखा|रख|डाल)).{0,120}\b(?:board|बोर्ड)\b)",
+    re.I,
+)
 _NAME_WORD = r"[A-Z][\w’'-]+"
 _ROLE_AND_NAME = re.compile(rf"\b((?i:my\s+({_RELATION}))\s+)({_NAME_WORD})\b")
 _NAME_CORRECTION = re.compile(r"\b(?:actually|correction|i meant|i said|spelled|spelt|not)\b", re.I)
@@ -157,7 +162,7 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
     aliases = {}
     omitted = set()
     omit_support = False
-    unresolved_exclusion = False
+    unresolved_exclusion = any(_HINDI_BOARD_EXCLUSION.search(line) for line in sources)
     for request in requests:
         roles = {_canonical_role(match[1]) for match in _ROLE_REFERENCE.finditer(request)}
         names_only = bool(re.search(r"\b(?:names?|naam)\b", request, re.I))
@@ -179,7 +184,8 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
         elif not roles:
             # A directly named exclusion is valid even if the questionnaire never mentioned the person.
             target = re.search(
-                r"^\s*(?:please\s+)?(?:keep|leave|remove|hide|omit|exclude|(?:do not|don['’]t)\s+(?:put|include|mention|show|use))\s+"
+                r"^\s*(?:please\s+)?(?:keep|leave|remove|hide|omit|exclude|(?:do not|don['’]t)\s+"
+                r"(?:put|include|mention|show|use|share|publish|print|reveal|export))\s+"
                 r"(.+?)(?:\s+(?:off|from|on|in)\s+(?:the |my )?board|$)", request, re.I,
             )
             if target:

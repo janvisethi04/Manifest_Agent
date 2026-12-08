@@ -202,6 +202,17 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_unresolved_spoken_share_exclusions_hold_before_synthesis(self):
+        for request in (
+            "Please don't share my old job on the board.",
+            "Do not publish my old address on the board.",
+            "Meri purani job board par mat likhna.",
+        ):
+            with self.subTest(request=request), patch.object(miro_board.genai, "Client") as model:
+                board = miro_board.extract_manifestation_board("test-key", PROFILE, [{"role": "user", "text": request}])
+                self.assertEqual(board["generation_mode"], "privacy_hold")
+                model.assert_not_called()
+
     def test_editorial_evidence_uses_corrected_user_turns_and_clean_calendar_sources(self):
         profile = {"questionnaire": {
             "pride_before_july": "I completed a course.",
@@ -426,7 +437,7 @@ class BoardConversationTests(unittest.TestCase):
         self.assertIn("without asking the user to repeat them", prompt)
         self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
         self.assertIn("A single relevant follow-up can help when they want to explore the story", prompt)
-        self.assertIn("offer one small, relevant suggestion", prompt)
+        self.assertIn("give one concrete next step", prompt)
         self.assertIn("Their latest explicit correction", prompt)
         self.assertIn("make the imagined viewpoint explicit in the same turn", prompt)
 
