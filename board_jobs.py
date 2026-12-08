@@ -1,6 +1,7 @@
 """Durable board and delivery queue for an app and worker sharing persistent storage."""
 
 from contextlib import closing, contextmanager
+import hashlib
 import json
 import os
 import secrets
@@ -31,13 +32,44 @@ def _db():
             profile_id TEXT NOT NULL, call_id TEXT NOT NULL, kind TEXT NOT NULL, data BLOB NOT NULL, mime TEXT NOT NULL,
             PRIMARY KEY(profile_id,call_id,kind)
         )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS board_context_snapshots (
+            profile_id TEXT NOT NULL, call_id TEXT NOT NULL, revision TEXT NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY(profile_id,call_id)
+        )""")
         yield connection
 
 
-def enqueue(profile_id: str, call_id: str) -> None:
+def context_revision(snapshot: dict) -> str:
+    encoded = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def enqueue(profile_id: str, call_id: str, snapshot: dict | None = None) -> None:
     with _db() as db:
-        db.execute("INSERT OR IGNORE INTO board_jobs(profile_id,call_id,available_at) VALUES(?,?,?)",
-                   (profile_id, call_id, int(time.time())))
+        inserted = db.execute("INSERT OR IGNORE INTO board_jobs(profile_id,call_id,available_at) VALUES(?,?,?)",
+                              (profile_id, call_id, int(time.time())))
+        if inserted.rowcount and snapshot is not None:
+            db.execute("INSERT INTO board_context_snapshots VALUES (?,?,?,?)",
+                       (profile_id, call_id, context_revision(snapshot), json.dumps(snapshot, ensure_ascii=False)))
+
+
+def read_context(profile_id: str, call_id: str) -> tuple[str, dict] | None:
+    with _db() as db:
+        row = db.execute("SELECT revision,payload FROM board_context_snapshots WHERE profile_id=? AND call_id=?",
+                         (profile_id, call_id)).fetchone()
+        return (row["revision"], json.loads(row["payload"])) if row else None
+
+
+def withhold_stale_context(job: dict, *, mail: bool = False) -> None:
+    claim_column = "mail_claim" if mail else "claim"
+    with _db() as db:
+        updated = db.execute(f"""UPDATE board_jobs
+            SET state='failed',result=NULL,claim=NULL,mail_state='withheld',mail_claim=NULL
+            WHERE profile_id=? AND call_id=? AND {claim_column}=?""",
+            (job["profile_id"], job["call_id"], job["token"]))
+        if updated.rowcount:
+            db.execute("DELETE FROM board_photos WHERE profile_id=? AND call_id=?",
+                       (job["profile_id"], job["call_id"]))
 
 
 def read(profile_id: str, call_id: str) -> dict:

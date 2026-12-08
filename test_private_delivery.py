@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 import hmac
 import json
 from pathlib import Path
+import os
+import sqlite3
 from tempfile import TemporaryDirectory
 import time
 import unittest
@@ -125,3 +127,61 @@ class PrivateDeliveryTests(unittest.TestCase):
         response.raise_for_status()
         self.assertEqual(generate.call_args.args[0].transcript, trusted)
         self.assertFalse(generate.call_args.kwargs["allow_miro"])
+
+    def test_changed_context_after_enqueue_is_withheld_before_model_access(self):
+        trusted = [{"role": "user", "text": "A photography studio."}]
+        memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)
+        snapshot = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, snapshot)
+        memory.save_journey_note(self.profile, "roar_2027", "Correction: a trail cleanup service.", typed=True)
+        newer = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, newer)
+        self.assertEqual(board_jobs.read_context(self.profile, self.call),
+                         (board_jobs.context_revision(snapshot), snapshot))
+        self.assertNotIn("email", snapshot)
+        with patch.object(server, "generate_board") as generate:
+            asyncio.run(server.process_board_job(board_jobs.claim_job()))
+        generate.assert_not_called()
+        self.assertEqual(board_jobs.read(self.profile, self.call),
+                         {"status": "failed", "delivery_status": "withheld"})
+        self.assertIsNone(board_jobs.claim_job(mail=True))
+
+    def test_updated_reflection_withholds_ready_preview_and_photo(self):
+        trusted = [{"role": "user", "text": "A photography studio."}]
+        memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)
+        snapshot = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, snapshot)
+        board_jobs.finish_board(board_jobs.claim_job(), {
+            "board_data": {"title": "Photography"},
+            "context_revision": board_jobs.context_revision(snapshot),
+        }, {"scene": (b"fixture", "image/png")})
+        path = "/api/board/jobs/" + self.call
+        self.assertEqual(self.client.get(path + "/photos/scene").status_code, 200)
+        memory.save_journey_note(self.profile, "roar_2027", "Please keep the studio private.", typed=True)
+        self.assertEqual(self.client.get(path).json(), {"status": "failed", "delivery_status": "withheld"})
+        self.assertEqual(self.client.get(path + "/photos/scene").status_code, 404)
+        self.verify()
+        with patch.object(email_verification, "send_email") as send:
+            server.process_board_delivery(board_jobs.claim_job(mail=True))
+        send.assert_not_called()
+
+    def test_sqlite_backup_preserves_pending_jobs_verification_and_provider_receipt(self):
+        self.verify()
+        pending = str(uuid4())
+        context = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, context)
+        board_jobs.finish_board(board_jobs.claim_job(), {"board_data": {"title": "My studio"}})
+        provider_id = str(uuid4())
+        board_jobs.finish_mail(board_jobs.claim_job(mail=True), provider_id)
+        board_jobs.record_mail_event("backup-event", provider_id, "email.delivered", "2026-12-08T12:00:00+00:00")
+        board_jobs.enqueue(self.profile, pending, context)
+        original = Path(os.environ["MANIFEST_STATE_DB"])
+        restored = original.with_name("restore.sqlite")
+        with sqlite3.connect(original) as source, sqlite3.connect(restored) as target:
+            source.backup(target)
+        with patch.dict("os.environ", {"MANIFEST_STATE_DB": str(restored)}):
+            self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "delivered")
+            self.assertEqual(board_jobs.read_context(self.profile, pending)[1], context)
+            self.assertEqual(board_jobs.claim_job()["call_id"], pending)
+            self.assertIsNone(board_jobs.claim_job(mail=True))
+            self.assertTrue(email_verification.verified(self.profile, "owner@example.test"))

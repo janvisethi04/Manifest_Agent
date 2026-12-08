@@ -182,7 +182,7 @@ async def generate_journey_board(payload: BoardGeneratePayload, request: Request
     if board_jobs.enabled():
         if not payload.call_id:
             raise HTTPException(422, "A completed call is required.")
-        return JSONResponse(await asyncio.to_thread(board_jobs.read, profile_id, valid_call_id(payload.call_id)),
+        return JSONResponse(await read_current_board_job(profile_id, valid_call_id(payload.call_id)),
                             status_code=202, headers={"Cache-Control": "no-store"})
     transcript = None
     if payload.call_id:
@@ -221,10 +221,18 @@ async def board_job_status(call_id: str, request: Request):
     profile_id, _ = require_browser_profile(request)
     if not board_jobs.enabled():
         raise HTTPException(404, "Board unavailable.")
-    result = await asyncio.to_thread(board_jobs.read, profile_id, valid_call_id(call_id))
+    result = await read_current_board_job(profile_id, valid_call_id(call_id))
     if result["status"] == "pending":
         raise HTTPException(404, "Board unavailable.")
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+async def read_current_board_job(profile_id: str, call_id: str) -> dict:
+    result = await asyncio.to_thread(board_jobs.read, profile_id, call_id)
+    revision = result.pop("context_revision", None)
+    if revision and not await asyncio.to_thread(context_is_current, {"profile_id": profile_id, "call_id": call_id}, revision):
+        return {"status": "failed", "delivery_status": "withheld"}
+    return result
 
 
 @app.get("/api/board/jobs/{call_id}/photos/{kind}")
@@ -232,7 +240,11 @@ async def board_photo(call_id: str, kind: str, request: Request):
     profile_id, _ = require_browser_profile(request)
     if not board_jobs.enabled() or kind not in {"scene", "avatar"}:
         raise HTTPException(404, "Image unavailable.")
-    photo = await asyncio.to_thread(board_jobs.read_photo, profile_id, valid_call_id(call_id), kind)
+    call_id = valid_call_id(call_id)
+    result = await read_current_board_job(profile_id, call_id)
+    if result["status"] != "ready":
+        raise HTTPException(404, "Image unavailable.")
+    photo = await asyncio.to_thread(board_jobs.read_photo, profile_id, call_id, kind)
     if not photo:
         raise HTTPException(404, "Image unavailable.")
     return Response(photo[0], media_type=photo[1], headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
@@ -301,22 +313,50 @@ async def run_board_jobs(*, mail: bool = False):
             await asyncio.sleep(10)
 
 
+def board_context(profile: dict, call_id: str) -> dict:
+    progress = (profile.get("voice_progress") or {}).get(call_id, {})
+    session = next((item for item in profile.get("sessions", []) if item.get("call_id") == call_id), {})
+    return {
+        "version": 1,
+        "user_name": profile.get("user_name"),
+        "questionnaire": profile.get("questionnaire", {}),
+        "transcript": progress.get("transcript") or session.get("transcript") or [],
+    }
+
+
+def context_is_current(job: dict, revision: str) -> bool:
+    profile = load_user_memory(job["profile_id"])
+    return board_jobs.context_revision(board_context(profile, job["call_id"])) == revision
+
+
 async def process_board_job(job: dict):
     try:
         profile = load_user_memory(job["profile_id"])
-        progress = (profile.get("voice_progress") or {}).get(job["call_id"], {})
-        session = next((item for item in profile.get("sessions", []) if item.get("call_id") == job["call_id"]), {})
-        transcript = progress.get("transcript") or session.get("transcript") or []
+        captured = await asyncio.to_thread(board_jobs.read_context, job["profile_id"], job["call_id"])
+        context = board_context(profile, job["call_id"])
+        revision, snapshot = captured or (board_jobs.context_revision(context), context)
+        if revision != board_jobs.context_revision(context):
+            await asyncio.to_thread(board_jobs.withhold_stale_context, job)
+            return
+        transcript = snapshot["transcript"]
         if not any(turn.get("role") == "user" and turn.get("text") for turn in transcript):
             await asyncio.to_thread(board_jobs.fail_job, job, terminal=True)
             return
-        result = await generate_board(BoardGeneratePayload(transcript=transcript), profile_id=job["profile_id"], allow_miro=False)
+        result = await generate_board(BoardGeneratePayload(transcript=transcript), profile_id=job["profile_id"],
+                                      allow_miro=False, profile_snapshot={**profile, **snapshot})
+        if not await asyncio.to_thread(context_is_current, job, revision):
+            await asyncio.to_thread(board_jobs.withhold_stale_context, job)
+            return
         board = result["board_data"]
         photos, errors = {}, {}
         if os.getenv("MANIFEST_BOARD_PHOTOS") == "1" and board.get("generation_mode") != "privacy_hold":
             photos, errors = await asyncio.to_thread(generate_board_photos, board, GEMINI_API_KEY)
+        if not await asyncio.to_thread(context_is_current, job, revision):
+            await asyncio.to_thread(board_jobs.withhold_stale_context, job)
+            return
         await asyncio.to_thread(board_jobs.finish_board, job, {
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
+            "context_revision": revision,
         }, photos)
     except Exception:
         logger.warning("Private board job failed")
@@ -332,6 +372,11 @@ def process_board_delivery(job: dict):
         if not email_verification.verified(job["profile_id"], email):
             board_jobs.wait_for_verification(job)
             return
+        result = board_jobs.read(job["profile_id"], job["call_id"])
+        revision = result.get("context_revision")
+        if revision and not context_is_current(job, revision):
+            board_jobs.withhold_stale_context(job, mail=True)
+            return
         link = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/?board=" + job["call_id"]
         key = hashlib.sha256(f"{job['profile_id']}:{job['call_id']}:{job['mail_sequence']}".encode()).hexdigest()
         provider_id = email_verification.send_email(
@@ -344,12 +389,13 @@ def process_board_delivery(job: dict):
         board_jobs.fail_job(job, mail=True)
 
 
-async def generate_board(payload: BoardGeneratePayload, profile_id: str | None = None, *, allow_miro: bool = True):
+async def generate_board(payload: BoardGeneratePayload, profile_id: str | None = None, *, allow_miro: bool = True,
+                         profile_snapshot: dict | None = None):
     user_id = profile_id or (payload.email or payload.user_name or "").strip().lower()
     if not user_id:
         raise HTTPException(status_code=400, detail="email or user_name is required.")
 
-    profile = load_user_memory(user_id)
+    profile = profile_snapshot if profile_snapshot is not None else load_user_memory(user_id)
     transcript = payload.transcript
     if transcript is None:
         sessions = profile.get("sessions") or []
@@ -1015,7 +1061,9 @@ async def voice_ws(websocket: WebSocket):
             try:
                 await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt, transcript_log, completed=True)
                 if board_jobs.enabled():
-                    await asyncio.to_thread(board_jobs.enqueue, user_id, call_id)
+                    profile = await asyncio.to_thread(load_user_memory, user_id)
+                    snapshot = board_context(profile, call_id)
+                    await asyncio.to_thread(board_jobs.enqueue, user_id, call_id, snapshot)
             except Exception:
                 logger.error("Could not save completed call for board generation")
         queue_capture("completed" if ended_by_user else "interrupted")
