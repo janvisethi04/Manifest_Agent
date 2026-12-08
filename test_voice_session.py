@@ -385,6 +385,20 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertEqual(len(session.prompts), 1)
         self.assertIn("AI education platform", session.content_parts[-1][0])
 
+    def test_product_objective_observations_distinguish_introduction_and_user_engagement(self):
+        history = [
+            {"role": "hero", "text": "Time Compression might help you test a small lesson first.", "playback": "drained"},
+            {"role": "user", "text": "What I care about is teaching one person first."},
+            {"role": "hero", "text": "Character Economics could come up here.", "interrupted": True},
+            {"role": "hero", "text": "The builder and dreamer can work together."},
+        ]
+        roadmap = server.conversation_context({"roar_2027": True}, history, completed=True)["roadmap_objectives"]
+        self.assertEqual(roadmap["understand_2027_dream"]["status"], "engaged")
+        self.assertEqual(roadmap["time_compression"],
+                         {"status": "introduced", "turn": 0, "delivery": "browser_output_drained"})
+        self.assertEqual(roadmap["character_economics"]["status"], "not_addressed")
+        self.assertEqual(roadmap["builder_and_dreamer"]["status"], "not_addressed")
+
     def test_browser_playback_receipt_annotates_only_the_matching_completed_turn(self):
         call_id = str(uuid4())
         session = LiveSession()

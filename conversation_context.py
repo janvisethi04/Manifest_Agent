@@ -104,6 +104,7 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
                 evidence.append({"kind": "preference", "turn": index, "quote": text[:350]})
     if completed and objectives["close_on_user_or_deadline"]["state"] == "open":
         objectives["close_on_user_or_deadline"] = {"state": "session_completed"}
+    roadmap = roadmap_observations(objectives, covered, evidence, transcript)
     return {
         "answered_prompts": [key for key, answered in notes.items() if answered],
         "skipped_prompts": [key for key, answered in notes.items() if not answered],
@@ -113,7 +114,46 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
         "privacy_requests": privacy[-5:],
         "turn_evidence": evidence[-20:],
         "objectives": objectives,
+        "roadmap_objectives": roadmap,
     }
+
+
+def roadmap_observations(objectives: dict, covered: list[str], evidence: list[dict], transcript: list[dict]) -> dict:
+    """Separate audit of product objectives without turning observations into completion claims."""
+    fields = {
+        "understand_user_and_context": "grounding_action",
+        "understand_2027_dream": "2027_meaning",
+        "recognize_possible_future_identity": "future_scene_or_identity",
+        "personalized_support_and_action": None,
+    }
+    roadmap = {}
+    for key, source in fields.items():
+        item = objectives[source] if source else {}
+        if item.get("state") == "user_evidence":
+            roadmap[key] = {"status": "engaged", **{k: v for k, v in item.items() if k != "state"}}
+        elif item.get("state") == "skipped":
+            roadmap[key] = {"status": "skipped", "prompts": item["prompts"]}
+        else:
+            roadmap[key] = {"status": "not_addressed"}
+    for key, pattern in CONCEPTS:
+        item = next((item for item in evidence if item.get("intent") == key), None)
+        roadmap[key] = {"status": "not_addressed"}
+        if key not in covered or not item:
+            continue
+        turn = item["turn"]
+        delivery = "browser_output_drained" if transcript[turn].get("playback") == "drained" else "assistant_generated"
+        roadmap[key] = {"status": "introduced", "turn": turn, "delivery": delivery}
+        for index in range(turn + 1, len(transcript)):
+            response = transcript[index]
+            if response.get("role") == "hero":
+                break
+            if response.get("role") == "user" and pattern.search(response.get("text", "")):
+                roadmap[key].update(status="engaged", user_turn=index)
+                break
+    help_request = next((item for item in reversed(evidence) if item["kind"] == "help_requested"), None)
+    if help_request:
+        roadmap["personalized_support_and_action"] = {"status": "engaged", "turn": help_request["turn"]}
+    return roadmap
 
 
 def live_text_context(notes: dict, transcript: list[dict]) -> dict:
