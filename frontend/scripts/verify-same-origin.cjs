@@ -9,7 +9,7 @@ async function main() {
     const page = await owner.newPage();
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto(origin);
+    await page.goto(origin + "/?frontend=next");
     const modal = page.getByRole("dialog");
     assert.equal(await page.locator("#heroExperience").isVisible(), false);
     assert.equal(await page.locator("#emailForm").getAttribute("data-owner"), "react");

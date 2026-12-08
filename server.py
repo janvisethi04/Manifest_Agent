@@ -126,8 +126,9 @@ if NEXT_EXPORT_DIR is not None:
 
 
 @app.get("/")
-async def index():
-    if NEXT_EXPORT_DIR is not None:
+async def index(request: Request):
+    preview_only = os.getenv("MANIFEST_FRONTEND_PREVIEW_ONLY") == "1"
+    if NEXT_EXPORT_DIR is not None and (not preview_only or request.query_params.get("frontend") == "next"):
         return FileResponse(NEXT_EXPORT_DIR / "index.html", headers={"Cache-Control": "no-store"})
     return await legacy_frontend()
 
@@ -594,7 +595,9 @@ async def open_live_session(client: genai.Client, config: types.LiveConnectConfi
             logger.info("Connected to Gemini Live API using model: %s", model)
             return ctx, session, model
         except Exception as exc:
-            logger.warning("Model %s failed to connect: %s", model, exc)
+            status = getattr(exc, "code", None)
+            logger.warning("Model %s failed to connect type=%s status=%s",
+                           model, type(exc).__name__, status if isinstance(status, int) else None)
             last_err = exc
     raise RuntimeError(f"Could not connect to any Gemini Live model: {last_err}")
 
