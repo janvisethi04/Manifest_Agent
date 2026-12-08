@@ -15,7 +15,7 @@ export type CardData = {
     grounding_story?: string;
     facets?: Record<string, string>;
     editorial?: { identity_confirmed?: boolean; ritual?: string; gift?: string };
-    recommendations?: Array<{ url: string; title: string; start: string; access: string }>;
+    recommendations?: Array<{ url: string; title: string; start: string; access: string; why_it_fits?: string }>;
   };
 };
 
@@ -62,14 +62,22 @@ export function BoardCard({ board, callId, photos, photoErrors, miroUrl, miroSta
       {scene && <p>{scene}</p>}
       {firstStep && <p><strong>My first step</strong> {firstStep}</p>}
       <div className="board-grid">
-        <details className="board-facet"><summary>Voice Coach</summary><p>Currently unavailable.</p></details>
-        <details className="board-facet"><summary>Recommendations</summary>
+        <details className="board-facet">
+          <summary>Voice Coach</summary>
+          <p>Currently unavailable — awaiting approved Voice Coach specification.</p>
+        </details>
+        <details className="board-facet">
+          <summary>Recommendations ({resources.length})</summary>
           {resources.length ? <ul>{resources.map(resource => <li key={resource.url}>
             <a href={resource.url} target="_blank" rel="noopener noreferrer">{resource.title}</a>
+            {resource.why_it_fits && <p>{resource.why_it_fits}</p>}
             <p>{resource.start} {resource.access}</p>
           </li>)}</ul> : <p>No verified resources match this vision yet.</p>}
         </details>
-        <details className="board-facet"><summary>Daily Practice</summary><p>Currently unavailable.</p></details>
+        <details className="board-facet">
+          <summary>Daily Practice</summary>
+          <p>Currently unavailable — awaiting approved Flowing Indian &amp; Ethos specification.</p>
+        </details>
       </div>
     </section>
     <h3>✨ {board.user_name || "Your"}&apos;s 2027 Vision Board</h3>

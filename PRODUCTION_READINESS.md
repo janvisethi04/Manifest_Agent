@@ -181,3 +181,13 @@ For release measurements, record model/revision, device/browser, connection, col
 2. Configure verification and the preflight webhook with a scoped Resend key, a verified sender and an HTTPS origin. Validate SPF, DKIM, DMARC, delivery, bounce and resend receipts.
 3. Configure a controlled Miro workspace and test publisher, invited recipient and unauthenticated access separately. Attach recipient-specific Miro access only after that evidence is recorded.
 4. Supply the approved partner and program material and expected peak concurrency. Run the behavioral, performance, browser, access and provider-failure release suite with synthetic data. Record actual results against the table before requesting production authorization.
+
+
+### Consolidated implementation update (`ca6d097` → local `staging`)
+
+- **Starting commit:** `ca6d0974b7e8ccf8c7e2d534bf3a1b51474c64c3`
+- **Main branch:** `19e5a2f650968c54490d03d8bbb603319872ff04` (unchanged)
+- **Formal testing:** Intentionally deferred for the consolidated testing phase.
+- **Recommendation engine (`resource_catalog.json`, `recommendations.py`, `server.py`):** Expanded catalog from 4 to 16 verified public resources across GitHub repositories, agentic systems, AI tools, prompt collections, practical workflows, learning resources, Instagram/LinkedIn guides, business/entrepreneurship, communication, personal development, books, and nontechnical frameworks. Added skill-level, constraint, privacy-exclusion, deduplication, and `why_it_fits` matching, and connected `constraints` and `privacy_exclusions` from `board_data["editorial"]` in `server.py`.
+- **Mirror Card & Three Doors (`frontend/app/board/card.tsx`):** Updated the Three Doors beneath the Mirror Card to surface recommendation counts and `why_it_fits` explanations, and explicit safe unavailable states for Voice Coach and Daily Practice pending approved specifications.
+- **Remaining external dependencies:** Approved Character Economics methodology, Daily Practice (Flowing Indian & Ethos) and Voice Coach specifications, partner context (Ethos, Flowing Indian, Qubit, Converse AI), delivery SLA (24h vs 7-day), conversation cutoff/grace policy, optional July magician joke, surprise mechanism, and real-device/human/provider acceptance gates.

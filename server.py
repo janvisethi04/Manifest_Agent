@@ -508,9 +508,12 @@ async def _publish_board(
         profile,
         transcript,
     )
+    editorial = board_data.get("editorial") or {}
     board_data["recommendations"] = recommend(
         board_data.get("movie_scene") or (board_data.get("facets") or {}).get("meaning_and_horizon") or "",
-        (board_data.get("editorial") or {}).get("support_requests"),
+        editorial.get("support_requests"),
+        constraints=editorial.get("constraints"),
+        excluded_topics=editorial.get("privacy_exclusions"),
     )
 
     miro_url = None
