@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -76,10 +76,18 @@ class VoiceRecoveryTests(unittest.TestCase):
                     return client.put("/api/journey/notes/roar_2027", content=b"x" * 64,
                                       headers={"Content-Type": "audio/webm"})
                 self.assertEqual(upload().status_code, 422)
-                self.assertTrue(upload().json()["notes"]["roar_2027"])
+                saved = upload().json()
+                self.assertTrue(saved["notes"]["roar_2027"])
+                self.assertEqual(saved["recorded_answers"], {"roar_2027": "I teach painting in my studio."})
+                self.assertEqual(saved["typed_answers"], {})
+                self.assertEqual(client.get("/api/journey").json()["recorded_answers"], saved["recorded_answers"])
             profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
             self.assertEqual(memory.load_user_memory(profile_id)["questionnaire"]["roar_2027"],
                              "I teach painting in my studio.")
+            edited = client.put("/api/journey/notes/roar_2027/text",
+                                json={"text": "I teach watercolors in my studio."}).json()
+            self.assertEqual(edited["typed_answers"], {"roar_2027": "I teach watercolors in my studio."})
+            self.assertEqual(edited["recorded_answers"], {})
 
     def test_typed_answers_are_editable_and_can_supply_the_roar(self):
         with TestClient(server.app) as client, TestClient(server.app) as other:
@@ -100,6 +108,21 @@ class VoiceRecoveryTests(unittest.TestCase):
             self.assertEqual(saved.json()["typed_answers"]["roar_2027"], dream["text"])
             client.delete("/api/journey/notes/name").raise_for_status()
             self.assertNotIn("name", client.get("/api/journey").json()["typed_answers"])
+
+    def test_journey_transcription_uses_backup_after_timeout(self):
+        client = MagicMock()
+        response = MagicMock(text="My name is Maya.")
+        transcription = AsyncMock(side_effect=[asyncio.TimeoutError(), response])
+        client.aio.__aenter__.return_value.models.generate_content = transcription
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_TRANSCRIPTION_MODEL": "gemini-3.1-flash-lite"}), \
+                patch.object(journey.genai, "Client", return_value=client), TestClient(server.app) as browser:
+            browser.post("/api/journey", json={"email": "backup@example.test"}).raise_for_status()
+            recorded = browser.put("/api/journey/notes/name", content=b"x" * 64,
+                                   headers={"Content-Type": "audio/webm"})
+        self.assertEqual(recorded.status_code, 200)
+        self.assertEqual(recorded.json()["recorded_answers"], {"name": "Maya"})
+        self.assertEqual([call.kwargs["model"] for call in transcription.await_args_list],
+                         ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"])
 
     def test_call_wrap_up_sends_one_mirror_prompt_without_recording_it_as_user_speech(self):
         session = LiveSession()

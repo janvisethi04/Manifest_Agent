@@ -1297,9 +1297,11 @@
     let reflectionPage = 0;
     let journeyNotes = {};
     let typedAnswers = {};
+    let recordedAnswers = {};
     let activeNote = null;
     let recording = null;
     let noteBusy = false;
+    let transcribingNote = false;
     let recordRequest = 0;
     const noteDrafts = new Map();
     const typedDrafts = new Map();
@@ -1496,16 +1498,21 @@
       currentName = data.name;
       journeyNotes = data.notes;
       typedAnswers = data.typed_answers || {};
+      recordedAnswers = data.recorded_answers || {};
+    }
+
+    function savedAnswer(key) {
+      return typedAnswers[key] ?? recordedAnswers[key] ?? "";
     }
 
     function prepareNoteEditor() {
-      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? "";
+      typedReply.value = typedDrafts.get(activeNote) ?? savedAnswer(activeNote);
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
 
     function typedAnswerChanged() {
-      return typedReply.value.trim() !== (typedAnswers[activeNote] ?? "");
+      return typedReply.value.trim() !== savedAnswer(activeNote);
     }
 
     function roarCanContinue() {
@@ -1526,7 +1533,7 @@
       recordNoteBtn.disabled = noteBusy;
       const hasRecording = journeyNotes[activeNote] && !Object.hasOwn(typedAnswers, activeNote);
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
-      typedReply.disabled = busy;
+      typedReply.disabled = busy && !transcribingNote;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
       qBackBtn.disabled = busy || reflectionPage === 0;
       startCallFromModalBtn.disabled = busy;
@@ -1554,24 +1561,32 @@
     async function saveNoteDraft(key) {
       const draft = noteDrafts.get(key);
       if (!draft) return;
+      const answerAtStart = typedReply.value;
       noteBusy = true;
+      transcribingNote = true;
       renderRecorder();
-      setRecordStatus("Saving your voice note…");
+      setRecordStatus("Transcribing your recording… You can also type your answer.");
       let errorMessage = "";
       try {
         const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), {
           method: "PUT", headers: { "Content-Type": draft.blob.type }, body: draft.blob,
+          signal: AbortSignal.timeout(38000),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Could not save this note.");
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
-        typedDrafts.delete(key);
-        typedReply.value = "";
+        if (activeNote === key && typedReply.value === answerAtStart) {
+          typedDrafts.delete(key);
+          typedReply.value = savedAnswer(key);
+        }
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {
-        errorMessage = error.message || "Could not save this note.";
+        errorMessage = error.name === "TimeoutError"
+          ? "Transcription timed out. Type your answer or retry the recording."
+          : error.message || "Could not save this note.";
       } finally {
+        transcribingNote = false;
         noteBusy = false;
         renderRecorder();
       }
@@ -1746,6 +1761,7 @@
       currentName = "";
       journeyNotes = {};
       typedAnswers = {};
+      recordedAnswers = {};
       typedDrafts.clear();
       activeNote = null;
       noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));

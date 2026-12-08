@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -24,6 +25,8 @@ PROMPTS = {
 }
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/m4a", "audio/wav"}
+TRANSCRIPTION_TIMEOUT = 34
+logger = logging.getLogger(__name__)
 
 
 class JourneyStart(BaseModel):
@@ -56,14 +59,18 @@ def require_browser_profile(request: Request) -> tuple[str, dict]:
 def journey_state(profile: dict) -> dict:
     name = profile.get("user_name", "")
     answers = profile.get("questionnaire", {})
+    notes = profile.get("journey_notes", {})
+    typed = profile.get("journey_typed", {})
+
+    def answer_for(prompt: str) -> str:
+        return name if prompt == "name" else answers.get(prompt, "")
+
     return {
         "email": profile["email"],
         "name": name,
-        "notes": profile.get("journey_notes", {}),
-        "typed_answers": {
-            prompt: name if prompt == "name" else answers.get(prompt, "")
-            for prompt in profile.get("journey_typed", {})
-        },
+        "notes": notes,
+        "typed_answers": {prompt: answer_for(prompt) for prompt in typed},
+        "recorded_answers": {prompt: answer_for(prompt) for prompt, saved in notes.items() if saved and prompt not in typed},
     }
 
 
@@ -105,17 +112,36 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
         "If there is no intelligible speech, output an empty string."
     )
     if prompt == "name":
-        instruction += " Return only the name the speaker wants to be called."
-    client = genai.Client(api_key=api_key)
-    try:
-        async with client.aio as async_client:
-            result = await async_client.models.generate_content(
-                model=os.getenv("GEMINI_TRANSCRIPTION_MODEL", "gemini-3.1-flash-lite"),
-                contents=[instruction, types.Part.from_bytes(data=audio, mime_type=mime)],
-            )
-        return (result.text or "").strip()
-    except Exception as exc:
-        raise HTTPException(502, "Could not transcribe this note. Please try again.") from exc
+        instruction += " Return only the name, for example Maya for 'My name is Maya'."
+    primary = os.getenv("GEMINI_TRANSCRIPTION_MODEL", "").strip() or "gemini-3.1-flash-lite"
+    backup = "gemini-3.1-flash-lite" if primary == "gemini-3.5-flash-lite" else "gemini-3.5-flash-lite"
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+        retry_options=types.HttpRetryOptions(attempts=1),
+    ))
+    contents = [instruction, types.Part.from_bytes(data=audio, mime_type=mime)]
+    timed_out = False
+    async with client.aio as async_client:
+        for model, timeout in ((primary, 19), (backup, 12)):
+            try:
+                result = await asyncio.wait_for(async_client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(max_output_tokens=256 if prompt == "name" else 2048),
+                ), timeout=timeout)
+                return (result.text or "").strip()
+            except asyncio.TimeoutError:
+                timed_out = True
+                logger.warning("Journey transcription timed out model=%s", model)
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                timed_out |= code in (408, 504)
+                logger.warning("Journey transcription failed model=%s status=%s error=%s",
+                               model, code, type(exc).__name__)
+                if code in (401, 403):
+                    break
+    if timed_out:
+        raise HTTPException(504, "Transcription timed out. Type your answer or retry the recording.")
+    raise HTTPException(502, "Could not transcribe this note. Type your answer or retry the recording.")
 
 
 def require_answer_prompt(prompt: str, request: Request) -> str:
@@ -155,10 +181,12 @@ async def upload_note(prompt: str, request: Request):
     try:
         transcript = await asyncio.wait_for(
             transcribe_note(bytes(audio), "audio/m4a" if mime == "audio/mp4" else mime, prompt),
-            timeout=30,
+            timeout=TRANSCRIPTION_TIMEOUT,
         )
     except asyncio.TimeoutError as exc:
-        raise HTTPException(504, "Transcription timed out. Please try again.") from exc
+        raise HTTPException(504, "Transcription timed out. Type your answer or retry the recording.") from exc
+    if prompt == "name":
+        transcript = re.sub(r"^(?:my name is|call me)\s+", "", transcript, flags=re.I).strip(" .!?")
     transcript = transcript[:80 if prompt == "name" else 6000]
     transcript = usable_questionnaire({prompt: transcript}).get(prompt)
     if not transcript:
