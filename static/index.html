@@ -1238,6 +1238,10 @@
     let heroTurnInProgress = false;
     let heroPlaybackPending = false;
     let playbackRevision = 0;
+    const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
+    let pendingVoiceInput = null;
+    let playbackAudible = false;
+    let bargeInputAt = null;
     let awaitingGreeting = false;
     let voiceReconnecting = false;
 
@@ -2224,15 +2228,26 @@
       updateWave(level);
     }
 
-    function stopPlayback() {
+    function stopPlayback(measureBargeIn = false) {
       isHeroSpeaking = false;
       heroTurnInProgress = false;
       heroPlaybackPending = false;
       playbackRevision++;
       if (playerNode) {
-        playerNode.port.postMessage({ type: "clear" });
+        playerNode.port.postMessage({ type: "clear", measureBargeIn });
       }
       setOrbSpeaking(false, 0);
+    }
+
+    function reportPlaybackMetric(metric, frame, input) {
+      if (!playCtx || !input || typeof playCtx.getOutputTimestamp !== "function") return;
+      const output = playCtx.getOutputTimestamp();
+      if (!output.performanceTime) return;
+      const outputAt = output.performanceTime + (frame / playCtx.sampleRate - output.contextTime) * 1000;
+      if (outputAt < input.at) return;
+      window.dispatchEvent(new CustomEvent("manifest:voice-metric", {
+        detail: { metric, duration_ms: Math.round(outputAt - input.at), input: input.kind, clock: "audio_output_timestamp" },
+      }));
     }
 
     async function initPlayer(playbackContext) {
@@ -2242,7 +2257,7 @@
       }
       const playerCode = `
         class PcmPlayer extends AudioWorkletProcessor {
-          constructor() {
+          constructor(options) {
             super();
             this._cap = 24000 * 30; // 30s ring buffer at 24kHz
             this._ring = new Float32Array(this._cap);
@@ -2257,6 +2272,8 @@
             this._drainRevision = null;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
+            this._measure = Boolean(options.processorOptions?.measurePlayback);
+            this._lastAudibleFrame = null;
 
             this.port.onmessage = (e) => {
               if (e.data && e.data.type === "flush") {
@@ -2265,6 +2282,10 @@
                 return;
               }
               if (e.data && e.data.type === "clear") {
+                if (this._measure && this._lastAudibleFrame !== null) {
+                  this.port.postMessage({ quiet: true, cutFrame: e.data.measureBargeIn ? this._lastAudibleFrame : null });
+                  this._lastAudibleFrame = null;
+                }
                 this._r = 0;
                 this._w = 0;
                 this._count = 0;
@@ -2309,6 +2330,10 @@
             }
 
             if (this._count === 0) {
+              if (this._measure && this._lastAudibleFrame !== null) {
+                this.port.postMessage({ quiet: true });
+                this._lastAudibleFrame = null;
+              }
               out.fill(0);
               this._prebufWait = 0;
               if (this._wasPlaying) {
@@ -2338,6 +2363,12 @@
                 const s = this._ring[this._r];
                 out[i] = s;
                 sumSq += s * s;
+                if (this._measure && Math.abs(s) >= 0.001) {
+                  if (this._lastAudibleFrame === null) {
+                    this.port.postMessage({ firstAudibleFrame: currentFrame + i });
+                  }
+                  this._lastAudibleFrame = currentFrame + i + 1;
+                }
                 if (Math.abs(this._ratio - 1) < 0.01) {
                   this._r = (this._r + 1) % this._cap;
                   this._count--;
@@ -2368,9 +2399,23 @@
       await playCtx.audioWorklet.addModule(blobUrl);
       URL.revokeObjectURL(blobUrl);
 
-      playerNode = new AudioWorkletNode(playCtx, "pcm-player");
+      playerNode = new AudioWorkletNode(playCtx, "pcm-player", { processorOptions: { measurePlayback } });
       playerNode.port.onmessage = (e) => {
-        const { playing, rms, drained } = e.data;
+        const { playing, rms, drained, firstAudibleFrame, quiet, cutFrame } = e.data;
+        if (firstAudibleFrame !== undefined) {
+          reportPlaybackMetric("first_audible_response", firstAudibleFrame, pendingVoiceInput);
+          pendingVoiceInput = null;
+          playbackAudible = true;
+          return;
+        }
+        if (quiet) {
+          if (cutFrame !== null && cutFrame !== undefined && bargeInputAt !== null) {
+            reportPlaybackMetric("audible_barge_in", cutFrame, { kind: "mic_activity", at: bargeInputAt });
+          }
+          playbackAudible = false;
+          bargeInputAt = null;
+          return;
+        }
         if (drained === playbackRevision) heroPlaybackPending = false;
         isHeroSpeaking = playing;
         setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
@@ -2480,6 +2525,11 @@
         // Gemini needs mic audio during playback to detect natural interruptions.
         if (ws.bufferedAmount > 64000) return;
         if (!isHeroSpeaking && rms >= 0.012) setOrbSpeaking(false, rms * 4.0);
+        if (measurePlayback && rms >= 0.012) {
+          const at = performance.now();
+          pendingVoiceInput = { kind: "last_voiced_mic_block", at };
+          if (playbackAudible) bargeInputAt ??= at;
+        }
         ws.send(buffer);
       };
 
@@ -2504,6 +2554,8 @@
       awaitingGreeting = false;
       voiceReconnecting = false;
       stopPlayback();
+      pendingVoiceInput = null;
+      bargeInputAt = null;
 
       if (workletNode) {
         try { workletNode.disconnect(); } catch (_) {}
@@ -2627,6 +2679,14 @@
           setOrbSpeaking(false);
           if (!msg.server_timed) scheduleCallClose(socket);
           if (sendDraftOnReady && !awaitingGreeting) sendInitialDraft();
+        } else if (msg.type === "call_expired") {
+          if (msg.completed) {
+            voiceCallId = null;
+            voiceWasReady = false;
+            stopCall(false);
+          } else {
+            stopCall(true);
+          }
         } else if (msg.type === "transcript") {
           if (msg.role === "user") {
             awaitingReply = true;
@@ -2651,7 +2711,7 @@
           updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
-          stopPlayback();
+          stopPlayback(true);
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
           if (receivedReplyAudio || heroPlaybackPending) awaitingReply = false;
@@ -2687,14 +2747,6 @@
           isConnected = false;
           awaitingGreeting = false;
           receivedReplyAudio = false;
-        } else if (msg.type === "call_expired") {
-          if (msg.completed) {
-            voiceCallId = null;
-            voiceWasReady = false;
-            stopCall(false);
-          } else {
-            stopCall(true);
-          }
           voiceReconnecting = true;
           activeBubble = { role: null, el: null };
           textInput.disabled = true;
@@ -2803,6 +2855,7 @@
       awaitingReply = true;
       receivedReplyAudio = false;
       activeBubble = { role: null, el: null };
+      if (measurePlayback) pendingVoiceInput = { kind: "text_submit", at: performance.now() };
       ws.send(JSON.stringify({ type: "text", text }));
       textInput.value = "";
     }

@@ -46,16 +46,25 @@ async function run() {
     });
     const errors = [];
     const requests = [];
+    const emailSubmissions = [];
     let profile;
     let sockets = 0;
     let failNextNote = true;
     let failNextTyped = false;
+    let failNextEmail = true;
     page.on('pageerror', error => errors.push(error.message));
     const mockJourney = async (route) => {
       const req = route.request();
       const pathname = new URL(req.url()).pathname;
       if (pathname === '/api/journey') {
-        if (req.method() === 'POST') profile = { email: req.postDataJSON().email, notes: {}, name: '', typed_answers: {} };
+        if (req.method() === 'POST') {
+          emailSubmissions.push(req.postDataJSON().email);
+          if (failNextEmail) {
+            failNextEmail = false;
+            return route.fulfill({ status: 502, json: {} });
+          }
+          profile = { email: req.postDataJSON().email, notes: {}, name: '', typed_answers: {} };
+        }
         return route.fulfill(profile ? { json: profile } : { status: 401, json: {} });
       }
       const parts = pathname.split('/');
@@ -94,6 +103,14 @@ async function run() {
           ws.send(JSON.stringify({ type: 'transcript', role: 'hero', text: 'I heard you say you want to open a studio.' }));
           ws.send(JSON.stringify({ type: 'turn_complete' }));
         }
+        if (data.type === 'text' && data.text === 'Playback fixture') {
+          const samples = Buffer.alloc(4800 * 2);
+          for (let index = 0; index < 4800; index++) {
+            samples.writeInt16LE(Math.round(Math.sin(index * Math.PI * 440 / 12000) * 1500), index * 2);
+          }
+          ws.send(samples);
+          ws.send(JSON.stringify({ type: 'turn_complete' }));
+        }
       });
     };
     await page.route('**/api/journey**', mockJourney);
@@ -103,7 +120,11 @@ async function run() {
     await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
     assert.equal(await dialog.getByRole('textbox').count(), 1);
     await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
+    await dialog.getByRole('alert').getByText('Could not open your reflection. Try again.').waitFor();
+    assert.deepEqual(emailSubmissions, ['journey-check@example.test']);
+    await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
     await dialog.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    assert.deepEqual(emailSubmissions, ['journey-check@example.test', 'journey-check@example.test']);
     assert.equal(await dialog.getByRole('textbox', { name: 'Your answer' }).count(), 1);
     assert.equal(await dialog.getByRole('button', { name: 'Skip', exact: true }).count(), 0);
     assert.equal(sockets, 0);
@@ -157,6 +178,8 @@ async function run() {
     });
     await typedPage.addInitScript(() => {
       window.micRequests = 0;
+      window.voiceMetrics = [];
+      window.addEventListener("manifest:voice-metric", (event) => window.voiceMetrics.push(event.detail));
       navigator.mediaDevices.getUserMedia = () => {
         window.micRequests++;
         return Promise.reject(Error('Microphone blocked'));
@@ -164,7 +187,7 @@ async function run() {
     });
     await typedPage.route('**/api/journey**', mockJourney);
     await typedPage.routeWebSocket('**/ws/voice', mockVoice);
-    await typedPage.goto(origin);
+    await typedPage.goto(origin + "/?voiceMetrics=1");
     const setup = typedPage.getByRole('dialog');
     await setup.getByRole('textbox', { name: 'What’s your email address?' }).fill('typed@example.test');
     await setup.getByRole('button', { name: 'Continue →', exact: true }).click();
@@ -197,6 +220,16 @@ async function run() {
     await typedPage.getByText('I heard you say you want to open a studio.').waitFor({ timeout: 12000 });
     assert.equal(await typedPage.evaluate(() => window.micRequests), 0);
     assert.equal(sockets, 2);
+    const chat = typedPage.getByRole('textbox', { name: 'Message' });
+    await chat.fill('Playback fixture');
+    await chat.press('Enter');
+    const metric = await typedPage.waitForFunction(() => window.voiceMetrics.find(
+      (item) => item.metric === 'first_audible_response' && item.input === 'text_submit'
+    ));
+    const playback = await metric.jsonValue();
+    assert.equal(playback.clock, 'audio_output_timestamp');
+    assert.ok(playback.duration_ms >= 0);
+    console.log("Synthetic first browser output sample (ms):", playback.duration_ms);
     console.log('Direct textarea, auto-save on Next, edit on Back, failed-save retry and typed Roar with microphone blocked passed.');
   } finally {
     await browser.close();
