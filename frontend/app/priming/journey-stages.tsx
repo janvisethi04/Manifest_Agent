@@ -1,12 +1,25 @@
+"use client";
+
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { journeyTransition } from "./transition";
+
 export function JourneyStages() {
+  const view = useSyncExternalStore(journeyTransition.subscribe, journeyTransition.getSnapshot, journeyTransition.getServerSnapshot);
+  const year = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (view.step !== "timeline" || view.reducedMotion || !year.current?.animate) return;
+    const animation = year.current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 });
+    return () => animation.cancel();
+  }, [view]);
   return (
     <>
-      <div id="journeyTransition" className="roar-stage journey-transition" hidden>
-        <div id="journeyQuote">
+      <div id="journeyTransition" className="roar-stage journey-transition" hidden={view.step === "hidden"}>
+        <div id="journeyQuote" className={view.step === "dissolve" ? "journey-dissolve" : undefined}
+          hidden={view.step === "timeline"}>
           <blockquote className="journey-quote">“Whatever you can do, or dream you can do, begin it. Boldness has genius, power, magic in it. Begin it now.”</blockquote>
           <p className="quote-credit">Adapted from John Anster’s rendering of Goethe’s <em>Faust</em></p>
         </div>
-        <p id="journeyYear" className="journey-year" hidden />
+        <p id="journeyYear" className="journey-year" ref={year} hidden={view.step !== "timeline"}>{view.year}</p>
       </div>
       <section id="roarStage" className="roar-stage" aria-labelledby="roarTitle" hidden>
         <div className="roar-figures" aria-hidden="true"><span /><span /></div>

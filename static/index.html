@@ -1217,6 +1217,7 @@
     let userEndedCall = false;
     let reconnectAttempts = 0;
     let reconnectTimer = null;
+    let responseTimer = null;
     let pendingCallStart = null;
     const CALL_DURATION_MS = 9 * 60 * 1000;
     const WRAP_UP_MS = 35 * 1000;
@@ -1255,6 +1256,7 @@
     let callTurnCount = 0;
     let sessionTranscript = [];
     const managedVoice = window.manifestVoiceSession;
+    const managedTransition = window.manifestPrimingTransition;
 
     const onboardingModal = document.getElementById("onboardingModal");
     const heroExperience = document.getElementById("heroExperience");
@@ -1735,6 +1737,7 @@
     }
 
     function showRoar() {
+      managedTransition?.cancel();
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
       journeyTransition.hidden = true;
@@ -1751,6 +1754,11 @@
     async function showJourneyTransition() {
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
+      if (managedTransition) {
+        onboardingModal.scrollTop = 0;
+        if (await managedTransition.run(matchMedia("(prefers-reduced-motion: reduce)").matches)) showRoar();
+        return;
+      }
       journeyTransition.hidden = false;
       journeyQuote.hidden = false;
       journeyYear.hidden = true;
@@ -1790,6 +1798,7 @@
       if (!onboardingComplete) openSetup();
     });
     window.addEventListener("pagehide", () => {
+      managedTransition?.cancel();
       ++recordRequest;
       releaseRecording(true);
     });
@@ -2284,7 +2293,8 @@
       heroPlaybackPending = false;
       playbackRevision++;
       playbackReceipt = null;
-      if (playerNode) {
+      if (managedVoice) managedVoice.playback.clear(measureBargeIn);
+      else if (playerNode) {
         playerNode.port.postMessage({ type: "clear", measureBargeIn });
       }
       setOrbSpeaking(false, 0);
@@ -2314,6 +2324,10 @@
 
     async function initPlayer(playbackContext, signal) {
       playCtx = playbackContext || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (managedVoice) {
+        await managedVoice.playback.open(playCtx, signal, measurePlayback, receivePlaybackMessage);
+        return;
+      }
       if (playCtx.state === "suspended") {
         await playCtx.resume();
       }
@@ -2467,8 +2481,12 @@
       signal.throwIfAborted();
 
       playerNode = new AudioWorkletNode(playCtx, "pcm-player", { processorOptions: { measurePlayback } });
-      playerNode.port.onmessage = (e) => {
-        const { playing, rms, drained, firstAudibleFrame, quiet, cutFrame } = e.data;
+      playerNode.port.onmessage = (e) => receivePlaybackMessage(e.data);
+      playerNode.connect(playCtx.destination);
+    }
+
+    function receivePlaybackMessage(data) {
+        const { playing, rms, drained, firstAudibleFrame, quiet, cutFrame } = data;
         if (firstAudibleFrame !== undefined) {
           reportPlaybackMetric("first_audible_response", firstAudibleFrame, pendingVoiceInput);
           pendingVoiceInput = null;
@@ -2496,11 +2514,13 @@
         }
         isHeroSpeaking = playing;
         setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
-      };
-      playerNode.connect(playCtx.destination);
     }
 
     function playPcm24k(arrayBuffer) {
+      if (managedVoice) {
+        managedVoice.playback.enqueue(arrayBuffer);
+        return;
+      }
       if (!playerNode) return;
       if (playCtx && playCtx.state === "suspended") {
         playCtx.resume();
@@ -2652,6 +2672,8 @@
       pendingCallStart?.abort();
       pendingCallStart = null;
       clearTimeout(reconnectTimer);
+      clearTimeout(responseTimer);
+      responseTimer = null;
       clearTimeout(wrapUpTimer);
       clearTimeout(callEndTimer);
       reconnectTimer = null;
@@ -2681,7 +2703,10 @@
         try { playerNode.disconnect(); } catch (_) {}
         playerNode = null;
       }
-      if (playCtx) {
+      if (managedVoice) {
+        managedVoice.playback.close();
+        playCtx = null;
+      } else if (playCtx) {
         try { playCtx.close(); } catch (_) {}
         playCtx = null;
       }
@@ -2735,6 +2760,20 @@
       callEndTimer = setTimeout(() => stopCall(), Math.max(0, remaining));
     }
 
+    function expectVoiceResponse(socket) {
+      clearTimeout(responseTimer);
+      responseTimer = setTimeout(() => {
+        if (ws !== socket) return;
+        stopCall(false);
+        addSystemMsg("HERO hasn't replied yet. Resume the session to try again.");
+      }, 20000);
+    }
+
+    function receivedVoiceResponse() {
+      clearTimeout(responseTimer);
+      responseTimer = null;
+    }
+
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const endpoint = `${proto}//${location.host}/ws/voice`;
@@ -2761,12 +2800,13 @@
         if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
           if (event.data.byteLength) {
+            receivedVoiceResponse();
             if (measurePlayback && pendingVoiceInput && pendingVoiceInput.firstFrameAt === undefined) {
               pendingVoiceInput.firstFrameAt = performance.now();
             }
             receivedReplyAudio = true;
             heroTurnInProgress = true;
-            heroPlaybackPending = Boolean(playerNode);
+            heroPlaybackPending = managedVoice ? managedVoice.playback.ready : Boolean(playerNode);
             playbackRevision++;
           }
           playPcm24k(event.data);
@@ -2794,6 +2834,7 @@
           statusPill.classList.add("live");
           setOrbSpeaking(false);
           if (!msg.server_timed) scheduleCallClose(socket);
+          if (!msg.resumed || awaitingReply) expectVoiceResponse(socket);
           if (sendDraftOnReady && !awaitingGreeting) sendInitialDraft();
         } else if (msg.type === "call_expired") {
           if (msg.completed) {
@@ -2808,6 +2849,7 @@
             awaitingReply = true;
             receivedReplyAudio = false;
           } else if (msg.role === "hero") {
+            receivedVoiceResponse();
             heroTurnInProgress = true;
             if (sessionMode === "text") setOrbSpeaking(false);
           }
@@ -2836,11 +2878,12 @@
           receivedReplyAudio = false;
           heroTurnInProgress = false;
           activeBubble = { role: null, el: null };
-          if (playerNode && heroPlaybackPending) {
+          if (heroPlaybackPending) {
             if (typeof msg.playback_turn_id === "string") {
               playbackReceipt = { revision: playbackRevision, turnId: msg.playback_turn_id, socket };
             }
-            playerNode.port.postMessage({ type: "flush", revision: playbackRevision });
+            if (managedVoice) managedVoice.playback.flush(playbackRevision);
+            else playerNode?.port.postMessage({ type: "flush", revision: playbackRevision });
           }
           awaitingGreeting = false;
           setOrbSpeaking(isHeroSpeaking);
@@ -2863,6 +2906,7 @@
 
       socket.onclose = () => {
         if (ws !== socket) return;
+        receivedVoiceResponse();
         if (!userEndedCall && reconnectAttempts < 5) {
           reconnectAttempts++;
           isConnected = false;
@@ -2985,6 +3029,7 @@
       activeBubble = { role: null, el: null };
       if (measurePlayback) pendingVoiceInput = { kind: "text_submit", at: performance.now() };
       ws.send(JSON.stringify({ type: "text", text }));
+      expectVoiceResponse(ws);
       textInput.value = "";
     }
 

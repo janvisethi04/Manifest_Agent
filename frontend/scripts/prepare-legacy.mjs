@@ -4,8 +4,9 @@ const source = await readFile(new URL("../../static/index.html", import.meta.url
 const style = source.match(/<style>([\s\S]*?)<\/style>/i);
 const body = source.match(/<body>([\s\S]*?)<\/body>/i);
 const script = body?.[1].match(/<script>([\s\S]*?)<\/script>\s*$/i);
+const playbackWorklet = script?.[1].match(/const playerCode = `([\s\S]*?)`;/);
 
-if (!style || !body || !script || (body[1].match(/<script\b/gi) || []).length !== 1) {
+if (!style || !body || !script || !playbackWorklet || (body[1].match(/<script\b/gi) || []).length !== 1) {
   throw new Error("The frozen HTML entry must contain one stylesheet and one final runtime script.");
 }
 
@@ -30,5 +31,6 @@ await Promise.all([
 await Promise.all([
   writeFile(new URL("../generated/journey.ts", import.meta.url), `export const journeyMarkup = ${JSON.stringify(markup)};\n`),
   writeFile(new URL("../generated/journey.css", import.meta.url), style[1]),
+  writeFile(new URL("../generated/playback-worklet.ts", import.meta.url), `export const playerWorkletSource = ${JSON.stringify(playbackWorklet[1])};\n`),
   writeFile(new URL("../public/journey-runtime.js", import.meta.url), script[1]),
 ]);

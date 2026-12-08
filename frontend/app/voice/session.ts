@@ -47,6 +47,7 @@ class VoiceSessionResources {
   private microphone: MediaStream | null = null;
   private acquiringMicrophone = false;
   readonly transcript = new TranscriptStore();
+  readonly playback = new VoicePlayback();
 
   openSocket(endpoint: string) {
     if (this.socket && this.socket.readyState < WebSocket.CLOSING) {
@@ -139,3 +140,4 @@ declare global {
 }
 
 export const voiceSession = new VoiceSessionResources();
+import { VoicePlayback } from "./playback";

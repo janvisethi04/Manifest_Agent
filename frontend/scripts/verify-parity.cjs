@@ -268,6 +268,12 @@ async function run() {
       clearTimeout(receiptDeadline);
     }
     console.log("Synthetic first browser output sample (ms):", playback.duration_ms);
+    await typedPage.clock.install();
+    await chat.fill("Unanswered fixture");
+    await chat.press("Enter");
+    await typedPage.clock.fastForward(20000);
+    await typedPage.getByText("HERO hasn't replied yet. Resume the session to try again.").waitFor();
+    assert.equal(await typedPage.getByRole("button", { name: "Resume session" }).isEnabled(), true);
     console.log('Direct textarea, auto-save on Next, edit on Back, failed-save retry and typed Roar with microphone blocked passed.');
   } finally {
     await browser.close();

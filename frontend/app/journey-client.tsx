@@ -7,6 +7,7 @@ import { PrimingEmail } from "./priming/email-form";
 import { PrimingAnswer } from "./priming/answer-field";
 import { ReflectionCalendar } from "./priming/calendar";
 import { JourneyStages } from "./priming/journey-stages";
+import { journeyTransition } from "./priming/transition";
 import { voiceSession } from "./voice/session";
 import { VoiceTranscript } from "./voice/transcript";
 
@@ -23,6 +24,7 @@ export function JourneyClient({ markup }: { markup: string }) {
     const transcript = document.getElementById("reactVoiceTranscriptSlot");
     if (email && answer && calendar && stages && transcript) {
       window.manifestVoiceSession = voiceSession;
+      window.manifestPrimingTransition = journeyTransition;
       setSlots({ email, answer, calendar, stages, transcript });
     }
   }, []);
