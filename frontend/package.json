@@ -1,0 +1,21 @@
+{
+  "name": "manifest-2027-frontend",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/prepare-legacy.mjs && next dev",
+    "build": "node scripts/prepare-legacy.mjs && next build",
+    "typecheck": "node scripts/prepare-legacy.mjs && next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright-core": "^1.65.2",
+    "typescript": "^5.9"
+  }
+}

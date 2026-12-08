@@ -1,0 +1,206 @@
+const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const { mkdir, readFile } = require('node:fs/promises');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+
+const frontend = path.resolve(__dirname, '..');
+const assets = path.join(frontend, '..', 'static');
+const exported = path.join(frontend, 'out');
+const mode = process.argv[2];
+if (!['legacy', 'next'].includes(mode)) throw Error('Select legacy or next.');
+const snapshots = path.join(frontend, '.parity', mode);
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+  '.js': 'application/javascript', '.css': 'text/css', '.txt': 'text/plain',
+};
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    const isSharedAsset = pathname.startsWith('/static/');
+    const root = isSharedAsset || mode === 'legacy' ? assets : exported;
+    const relative = pathname === '/' ? 'index.html' : isSharedAsset ? pathname.slice(8) : pathname.slice(1);
+    const file = path.resolve(root, relative);
+    if (!file.startsWith(root + path.sep)) throw Error('Invalid path');
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': contentTypes[path.extname(file)] || 'application/octet-stream' })
+      .end(data);
+  } catch (_) {
+    res.writeHead(404).end();
+  }
+});
+
+async function run() {
+  await mkdir(snapshots, { recursive: true });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({
+    channel: process.env.MANIFEST_QA_CHROMIUM ? undefined : 'chrome',
+    executablePath: process.env.MANIFEST_QA_CHROMIUM || undefined,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+  try {
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      permissions: ['microphone'], reducedMotion: 'reduce',
+    });
+    const errors = [];
+    const requests = [];
+    let profile;
+    let sockets = 0;
+    let failNextNote = true;
+    let failNextTyped = false;
+    page.on('pageerror', error => errors.push(error.message));
+    const mockJourney = async (route) => {
+      const req = route.request();
+      const pathname = new URL(req.url()).pathname;
+      if (pathname === '/api/journey') {
+        if (req.method() === 'POST') profile = { email: req.postDataJSON().email, notes: {}, name: '', typed_answers: {} };
+        return route.fulfill(profile ? { json: profile } : { status: 401, json: {} });
+      }
+      const parts = pathname.split('/');
+      const typed = parts.at(-1) === 'text';
+      const key = parts.at(typed ? -2 : -1);
+      requests.push([req.method(), key]);
+      if (typed) {
+        if (failNextTyped) {
+          failNextTyped = false;
+          return route.fulfill({ status: 502, json: { detail: 'Try saving this answer again.' } });
+        }
+        const text = req.postDataJSON().text;
+        profile.notes[key] = true;
+        profile.typed_answers[key] = text;
+        if (key === 'name') profile.name = text;
+      } else if (req.method() === 'PUT') {
+        assert.ok(req.postDataBuffer().length > 64);
+        if (failNextNote) {
+          failNextNote = false;
+          return route.fulfill({ status: 502, json: { detail: 'Try saving again.' } });
+        }
+        profile.notes[key] = true;
+        if (key === 'name') profile.name = 'Maya';
+      } else {
+        profile.notes[key] = false;
+      }
+      return route.fulfill({ json: profile });
+    };
+    const mockVoice = ws => {
+      sockets++;
+      ws.onMessage(message => {
+        if (typeof message !== 'string') return;
+        const data = JSON.parse(message);
+        if (data.type === 'config') {
+          ws.send(JSON.stringify({ type: 'ready' }));
+          ws.send(JSON.stringify({ type: 'transcript', role: 'hero', text: 'I heard you say you want to open a studio.' }));
+          ws.send(JSON.stringify({ type: 'turn_complete' }));
+        }
+      });
+    };
+    await page.route('**/api/journey**', mockJourney);
+    await page.routeWebSocket('**/ws/voice', mockVoice);
+    await page.goto(origin);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
+    assert.equal(await dialog.getByRole('textbox').count(), 1);
+    await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
+    await dialog.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    assert.equal(await dialog.getByRole('textbox', { name: 'Your answer' }).count(), 1);
+    assert.equal(await dialog.getByRole('button', { name: 'Skip', exact: true }).count(), 0);
+    assert.equal(sockets, 0);
+    await page.screenshot({ path: path.join(snapshots, 'voice-note-mobile.png') });
+    const record = dialog.getByRole('button', { name: 'Record', exact: true });
+    const stop = dialog.getByRole('button', { name: 'Stop recording', exact: true });
+    const saved = dialog.getByText('Voice note saved', { exact: true });
+    async function makeNote() {
+      await record.click();
+      await stop.waitFor();
+      await page.waitForTimeout(500);
+      await stop.click();
+    }
+    await makeNote();
+    await dialog.getByText('Try saving again.').waitFor();
+    await dialog.getByRole('button', { name: 'Retry saving' }).click();
+    await saved.waitFor();
+    assert.equal(await page.locator('#notePlayback').isVisible(), true);
+    await page.locator('#startCallFromModalBtn').click();
+    await dialog.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    await page.reload();
+    await dialog.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    const keys = [
+      'start_2026', 'pride_before_july', 'thankful_before_july', 'pride_after_july',
+      'thankful_after_july', 'july_2026', 'ritual_2026', 'gift_2026', 'meaning_2027',
+    ];
+    for (const key of keys) {
+      await page.locator('#startCallFromModalBtn').click();
+      await page.waitForFunction((key) => {
+        const current = document.querySelector('[data-reflection-page]:not([hidden])');
+        return current.dataset.reflectionPage !== key || !document.querySelector('#journeyTransition').hidden;
+      }, key);
+    }
+    await dialog.getByRole('heading', { name: 'Roar with courage' }).waitFor();
+    assert.equal(sockets, 0);
+    assert.equal(await dialog.getByRole('button', { name: 'Continue with Hero' }).isDisabled(), true);
+    await page.screenshot({ path: path.join(snapshots, 'roar-mobile.png') });
+    await makeNote();
+    await saved.waitFor();
+    assert.equal(sockets, 0);
+    await dialog.getByRole('button', { name: 'Continue with Hero' }).click();
+    await page.getByText('I heard you say you want to open a studio.').waitFor({ timeout: 15000 });
+    assert.equal(sockets, 1);
+    assert.deepEqual(requests.filter(([method]) => method === 'DELETE').map(([, key]) => key), keys);
+    assert.deepEqual(errors, []);
+    console.log('Mobile email, real browser recorder, save retry and playback, reload, ordered skip, quiet Roar, and gated Hero handoff passed.');
+
+    profile = undefined;
+    const typedPage = await browser.newPage({
+      viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+    });
+    await typedPage.addInitScript(() => {
+      window.micRequests = 0;
+      navigator.mediaDevices.getUserMedia = () => {
+        window.micRequests++;
+        return Promise.reject(Error('Microphone blocked'));
+      };
+    });
+    await typedPage.route('**/api/journey**', mockJourney);
+    await typedPage.routeWebSocket('**/ws/voice', mockVoice);
+    await typedPage.goto(origin);
+    const setup = typedPage.getByRole('dialog');
+    await setup.getByRole('textbox', { name: 'What’s your email address?' }).fill('typed@example.test');
+    await setup.getByRole('button', { name: 'Continue →', exact: true }).click();
+    assert.equal(await setup.getByRole('button', { name: 'Type instead' }).count(), 0);
+    await setup.getByRole('textbox', { name: 'Your answer' }).waitFor();
+    assert.equal(await setup.getByRole('button', { name: 'Record', exact: true }).isVisible(), true);
+    await setup.getByRole('textbox', { name: 'Your answer' }).fill('Maya');
+    await typedPage.screenshot({ path: path.join(snapshots, 'typed-calendar.png') });
+    await typedPage.locator('#startCallFromModalBtn').click();
+    await setup.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    assert.equal(profile.typed_answers.name, 'Maya');
+    await setup.getByRole('button', { name: 'Back', exact: false }).click();
+    assert.equal(await setup.getByRole('textbox', { name: 'Your answer' }).inputValue(), 'Maya');
+    await setup.getByRole('textbox', { name: 'Your answer' }).fill('Maya Sharma');
+    assert.equal(await typedPage.locator('#startCallFromModalBtn').isEnabled(), true);
+    failNextTyped = true;
+    await typedPage.locator('#startCallFromModalBtn').click();
+    await setup.getByText('Try saving this answer again.').waitFor();
+    assert.equal(await setup.getByRole('textbox', { name: 'Your answer' }).inputValue(), 'Maya Sharma');
+    await typedPage.locator('#startCallFromModalBtn').click();
+    for (const key of keys) {
+      await typedPage.locator('#startCallFromModalBtn').click();
+      await typedPage.waitForFunction((key) =>
+        document.querySelector('[data-reflection-page]:not([hidden])').dataset.reflectionPage !== key
+        || !document.querySelector('#journeyTransition').hidden, key);
+    }
+    await setup.getByRole('heading', { name: 'Roar with courage' }).waitFor();
+    await setup.getByRole('textbox', { name: 'Your answer' }).fill('I want to open a studio.');
+    await setup.getByRole('button', { name: 'Continue with Hero' }).click();
+    await typedPage.getByText('I heard you say you want to open a studio.').waitFor({ timeout: 12000 });
+    assert.equal(await typedPage.evaluate(() => window.micRequests), 0);
+    assert.equal(sockets, 2);
+    console.log('Direct textarea, auto-save on Next, edit on Back, failed-save retry and typed Roar with microphone blocked passed.');
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => server.close());
