@@ -399,6 +399,24 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertEqual(roadmap["character_economics"]["status"], "not_addressed")
         self.assertEqual(roadmap["builder_and_dreamer"]["status"], "not_addressed")
 
+    def test_provider_setup_timeout_ends_the_loading_state(self):
+        async def stalled(*args):
+            await asyncio.Event().wait()
+
+        with (
+            patch.object(server, "GEMINI_API_KEY", "test-key"),
+            patch.object(server, "VOICE_CONNECT_TIMEOUT_SECONDS", 0.05),
+            patch.object(server, "open_live_session", side_effect=stalled),
+            TestClient(server.app) as client,
+        ):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config"})
+                error = ws.receive_json()
+                self.assertEqual(error["type"], "error")
+                self.assertIn("took too long", error["message"])
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+
     def test_browser_playback_receipt_annotates_only_the_matching_completed_turn(self):
         call_id = str(uuid4())
         session = LiveSession()
