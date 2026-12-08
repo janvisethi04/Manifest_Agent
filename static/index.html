@@ -191,7 +191,7 @@
       transition: transform 0.11s ease-out, box-shadow 0.2s ease-out;
     }
 
-    .orb.speaking {
+    .orb.speaking, .assistant-speaking .orb {
       box-shadow: 0 24px 36px -9px #3facdc8f, 0 0 34px #67d0f4a1;
     }
 
@@ -210,7 +210,14 @@
       transition: height 0.12s ease-out;
     }
 
-    .orb.speaking .wave span { background: #12345e; }
+    .orb.speaking .wave span, .assistant-speaking .wave span { background: #12345e; }
+
+    .react-orb-stage .orb { transform: scale(var(--orb-scale, 1)); }
+    .react-orb-stage .orb-glow { transform: scale(var(--glow-scale, 1)); }
+    .react-orb-stage .orb-ring-inner { transform: scale(var(--inner-scale, 1)); }
+    .react-orb-stage .orb-ring-outer { transform: scale(var(--outer-scale, 1)); }
+    .react-orb-stage .wave span:nth-child(odd) { --bar-boost: var(--bright-boost, 0px); }
+    .react-orb-stage .wave span:nth-child(even) { --bar-boost: var(--dim-boost, 0px); }
 
     .memory-badge {
       display: none;
@@ -1229,6 +1236,7 @@
     let voiceWasReady = false;
     let awaitingReply = false;
     let receivedReplyAudio = false;
+    let receivedReplyText = false;
 
     let captureCtx = null;
     let micStream = null;
@@ -1258,6 +1266,28 @@
     const managedVoice = window.manifestVoiceSession;
     const managedTransition = window.manifestPrimingTransition;
     const managedPriming = window.manifestPrimingControls;
+    const managedHero = window.manifestHeroControls;
+    const managedBoard = window.manifestBoardPreview;
+    const managedOrb = window.manifestOrbMotion;
+
+    function renderHeroControls(changes) {
+      if (managedHero) {
+        managedHero.update(changes);
+        return;
+      }
+      const { status, live, callText, callDisabled, canEnd, muteText,
+        muteDisabled, voiceDisabled, draftDisabled, sendDisabled } = changes;
+      if (status !== undefined) statusText.textContent = status;
+      if (live !== undefined) statusPill.classList.toggle("live", live);
+      if (callText !== undefined) callLabel.textContent = callText;
+      if (callDisabled !== undefined) callBtn.disabled = callDisabled;
+      if (canEnd !== undefined) callBtn.className = canEnd ? "btn-end" : "btn-call";
+      if (muteText !== undefined) muteLabel.textContent = muteText;
+      if (muteDisabled !== undefined) muteBtn.disabled = muteDisabled;
+      if (voiceDisabled !== undefined) voiceSelect.disabled = voiceDisabled;
+      if (draftDisabled !== undefined) textInput.disabled = draftDisabled;
+      if (sendDisabled !== undefined) sendBtn.disabled = sendDisabled;
+    }
 
     const onboardingModal = document.getElementById("onboardingModal");
     const heroExperience = document.getElementById("heroExperience");
@@ -1446,6 +1476,10 @@
     function saveVisitState(extra = {}) {
       try {
         const prev = JSON.parse(sessionStorage.getItem(VISIT_KEY) || "{}");
+        delete prev.boardData;
+        delete prev.photos;
+        delete prev.photo_errors;
+        delete prev.miroStatus;
         sessionStorage.setItem(VISIT_KEY, JSON.stringify({
           ...prev,
           email: currentEmail,
@@ -1483,21 +1517,11 @@
 
         if (st.callCompleted) {
           callCompleted = true;
-          callBtn.disabled = true;
-          textInput.disabled = true;
-          sendBtn.disabled = true;
-          callLabel.textContent = "Session complete";
-          callBtn.className = "btn-call";
-          statusText.textContent = "Session Complete";
+          renderHeroControls({ callDisabled: true, draftDisabled: true, sendDisabled: true,
+            callText: "Session complete", canEnd: false, status: "Session Complete" });
           editOnboardingBtn.hidden = false;
-          if (st.boardData) {
-            const card = document.createElement("div");
-            messagesEl.appendChild(card);
-            renderBoardCardFromData(st.boardData, null, card, st.miroStatus);
-            if (st.completedCallId) addPrivateBoardPhotos(card, st.completedCallId, st);
-          } else {
-            renderManifestationBoard(st.completedCallId);
-          }
+          if (Object.hasOwn(st, "boardData")) saveVisitState();
+          renderManifestationBoard(st.completedCallId);
         }
       } catch (_) {}
     }
@@ -1810,12 +1834,14 @@
     });
     window.addEventListener("pagehide", () => {
       managedTransition?.cancel();
+      managedBoard?.cancel();
       ++recordRequest;
       releaseRecording(true);
     });
 
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
+      managedBoard?.cancel();
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
       setOnboardingComplete(false);
@@ -1836,13 +1862,9 @@
       emptyState.style.display = "block";
       updateTranscriptScroll(false);
       textInput.value = "";
-      textInput.disabled = true;
-      sendBtn.disabled = true;
       memoryBadge.style.display = "none";
-      callBtn.disabled = false;
-      callLabel.textContent = "Start voice session";
-      callBtn.className = "btn-call";
-      statusText.textContent = "Ready to set an intention";
+      renderHeroControls({ draftDisabled: true, sendDisabled: true, callDisabled: false,
+        callText: "Start voice session", canEnd: false, status: "Ready to set an intention" });
       editOnboardingBtn.hidden = true;
       journalCalendar.hidden = false;
       journalHeading.hidden = true;
@@ -1968,7 +1990,7 @@
         return;
       }
       setOnboardingComplete(true);
-      saveVisitState({ callCompleted: false, transcript: [], completedCallId: null, boardData: null, photos: [], photo_errors: [], miroStatus: null });
+      saveVisitState({ callCompleted: false, transcript: [], completedCallId: null });
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
     }
@@ -2242,37 +2264,42 @@
       updateTranscriptScroll(follow);
 
       try {
-        const res = await fetch("/api/board/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ call_id: completedCallId || null }),
-        });
-        if (!res.ok) throw new Error("Board generation failed");
-        let data = await res.json();
-        if (res.status === 202) {
-          const statusUrl = "/api/board/jobs/" + encodeURIComponent(completedCallId);
-          for (let check = 0; check < 90 && !["ready", "failed"].includes(data.status); check++) {
-            if (sessionTranscript !== transcript || !callCompleted) return;
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            const status = await fetch(statusUrl, { cache: "no-store" });
-            if (status.ok) data = await status.json();
-          }
-          if (data.status === "failed") throw new Error("Board generation failed");
-          if (data.status !== "ready") {
-            const link = document.createElement("a");
-            link.href = "/?board=" + encodeURIComponent(completedCallId);
-            link.textContent = "Check your private board";
-            card.replaceChildren(link);
-            return;
+        let data;
+        if (managedBoard) data = await managedBoard.generate(completedCallId || null);
+        else {
+          const res = await fetch("/api/board/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ call_id: completedCallId || null }),
+          });
+          if (!res.ok) throw new Error("Board generation failed");
+          data = await res.json();
+          if (res.status === 202) {
+            const statusUrl = "/api/board/jobs/" + encodeURIComponent(completedCallId);
+            for (let check = 0; check < 90 && !["ready", "failed"].includes(data.status); check++) {
+              if (sessionTranscript !== transcript || !callCompleted) return;
+              await new Promise(resolve => setTimeout(resolve, 2000));
+              const status = await fetch(statusUrl, { cache: "no-store" });
+              if (status.ok) data = await status.json();
+            }
+            if (data.status === "failed") throw new Error("Board generation failed");
+            if (data.status !== "ready") data = null;
           }
         }
         if (sessionTranscript !== transcript || !callCompleted) return;
+        if (!data) {
+          const link = document.createElement("a");
+          link.href = "/?board=" + encodeURIComponent(completedCallId);
+          link.textContent = "Check your private board";
+          card.replaceChildren(link);
+          return;
+        }
         const b = data.board_data || {};
         const miroStatus = { images: data.miro_images_added, error: data.miro_error };
         renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
         if (completedCallId) addPrivateBoardPhotos(card, completedCallId, data);
-        saveVisitState({ boardData: b, photos: data.photos || [], photo_errors: data.photo_errors || [], miroStatus });
       } catch (err) {
+        if (err?.name === "AbortError" || sessionTranscript !== transcript || !callCompleted) return;
         const follow = isNearTranscriptBottom();
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
         updateTranscriptScroll(follow);
@@ -2289,21 +2316,25 @@
     function setOrbSpeaking(speaking, level = 0) {
       if (speaking) {
         awaitingGreeting = false;
-        orb.classList.add("speaking");
-        statusText.textContent = "Hero is Speaking";
+        if (!managedOrb) orb.classList.add("speaking");
+        renderHeroControls({ status: "Hero is Speaking" });
       } else {
-        orb.classList.remove("speaking");
+        if (!managedOrb) orb.classList.remove("speaking");
         if (voiceReconnecting) {
-          statusText.textContent = "Reconnecting Hero…";
+          renderHeroControls({ status: "Reconnecting Hero…" });
         } else if (awaitingGreeting) {
-          statusText.textContent = "Hero is greeting…";
+          renderHeroControls({ status: "Hero is greeting…" });
         } else if (heroTurnInProgress || heroPlaybackPending) {
-          statusText.textContent = sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking";
+          renderHeroControls({ status: sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking" });
         } else {
-          statusText.textContent = isConnected
+          renderHeroControls({ status: isConnected
             ? (sessionMode !== "voice" ? "Chat is live" : (isMuted ? "Mic Muted" : "Listening"))
-            : "Ready to set an intention";
+            : "Ready to set an intention" });
         }
+      }
+      if (managedOrb) {
+        managedOrb.render(speaking, level);
+        return;
       }
       const scale = 1 + Math.min(level * 0.28, 0.2);
       orb.style.transform = `scale(${scale.toFixed(3)})`;
@@ -2561,7 +2592,34 @@
       playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
     }
 
+    function sendMicFrame({ buffer, rms }) {
+      if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
+      // Gemini needs mic audio during playback to detect natural interruptions.
+      if (ws.bufferedAmount > 64000) return;
+      if (!isHeroSpeaking && rms >= 0.012) setOrbSpeaking(false, rms * 4.0);
+      if (measurePlayback && rms >= 0.012) {
+        const at = performance.now();
+        pendingVoiceInput = { kind: "last_voiced_mic_block", at };
+        if (playbackAudible) bargeInputAt ??= at;
+      }
+      ws.send(buffer);
+    }
+
+    function microphoneDisconnected() {
+      isMuted = true;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_stream_end" }));
+      sessionMode = "listen";
+      renderHeroControls({ muteDisabled: true, muteText: "Mute" });
+      setOrbSpeaking(isHeroSpeaking);
+      addSystemMsg("Microphone disconnected. You can continue typing.");
+    }
+
     async function startMicCapture(signal) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (managedVoice) {
+        await managedVoice.callCapture.open(Audio, signal, sendMicFrame, microphoneDisconnected);
+        return;
+      }
       const stream = await captureMicrophone({
         audio: {
           channelCount: 1,
@@ -2576,7 +2634,7 @@
       }
       micStream = stream;
 
-      captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+      captureCtx = new Audio({ sampleRate: 16000 });
       if (captureCtx.state === "suspended") {
         await captureCtx.resume();
       }
@@ -2586,7 +2644,6 @@
           if (micStream !== stream || !isConnected) return;
           releaseMicrophone(stream);
           micStream = null;
-          isMuted = true;
           if (workletNode) {
             workletNode.disconnect();
             workletNode = null;
@@ -2595,12 +2652,7 @@
             captureCtx.close().catch(() => {});
             captureCtx = null;
           }
-          if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_stream_end" }));
-          sessionMode = "listen";
-          muteBtn.disabled = true;
-          muteLabel.textContent = "Mute";
-          setOrbSpeaking(isHeroSpeaking);
-          addSystemMsg("Microphone disconnected. You can continue typing.");
+          microphoneDisconnected();
         }, { once: true });
       }
       const source = captureCtx.createMediaStreamSource(micStream);
@@ -2673,20 +2725,7 @@
       signal.throwIfAborted();
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
-      workletNode.port.onmessage = (event) => {
-        if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
-        const { buffer, rms } = event.data;
-
-        // Gemini needs mic audio during playback to detect natural interruptions.
-        if (ws.bufferedAmount > 64000) return;
-        if (!isHeroSpeaking && rms >= 0.012) setOrbSpeaking(false, rms * 4.0);
-        if (measurePlayback && rms >= 0.012) {
-          const at = performance.now();
-          pendingVoiceInput = { kind: "last_voiced_mic_block", at };
-          if (playbackAudible) bargeInputAt ??= at;
-        }
-        ws.send(buffer);
-      };
+      workletNode.port.onmessage = (event) => sendMicFrame(event.data);
 
       source.connect(highPass);
       highPass.connect(workletNode);
@@ -2697,6 +2736,7 @@
       const completedCallId = voiceCallId;
       pendingCallStart?.abort();
       pendingCallStart = null;
+      managedVoice?.recovery.cancel();
       clearTimeout(reconnectTimer);
       clearTimeout(responseTimer);
       responseTimer = null;
@@ -2730,6 +2770,7 @@
         playerNode = null;
       }
       if (managedVoice) {
+        managedVoice.callCapture.close();
         managedVoice.playback.close();
         playCtx = null;
       } else if (playCtx) {
@@ -2748,25 +2789,16 @@
         ws = null;
       }
 
-      callBtn.disabled = false;
-      callLabel.textContent = voiceCallId && voiceWasReady ? "Resume session" : "Start voice session";
-      callBtn.className = "btn-call";
-      muteBtn.disabled = true;
       isMuted = false;
-      muteLabel.textContent = "Mute";
       quickPrompts.style.display = "none";
-      textInput.disabled = callCompleted;
-      sendBtn.disabled = callCompleted;
-      voiceSelect.disabled = Boolean(voiceCallId && voiceWasReady);
-      statusPill.classList.remove("live");
+      renderHeroControls({ callDisabled: false, callText: voiceCallId && voiceWasReady ? "Resume session" : "Start voice session",
+        canEnd: false, muteDisabled: true, muteText: "Mute", draftDisabled: callCompleted,
+        sendDisabled: callCompleted, voiceDisabled: Boolean(voiceCallId && voiceWasReady), live: false });
       setOrbSpeaking(false, 0);
       if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
         callCompleted = true;
-        callBtn.disabled = true;
-        textInput.disabled = true;
-        sendBtn.disabled = true;
-        callLabel.textContent = "Session complete";
-        statusText.textContent = "Session Complete";
+        renderHeroControls({ callDisabled: true, draftDisabled: true, sendDisabled: true,
+          callText: "Session complete", status: "Session Complete" });
         editOnboardingBtn.hidden = false;
         saveVisitState({ callCompleted: true, completedCallId });
         renderManifestationBoard(completedCallId);
@@ -2787,17 +2819,37 @@
     }
 
     function expectVoiceResponse(socket) {
-      clearTimeout(responseTimer);
-      responseTimer = setTimeout(() => {
+      const onMissing = () => {
         if (ws !== socket) return;
         stopCall(false);
         addSystemMsg("HERO hasn't replied yet. Resume the session to try again.");
-      }, 20000);
+      };
+      if (managedVoice) managedVoice.recovery.expectReply(onMissing);
+      else {
+        clearTimeout(responseTimer);
+        responseTimer = setTimeout(onMissing, 20000);
+      }
     }
 
     function receivedVoiceResponse() {
+      managedVoice?.recovery.responseReceived();
       clearTimeout(responseTimer);
       responseTimer = null;
+    }
+
+    function retryVoiceConnection(socket) {
+      if (userEndedCall) return false;
+      const reopen = () => {
+        if (ws === socket && !userEndedCall) connectWebSocket();
+      };
+      if (managedVoice) return managedVoice.recovery.reconnect(reopen);
+      if (reconnectAttempts >= 5) return false;
+      const delay = 1000 * 2 ** reconnectAttempts++ + Math.random() * 500;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        reopen();
+      }, delay);
+      return true;
     }
 
     function connectWebSocket() {
@@ -2845,19 +2897,15 @@
           awaitingGreeting = !msg.resumed;
           voiceReconnecting = false;
           reconnectAttempts = 0;
-          callBtn.disabled = false;
-          callLabel.textContent = "End session";
-          callBtn.className = "btn-end";
-          muteBtn.disabled = sessionMode !== "voice";
-          textInput.disabled = false;
-          sendBtn.disabled = sendDraftOnReady && awaitingGreeting;
+          managedVoice?.recovery.connected();
+          renderHeroControls({ callDisabled: false, callText: "End session", canEnd: true,
+            muteDisabled: sessionMode !== "voice", draftDisabled: false, sendDisabled: sendDraftOnReady && awaitingGreeting,
+            voiceDisabled: true, live: true });
           if (!sendDraftOnReady && sessionTranscript.length <= 1) {
             const follow = isNearTranscriptBottom();
             quickPrompts.style.display = "flex";
             updateTranscriptScroll(follow);
           }
-          voiceSelect.disabled = true;
-          statusPill.classList.add("live");
           setOrbSpeaking(false);
           if (!msg.server_timed) scheduleCallClose(socket);
           if (!msg.resumed || awaitingReply) expectVoiceResponse(socket);
@@ -2871,11 +2919,13 @@
             stopCall(true);
           }
         } else if (msg.type === "transcript") {
-          if (msg.role === "user") {
+          if (msg.role === "user" && !msg.translated) {
             awaitingReply = true;
             receivedReplyAudio = false;
+            receivedReplyText = false;
           } else if (msg.role === "hero") {
             receivedVoiceResponse();
+            receivedReplyText ||= Boolean(msg.text?.trim());
             heroTurnInProgress = true;
             if (sessionMode === "text") setOrbSpeaking(false);
           }
@@ -2896,12 +2946,14 @@
           if (!managedVoice) updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
+          receivedReplyText = false;
           if (measurePlayback && bargeInputAt !== null) interruptionSignalAt = performance.now();
           stopPlayback(true);
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
-          if (receivedReplyAudio || heroPlaybackPending) awaitingReply = false;
+          if (receivedReplyAudio || receivedReplyText || heroPlaybackPending) awaitingReply = false;
           receivedReplyAudio = false;
+          receivedReplyText = false;
           heroTurnInProgress = false;
           activeBubble = { role: null, el: null };
           if (heroPlaybackPending) {
@@ -2933,21 +2985,15 @@
       socket.onclose = () => {
         if (ws !== socket) return;
         receivedVoiceResponse();
-        if (!userEndedCall && reconnectAttempts < 5) {
-          reconnectAttempts++;
+        if (retryVoiceConnection(socket)) {
           isConnected = false;
           awaitingGreeting = false;
           receivedReplyAudio = false;
+          receivedReplyText = false;
           voiceReconnecting = true;
           activeBubble = { role: null, el: null };
-          textInput.disabled = true;
-          sendBtn.disabled = true;
+          renderHeroControls({ draftDisabled: true, sendDisabled: true });
           stopPlayback();
-          const delay = 1000 * 2 ** (reconnectAttempts - 1) + Math.random() * 500;
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null;
-            if (ws === socket && !userEndedCall) connectWebSocket();
-          }, delay);
           return;
         }
         if (!userEndedCall) {
@@ -2973,6 +3019,7 @@
       sendDraftOnReady = sendDraft;
       userEndedCall = false;
       reconnectAttempts = 0;
+      managedVoice?.recovery.reset();
       if (!voiceCallId || !voiceWasReady) {
         voiceCallId = crypto.randomUUID();
         callDeadline = 0;
@@ -2980,13 +3027,12 @@
         voiceWasReady = false;
         awaitingReply = false;
         receivedReplyAudio = false;
+        receivedReplyText = false;
         sessionTranscript = [];
         activeBubble = { role: null, el: null };
         callTurnCount = 0;
       }
-      callBtn.disabled = true;
-      sendBtn.disabled = true;
-      statusText.textContent = "Connecting…";
+      renderHeroControls({ callDisabled: true, sendDisabled: true, status: "Connecting…" });
 
       if (mode === "text") {
         connectWebSocket();
@@ -3008,8 +3054,7 @@
         }
         stopCall(false);
         addSystemMsg("Microphone unavailable. You can still type a message to start a chat.");
-        callBtn.disabled = false;
-        statusText.textContent = "Mic Error";
+        renderHeroControls({ callDisabled: false, status: "Mic Error" });
         return;
       } finally {
         if (pendingCallStart === startup) pendingCallStart = null;
@@ -3018,22 +3063,20 @@
       connectWebSocket();
     }
 
-    callBtn.addEventListener("click", () => {
+    function toggleCall() {
       if (ws) stopCall();
       else if (!onboardingComplete) openSetup();
       else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : journeyVoiceMode(), false);
-    });
+    }
 
-    initializeJourney();
-
-    muteBtn.addEventListener("click", () => {
+    function toggleMute() {
       isMuted = !isMuted;
       if (isMuted && ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "audio_stream_end" }));
       }
-      muteLabel.textContent = isMuted ? "Unmute" : "Mute";
+      renderHeroControls({ muteText: isMuted ? "Unmute" : "Mute" });
       setOrbSpeaking(isHeroSpeaking, 0);
-    });
+    }
 
     document.querySelectorAll(".quick-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -3052,6 +3095,7 @@
       appendTranscript("user", text, true);
       awaitingReply = true;
       receivedReplyAudio = false;
+      receivedReplyText = false;
       activeBubble = { role: null, el: null };
       if (measurePlayback) pendingVoiceInput = { kind: "text_submit", at: performance.now() };
       ws.send(JSON.stringify({ type: "text", text }));
@@ -3061,17 +3105,27 @@
 
     function sendInitialDraft() {
       sendDraftOnReady = false;
-      sendBtn.disabled = false;
+      renderHeroControls({ sendDisabled: false });
       sendTextDraft();
       textInput.focus({ preventScroll: true });
     }
 
-    textForm.addEventListener("submit", (event) => {
-      event.preventDefault();
+    function submitChat() {
       if (!textInput.value.trim() || sendBtn.disabled || callCompleted) return;
       if (isConnected) sendTextDraft();
       else if (!ws) startCall("text");
-    });
+    }
+
+    if (managedHero) managedHero.bind({ call: toggleCall, mute: toggleMute, send: submitChat });
+    else {
+      callBtn.addEventListener("click", toggleCall);
+      muteBtn.addEventListener("click", toggleMute);
+      textForm.addEventListener("submit", event => {
+        event.preventDefault();
+        submitChat();
+      });
+    }
+    initializeJourney();
   </script>
 </body>
 </html>

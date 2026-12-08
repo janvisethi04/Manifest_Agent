@@ -1,3 +1,7 @@
+import { VoiceCapture } from "./capture";
+import { VoicePlayback } from "./playback";
+import { VoiceRecovery } from "./recovery";
+
 type TranscriptRole = "user" | "hero" | "system";
 type TranscriptMessage = { id: number; role: TranscriptRole; text: string };
 type Subscriber = () => void;
@@ -48,6 +52,11 @@ class VoiceSessionResources {
   private acquiringMicrophone = false;
   readonly transcript = new TranscriptStore();
   readonly playback = new VoicePlayback();
+  readonly recovery = new VoiceRecovery();
+  readonly callCapture = new VoiceCapture(
+    (constraints, signal) => this.capture(constraints, signal),
+    stream => this.release(stream),
+  );
 
   openSocket(endpoint: string) {
     if (this.socket && this.socket.readyState < WebSocket.CLOSING) {
@@ -140,4 +149,3 @@ declare global {
 }
 
 export const voiceSession = new VoiceSessionResources();
-import { VoicePlayback } from "./playback";

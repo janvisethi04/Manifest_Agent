@@ -141,6 +141,27 @@ async function run() {
         return refusedDuplicate && stream.getTracks().every(track => track.readyState === "ended");
       });
       assert.equal(captured, true, "Candidate microphone service must reject a duplicate and release the lease.");
+      const canceledCapture = await page.evaluate(async () => {
+        const original = navigator.mediaDevices.getUserMedia;
+        const stream = await original({ audio: true });
+        let grant;
+        navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+        const startup = new AbortController();
+        const capture = window.manifestVoiceSession.callCapture;
+        const opening = capture.open(AudioContext, startup.signal, () => {}, () => {});
+        startup.abort();
+        capture.close();
+        grant(stream);
+        try {
+          await opening;
+          return false;
+        } catch (error) {
+          return error.name === "AbortError" && stream.getTracks().every(track => track.readyState === "ended");
+        } finally {
+          navigator.mediaDevices.getUserMedia = original;
+        }
+      });
+      assert.equal(canceledCapture, true, "Canceling live capture must release permission granted after startup ended.");
     }
     await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
     assert.equal(await dialog.getByRole('textbox').count(), 1);
