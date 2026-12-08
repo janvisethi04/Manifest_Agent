@@ -230,3 +230,12 @@ For release measurements, record model/revision, device/browser, connection, col
 - **Connected:** `server.py` invokes `plan_creative_board_with_openai(board_data)` after `extract_manifestation_board(...)` outside the real-time voice path.
 - **Configuration:** Added `OPENAI_BOARD_MODEL=gpt-4.1-mini` to `.env.example`.
 - **Mocked regression:** `test_miro_board.OpenAIResponsesBoardTests.test_plan_creative_board_with_openai_merges_structured_output_and_handles_429` **PASSED** (`0.002s`).
+
+
+### Consolidated acceptance on `6c9a1a4` (`staging`)
+
+- **Python regression suite (`test_miro_board`, `test_voice_session`, `test_private_delivery`):** **64 / 64 PASSED** in **36.563s** (`BypassSandbox: true`, `pythoncore-3.15-64`), including `OpenAIResponsesBoardTests` and `HTTP 429` recoverable fallback.
+- **TypeScript & Next.js build:** `npx.cmd tsc --noEmit` (0 errors) and `npm.cmd run build` **PASSED**.
+- **Browser parity & same-origin:** `verify-parity.cjs next` (`52 ms`), `verify-parity.cjs legacy` (`54 ms`), and `verify-same-origin.cjs` (port `8769`) **PASSED**.
+- **Real-provider status:** Gemini Live (`LIVE_CONNECT_OK: gemini-3.8-live`), Miro (`POST /v2/boards` `201`), Resend (`POST /emails` `200`); OpenAI blocked on billing (`HTTP 429` no credits).
+- **Remaining external gates:** OpenAI billing credits, 20+ live Gemini spoken scenarios & acoustic/human metrics, Miro multi-account viewer-only check, Resend verified domain/webhook check, hosted staging cutover (`MANIFEST_FRONTEND_PREVIEW_ONLY="1"` preserved), and unresolved owner decisions.
