@@ -50,6 +50,8 @@ The timing change adds a field to existing profile JSON; the original client rem
 
 Batch 2 acceptance still requires modular frontend parity, active spoken memory and naturalness, measured audible voice quality, closure policy approval, richer evidence-based support and board validation. Batch 3 covers the complete product experience and real image, Miro and Resend integrations. Batch 4 covers final production acceptance, including security, load and restore gates. Feasibility and testing for those gates continue during Batch 2. The provider-backed delivery flags remain off pending real access validation. Application rollback on staging can revert the scope-lock commits in reverse order while keeping the existing profile, queue and provider records.
 
+**Render staging smoke.** Render served revision `dbdb7c7`. In one headless Chrome session against live Gemini, a synthetic typed correction was reflected in the next reply on the same WebSocket. Three browser drain receipts were observed. Two typed-input replies reached the browser output clock at 1,001 ms and 1,441 ms. The fixture waited for output to drain before sending the next message so it could distinguish settled playback from an intentional interruption. A separate synthetic WAV sent while Gemini was speaking produced a user transcript and a server interruption signal at 671 ms from clip start. This signal does not measure audible cancellation. These smoke observations leave the spoken scenario matrix, human naturalness scoring and representative percentiles open.
+
 ## Requirement traceability
 
 | Requirement | Implementation | Evidence or release gate |
