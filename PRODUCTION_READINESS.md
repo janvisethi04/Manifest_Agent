@@ -101,6 +101,17 @@ The starting GitHub staging revision was `ccd7020a3fbe44b89b2cc465596a91f747c035
 
 Batch 3 retains Mirror Card, the Three Doors, approved Voice Coach and Daily Practice, expanded verified resources, real GPT Image versus Gemini benchmarks, premium boards, private recipient-specific viewer-only Miro, and verified Resend and cross-device delivery. External publishing and delivery remain gated.
 
+### Consolidated implementation checkpoint
+
+The consolidated pass began at `6b05bfb`. Published commits `4c724c9` and `58a2520` added React calendar and Roar control ownership and opt-in, timestamp-only live voice diagnostics. GitHub `main` was `19e5a2f650968c54490d03d8bbb603319872ff04` before and after that push. Render reported code revision `58a2520`.
+
+- **Frontend implementation in this checkout.** React renders the HERO status, controls, chat composer and orb. Typed page-level controllers own live microphone worklet resources, retry sequencing, the missing-reply watchdog and private preview polling. The fallback route retains the original controller paths. The candidate still uses the shared script for journey orchestration, note save transitions, the live event state machine and outcome rendering.
+- **Recovery and semantic context.** A browser disconnect checkpoints the latest accepted user turn before close. A subsequent Resume can use the unanswered turn and original deadline. Late translation is a transcript update. Live context includes the latest explicit ongoing-support decision and only uses browser-drained assistant suggestions as previously delivered suggestions.
+- **Privacy.** Reload obtains the private preview from the owner-authenticated server and clears historical browser-cached board payload fields. Synchronous preview synthesis uses a fixed snapshot and withholds the result on a revision change. The durable-worker fixture covers a privacy update during image preparation.
+- **Evidence gathered before testing was paused.** The published timing revision completed all 12 targeted live attempts across the two original timeout fixtures and their variants. The original 9,265 ms sample was not reproduced. The slowest new first-frame proxy was 3,000 ms. In that attempt, the server returned from sending stream end at 15,898 ms on the socket clock, Gemini reported activity end at 17,710 ms and the first model audio arrived at 18,627 ms. Server outbound audio forwarding rounded to 0 ms on that clock. This isolates a substantial part of the reproduced delay to the provider-side activity-end and response interval. It leaves the cause of the historical outlier and two original timeouts undetermined. A 20-scenario sustained fixture pack was added. The live run was stopped at the user's request before completion. Previously gathered local checkpoints include passing Chrome/Edge parity, production export, and 61 combined Python tests. Changes made after the testing pause await verification.
+
+**BATCH 2 — IMPLEMENTATION INCOMPLETE.** Hosted Next.js, supported real devices, full-length spoken acceptance and semantic scoring, human naturalness and prosody, acoustic latency and barge-in, and approved closure policy remain open. Batch 3 remains pending.
+
 ## Requirement traceability
 
 | Requirement | Implementation | Evidence or release gate |

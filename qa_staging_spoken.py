@@ -15,7 +15,9 @@ import wave
 
 from websockets.asyncio.client import connect
 
+from conversation_context import conversation_context
 from qa_staging_hero import BASE, ORIGIN, SCENARIOS, prepare, read_turn
+from qa_spoken_fixtures import SUSTAINED
 
 SPECIAL = (
     ("Spoken goal correction", "I want to start a software company.",
@@ -149,7 +151,8 @@ async def spoken_reply(socket, file, call_id, turn):
 async def run_case(index, fixture, directory):
     name, dream, *turns = fixture
     client = await asyncio.to_thread(prepare, {"roar_2027": dream})
-    record_roar = name in {"Janvi synthetic", "Rahul synthetic", "John synthetic"}
+    record_roar = name in {"Janvi synthetic", "Rahul synthetic", "John synthetic",
+                           "Janvi sustained", "Rahul sustained", "John sustained", "Long reflection sustained"}
     if record_roar:
         response = await asyncio.to_thread(
             client.put, BASE + "/api/journey/notes/roar_2027",
@@ -172,6 +175,16 @@ async def run_case(index, fixture, directory):
         await socket.send(json.dumps({"type": "end"}))
     record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"],
               "active_seconds": round(time.monotonic() - started, 1), "turns": results}
+    if name.endswith(" sustained"):
+        history = [{"role": "hero", "text": opened["hero"]}]
+        for turn in results:
+            history.extend((
+                {"role": "user", "text": turn["recognized"]},
+                {"role": "hero", "text": turn["reply"], "interrupted": bool(turn["signals"]["interruptions"])},
+            ))
+        observations = conversation_context({"roar_2027": True}, history)
+        record["objective_observations"] = observations["roadmap_objectives"]
+        record["assistant_turns"] = 1 + sum(bool(turn["reply"]) for turn in results)
     if name in {"Spoken goal correction", "Spoken privacy"}:
         preview = await asyncio.to_thread(
             client.post, BASE + "/api/board/generate", json={"call_id": call_id}, timeout=60,
@@ -210,10 +223,15 @@ if __name__ == "__main__":
     parser.add_argument("--offset", type=int, default=0, help="Start at this fixture index.")
     parser.add_argument("--scenario", action="append", choices=[fixture[0] for fixture in FIXTURES])
     parser.add_argument("--repeat", type=int, default=1, choices=range(1, 6), help="Repeat the selected fixtures.")
+    parser.add_argument("--sustained", action="store_true", help="Run the longer synthetic dialogue fixtures.")
     args = parser.parse_args()
-    if args.offset < 0 or args.offset >= len(FIXTURES) or args.count < 1:
+    fixtures = SUSTAINED if args.sustained else FIXTURES
+    if args.sustained and args.scenario:
+        parser.error("Use an offset to select sustained fixtures.")
+    if args.offset < 0 or args.offset >= len(fixtures) or args.count < 1:
         parser.error("Select a positive count and a valid fixture offset.")
-    selected = tuple(fixture for fixture in FIXTURES if fixture[0] in args.scenario) if args.scenario else FIXTURES[args.offset:args.offset + args.count]
+    selected = (tuple(fixture for fixture in fixtures if fixture[0] in args.scenario)
+                if args.scenario else fixtures[args.offset:args.offset + args.count])
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         synthesize(selected, directory)
