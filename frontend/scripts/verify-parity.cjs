@@ -44,6 +44,14 @@ async function run() {
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
       permissions: ['microphone'], reducedMotion: 'reduce',
     });
+    await page.addInitScript(() => {
+      const originalCapture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (constraints) => {
+        const stream = await originalCapture(constraints);
+        window.fixtureCapture = stream;
+        return stream;
+      };
+    });
     const errors = [];
     const requests = [];
     const emailSubmissions = [];
@@ -122,6 +130,7 @@ async function run() {
     await page.routeWebSocket('**/ws/voice', mockVoice);
     await page.goto(origin);
     const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
     if (mode === 'next') {
       const captured = await page.evaluate(async () => {
         const service = window.manifestVoiceSession;
@@ -184,6 +193,10 @@ async function run() {
     await dialog.getByRole('button', { name: 'Continue with Hero' }).click();
     await page.getByText('I heard you say you want to open a studio.').waitFor({ timeout: 15000 });
     assert.equal(sockets, 1);
+    await page.evaluate(() => window.fixtureCapture.getAudioTracks()[0].dispatchEvent(new Event('ended')));
+    await page.getByText('Microphone disconnected. You can continue typing.').waitFor();
+    assert.equal(sockets, 1);
+    assert.equal(await page.getByRole('textbox', { name: 'Message' }).isEnabled(), true);
     assert.deepEqual(requests.filter(([method]) => method === 'DELETE').map(([, key]) => key), keys);
     assert.deepEqual(errors, []);
     console.log('Mobile email, real browser recorder, save retry and playback, reload, ordered skip, quiet Roar, and gated Hero handoff passed.');

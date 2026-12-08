@@ -1244,6 +1244,7 @@
     let pendingVoiceInput = null;
     let playbackAudible = false;
     let bargeInputAt = null;
+    let interruptionSignalAt = null;
     let awaitingGreeting = false;
     let voiceReconnecting = false;
 
@@ -1581,6 +1582,13 @@
     function releaseRecording(discard = false) {
       if (!recording) return;
       const current = recording;
+      if (current.handle) {
+        if (!current.stopping) current.discard = discard;
+        current.stopping = true;
+        clearTimeout(current.timer);
+        current.handle.stop(discard);
+        return;
+      }
       current.discard = discard;
       clearTimeout(current.timer);
       if (current.media.state !== "inactive") current.media.stop();
@@ -1614,6 +1622,21 @@
       if (errorMessage) setRecordStatus(errorMessage, true);
     }
 
+    function finalizeVoiceNote(key, current, blob) {
+      clearTimeout(current.timer);
+      if (recording !== current) return;
+      recording = null;
+      if (current.discard || !blob?.size) {
+        renderRecorder();
+        if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
+        return;
+      }
+      const previous = noteDrafts.get(key);
+      if (previous) URL.revokeObjectURL(previous.url);
+      noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
+      saveNoteDraft(key);
+    }
+
     recordNoteBtn.addEventListener("click", async () => {
       if (recording) {
         releaseRecording();
@@ -1632,6 +1655,18 @@
       setRecordStatus("Waiting for microphone access…");
       let stream;
       try {
+        if (managedVoice) {
+          const handle = await managedVoice.recordNote();
+          if (!onboardingModal.open || request !== recordRequest) {
+            handle.stop(true);
+            return;
+          }
+          const current = { handle, discard: false, timer: null };
+          recording = current;
+          current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
+          handle.finished.then((blob) => finalizeVoiceNote(key, current, blob));
+          return;
+        }
         stream = await captureMicrophone({ audio: { channelCount: 1 }, video: false });
         if (!onboardingModal.open || request !== recordRequest) {
           releaseMicrophone(stream);
@@ -1644,19 +1679,8 @@
         media.ondataavailable = ({ data }) => { if (data.size) current.chunks.push(data); };
         media.onerror = () => releaseRecording();
         media.onstop = () => {
-          clearTimeout(current.timer);
           releaseMicrophone(stream);
-          recording = null;
-          const blob = new Blob(current.chunks, { type: media.mimeType || mimeType || "" });
-          if (current.discard || !blob.size) {
-            renderRecorder();
-            if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
-            return;
-          }
-          const previous = noteDrafts.get(key);
-          if (previous) URL.revokeObjectURL(previous.url);
-          noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
-          saveNoteDraft(key);
+          finalizeVoiceNote(key, current, new Blob(current.chunks, { type: media.mimeType || mimeType || "" }));
         };
         media.start();
         recording = current;
@@ -2272,8 +2296,19 @@
       if (!output.performanceTime) return;
       const outputAt = output.performanceTime + (frame / playCtx.sampleRate - output.contextTime) * 1000;
       if (outputAt < input.at) return;
+      const reference = input.firstFrameAt ?? input.signalAt;
       window.dispatchEvent(new CustomEvent("manifest:voice-metric", {
-        detail: { metric, duration_ms: Math.round(outputAt - input.at), input: input.kind, clock: "audio_output_timestamp" },
+        detail: {
+          metric,
+          duration_ms: Math.round(outputAt - input.at),
+          input: input.kind,
+          clock: "audio_output_timestamp",
+          ...(reference === undefined ? {} : {
+            input_to_reference_ms: Math.round(reference - input.at),
+            reference_to_output_ms: Math.round(outputAt - reference),
+            reference: input.firstFrameAt === undefined ? "server_interruption_received" : "first_audio_frame_received",
+          }),
+        },
       }));
     }
 
@@ -2442,10 +2477,13 @@
         }
         if (quiet) {
           if (cutFrame !== null && cutFrame !== undefined && bargeInputAt !== null) {
-            reportPlaybackMetric("audible_barge_in", cutFrame, { kind: "mic_activity", at: bargeInputAt });
+            reportPlaybackMetric("audible_barge_in", cutFrame, {
+              kind: "mic_activity", at: bargeInputAt, signalAt: interruptionSignalAt ?? undefined,
+            });
           }
           playbackAudible = false;
           bargeInputAt = null;
+          interruptionSignalAt = null;
           return;
         }
         if (drained === playbackRevision) {
@@ -2497,6 +2535,28 @@
         await captureCtx.resume();
       }
       signal.throwIfAborted();
+      for (const track of stream.getAudioTracks()) {
+        track.addEventListener("ended", () => {
+          if (micStream !== stream || !isConnected) return;
+          releaseMicrophone(stream);
+          micStream = null;
+          isMuted = true;
+          if (workletNode) {
+            workletNode.disconnect();
+            workletNode = null;
+          }
+          if (captureCtx) {
+            captureCtx.close().catch(() => {});
+            captureCtx = null;
+          }
+          if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_stream_end" }));
+          sessionMode = "listen";
+          muteBtn.disabled = true;
+          muteLabel.textContent = "Mute";
+          setOrbSpeaking(isHeroSpeaking);
+          addSystemMsg("Microphone disconnected. You can continue typing.");
+        }, { once: true });
+      }
       const source = captureCtx.createMediaStreamSource(micStream);
 
       const highPass = captureCtx.createBiquadFilter();
@@ -2607,6 +2667,7 @@
       stopPlayback();
       pendingVoiceInput = null;
       bargeInputAt = null;
+      interruptionSignalAt = null;
 
       if (workletNode) {
         try { workletNode.disconnect(); } catch (_) {}
@@ -2700,6 +2761,9 @@
         if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
           if (event.data.byteLength) {
+            if (measurePlayback && pendingVoiceInput && pendingVoiceInput.firstFrameAt === undefined) {
+              pendingVoiceInput.firstFrameAt = performance.now();
+            }
             receivedReplyAudio = true;
             heroTurnInProgress = true;
             heroPlaybackPending = Boolean(playerNode);
@@ -2764,6 +2828,7 @@
           if (!managedVoice) updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
+          if (measurePlayback && bargeInputAt !== null) interruptionSignalAt = performance.now();
           stopPlayback(true);
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {

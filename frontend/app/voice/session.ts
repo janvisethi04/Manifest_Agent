@@ -90,6 +90,46 @@ class VoiceSessionResources {
     stream.getTracks().forEach(track => track.stop());
     if (this.microphone === stream) this.microphone = null;
   }
+
+  async recordNote() {
+    const stream = await this.capture({ audio: { channelCount: 1 }, video: false });
+    try {
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
+        .find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64000 });
+      const chunks: Blob[] = [];
+      let stopping = false;
+      let discard = false;
+      const finished = new Promise<Blob | null>(resolve => {
+        recorder.addEventListener("dataavailable", event => {
+          if (event.data.size) chunks.push(event.data);
+        });
+        recorder.addEventListener("error", () => {
+          stopping = true;
+          discard = true;
+          this.release(stream);
+          resolve(null);
+        }, { once: true });
+        recorder.addEventListener("stop", () => {
+          this.release(stream);
+          resolve(discard || chunks.length === 0 ? null : new Blob(chunks, { type: recorder.mimeType || mimeType || "" }));
+        }, { once: true });
+      });
+      recorder.start();
+      return {
+        finished,
+        stop(cancel = false) {
+          if (stopping) return;
+          stopping = true;
+          discard = cancel;
+          if (recorder.state !== "inactive") recorder.stop();
+        },
+      };
+    } catch (error) {
+      this.release(stream);
+      throw error;
+    }
+  }
 }
 
 declare global {
