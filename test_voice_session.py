@@ -98,6 +98,9 @@ class VoiceRecoveryTests(unittest.TestCase):
             saved = client.put(name_url, json={"text": " Maya "}).json()
             self.assertEqual(saved["typed_answers"], {"name": "Maya"})
             self.assertEqual(client.get("/api/journey").json()["typed_answers"], {"name": "Maya"})
+            recorded = client.put(name_url, json={"text": "My name is Maya.", "from_recording": True}).json()
+            self.assertEqual(recorded["recorded_answers"], {"name": "Maya"})
+            self.assertEqual(recorded["typed_answers"], {})
             roar_url = "/api/journey/notes/roar_2027/text"
             dream = {"text": "I want to open a community art studio."}
             self.assertEqual(client.put(roar_url, json=dream).status_code, 409)

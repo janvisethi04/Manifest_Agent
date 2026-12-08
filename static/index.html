@@ -939,6 +939,35 @@
       justify-content: space-between;
     }
 
+    .record-status:empty { display: none; }
+
+    @media (max-height: 900px), (max-width: 520px) {
+      .modal-card.priming-stage { padding: clamp(12px, 2.5dvh, 22px); }
+      .priming-stage .journal-heading { margin: 2px 24px 10px; }
+      .priming-stage .journal-heading h2 { font-size: clamp(1.8rem, 5dvh, 2.65rem); margin-bottom: 0; }
+      .priming-stage .journal-calendar { padding-block: 31px 18px; }
+      .priming-stage .journal-calendar::before { inset-block: 31px 6px; }
+      .priming-stage .journal-rings { top: 17px; }
+      .priming-stage .journal-flip { font-size: 1.1rem; }
+      .priming-stage .journal-sheet { min-height: 0; padding: clamp(12px, 2.5dvh, 24px); }
+      .priming-stage .journal-progress, .priming-stage .reflection-period { margin-bottom: 5px; }
+      .priming-stage .reflection-period { font-size: 1.35rem; }
+      .priming-stage .priming-title { font-size: clamp(1.55rem, 4.5dvh, 2.25rem); margin-bottom: 7px; }
+      .priming-stage #stepQuestions .modal-sub { margin-bottom: 8px; }
+      .priming-stage #stepQuestions .note-recorder { margin-top: 6px; gap: 6px; }
+      .priming-stage #stepQuestions .field-textarea { height: clamp(58px, 11dvh, 88px); min-height: 58px; }
+      .priming-stage #stepQuestions .field-textarea[rows="1"] { height: 42px; min-height: 42px; }
+      .priming-stage .journal-sheet .modal-actions { margin-top: 8px; }
+      .priming-stage .journal-sheet .btn-call, .priming-stage .journal-sheet .btn-ghost { padding-block: 9px; }
+    }
+
+    @media (max-width: 360px) {
+      .modal-card.priming-stage { padding-block: 8px; }
+      .priming-stage .journal-heading { margin-bottom: 6px; }
+      .priming-stage .journal-calendar { --calendar-right: 17px; padding-bottom: 12px; }
+      .priming-stage .journal-sheet { padding: 10px; }
+    }
+
     .btn-ghost {
       background: var(--surface-soft);
       color: var(--muted);
@@ -1549,13 +1578,56 @@
       }
     }
 
+    function startLiveNoteTranscript(current, key) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const recordingOnly = "Recording… your transcript will appear after you stop.";
+      if (!SpeechRecognition) return recordingOnly;
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = navigator.language || "en-IN";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        let finish;
+        current.recognitionDone = new Promise(resolve => { finish = resolve; });
+        recognition.onresult = ({results}) => {
+          if (recording !== current || current.discard || activeNote !== key) return;
+          const entries = Array.from(results);
+          const text = entries.map(result => result[0].transcript.trim()).filter(Boolean).join(" ");
+          if (text) {
+            current.liveText = text.slice(0, typedReply.maxLength);
+            current.liveIsFinal = entries.every(result => result.isFinal);
+            typedReply.value = current.liveText;
+          }
+        };
+        const finishRecognition = (completed) => {
+          if (recording === current && current.media.state === "recording") setRecordStatus(recordingOnly);
+          finish(completed);
+        };
+        recognition.onerror = () => finishRecognition(false);
+        recognition.onend = () => finishRecognition(current.stopRequested);
+        recognition.start(current.stream.getAudioTracks()[0]);
+        current.recognition = recognition;
+        return "Recording… live transcript appears in your answer.";
+      } catch (_) {
+        return recordingOnly;
+      }
+    }
+
     function releaseRecording(discard = false) {
       if (!recording) return;
       const current = recording;
       current.discard = discard;
+      current.stopRequested = !discard;
       clearTimeout(current.timer);
+      if (current.recognition) {
+        try {
+          if (discard) current.recognition.abort();
+          else current.recognition.stop();
+        } catch (_) {
+          // The recording can still be saved if the speech recognizer has already stopped.
+        }
+      }
       if (current.media.state !== "inactive") current.media.stop();
-      current.stream.getTracks().forEach((track) => track.stop());
     }
 
     async function saveNoteDraft(key) {
@@ -1565,13 +1637,25 @@
       noteBusy = true;
       transcribingNote = true;
       renderRecorder();
-      setRecordStatus("Transcribing your recording… You can also type your answer.");
+      setRecordStatus(draft.transcript ? "Saving your transcript…" : "Transcribing your recording… You can also type your answer.");
       let errorMessage = "";
       try {
-        const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), {
-          method: "PUT", headers: { "Content-Type": draft.blob.type }, body: draft.blob,
-          signal: AbortSignal.timeout(38000),
-        });
+        const url = "/api/journey/notes/" + encodeURIComponent(key);
+        let res;
+        if (draft.transcript) {
+          res = await fetch(url + "/text", {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: draft.transcript, from_recording: true }),
+            signal: AbortSignal.timeout(3500),
+          }).catch(() => null);
+        }
+        if (!res?.ok) {
+          setRecordStatus("Transcribing your recording… You can also type your answer.");
+          res = await fetch(url, {
+            method: "PUT", headers: { "Content-Type": draft.blob.type }, body: draft.blob,
+            signal: AbortSignal.timeout(38000),
+          });
+        }
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
@@ -1610,6 +1694,7 @@
       renderRecorder();
       setRecordStatus("Waiting for microphone access…");
       let stream;
+      let recordingStatus = "";
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
         if (!onboardingModal.open || request !== recordRequest) {
@@ -1619,26 +1704,35 @@
         const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
           .find((mime) => MediaRecorder.isTypeSupported(mime));
         const media = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64000 });
-        const current = { media, stream, chunks: [], discard: false, timer: null };
+        const current = { media, stream, chunks: [], discard: false, timer: null,
+          previousAnswer: typedReply.value, liveText: "", recognition: null };
         media.ondataavailable = ({ data }) => { if (data.size) current.chunks.push(data); };
         media.onerror = () => releaseRecording();
-        media.onstop = () => {
+        media.onstop = async () => {
           clearTimeout(current.timer);
+          const completed = !current.discard && current.recognition && await Promise.race([
+            current.recognitionDone,
+            new Promise(resolve => setTimeout(() => resolve(false), 800)),
+          ]);
           stream.getTracks().forEach((track) => track.stop());
           recording = null;
           const blob = new Blob(current.chunks, { type: media.mimeType || mimeType || "" });
           if (current.discard || !blob.size) {
+            if (current.discard && activeNote === key) typedReply.value = current.previousAnswer;
             renderRecorder();
             if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
             return;
           }
           const previous = noteDrafts.get(key);
           if (previous) URL.revokeObjectURL(previous.url);
-          noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
+          const transcript = completed && current.liveIsFinal ? current.liveText : "";
+          noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false, transcript });
+          if (current.liveText && activeNote === key) typedDrafts.set(key, current.liveText);
           saveNoteDraft(key);
         };
         media.start();
         recording = current;
+        recordingStatus = startLiveNoteTranscript(current, key);
         current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
       } catch (_) {
         stream?.getTracks().forEach((track) => track.stop());
@@ -1648,7 +1742,7 @@
         const error = recordStatus.hasAttribute("data-error") ? recordStatus.textContent : "";
         renderRecorder();
         if (error) setRecordStatus(error, true);
-        else if (recording) setRecordStatus("Recording… tap Stop when you’re done.");
+        else if (recording) setRecordStatus(recordingStatus);
       }
     });
 

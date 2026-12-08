@@ -35,6 +35,7 @@ class JourneyStart(BaseModel):
 
 class TypedAnswer(BaseModel):
     text: str = Field(max_length=6000)
+    from_recording: bool = False
 
 
 def profile_id_for_token(token: str) -> str:
@@ -157,12 +158,18 @@ def require_answer_prompt(prompt: str, request: Request) -> str:
 def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request):
     profile_id = require_answer_prompt(prompt, request)
     text = payload.text.strip()
+    if payload.from_recording and prompt == "name":
+        text = clean_recorded_name(text)
     if prompt == "name" and len(text) > 80:
         raise HTTPException(422, "Use 80 characters or fewer for your name.")
     answer = usable_questionnaire({prompt: text}).get(prompt)
     if not answer:
         raise HTTPException(422, "Enter an answer or skip this prompt.")
-    return journey_state(save_journey_note(profile_id, prompt, answer, typed=True))
+    return journey_state(save_journey_note(profile_id, prompt, answer, typed=not payload.from_recording))
+
+
+def clean_recorded_name(text: str) -> str:
+    return re.sub(r"^(?:my name is|call me)\s+", "", text, flags=re.I).strip(" .!?")
 
 
 @router.put("/notes/{prompt}")
@@ -186,7 +193,7 @@ async def upload_note(prompt: str, request: Request):
     except asyncio.TimeoutError as exc:
         raise HTTPException(504, "Transcription timed out. Type your answer or retry the recording.") from exc
     if prompt == "name":
-        transcript = re.sub(r"^(?:my name is|call me)\s+", "", transcript, flags=re.I).strip(" .!?")
+        transcript = clean_recorded_name(transcript)
     transcript = transcript[:80 if prompt == "name" else 6000]
     transcript = usable_questionnaire({prompt: transcript}).get(prompt)
     if not transcript:
