@@ -374,11 +374,11 @@ class BoardConversationTests(unittest.TestCase):
 
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
-        self.assertIn("If you have a goal but no concrete scene", prompt)
+        self.assertIn("Make their future more vivid when they want to explore it", prompt)
         self.assertIn("Do not append a question or bridge", prompt)
         self.assertIn("without asking the user to repeat them", prompt)
         self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
-        self.assertIn("What did you ask?", prompt)
+        self.assertIn("A single relevant follow-up can help when they want to explore the story", prompt)
         self.assertIn("offer one small, relevant suggestion", prompt)
         self.assertIn("Their latest explicit correction", prompt)
 
