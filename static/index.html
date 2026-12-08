@@ -1257,6 +1257,7 @@
     let sessionTranscript = [];
     const managedVoice = window.manifestVoiceSession;
     const managedTransition = window.manifestPrimingTransition;
+    const managedPriming = window.manifestPrimingControls;
 
     const onboardingModal = document.getElementById("onboardingModal");
     const heroExperience = document.getElementById("heroExperience");
@@ -1413,16 +1414,19 @@
     }
 
     function showReflectionPage(index) {
-      reflectionPage = index;
-      reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-      journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+      if (managedPriming) managedPriming.showCalendarPage(index);
+      else {
+        reflectionPage = index;
+        reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
+        journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+        startCallFromModalBtn.textContent = index < reflectionPages.length - 1
+          ? "Next page ↷" : "Continue →";
+      }
       activeNote = reflectionPages[index].dataset.reflectionPage;
       prepareNoteEditor();
       noteRecorder.hidden = false;
       primingRecorder.append(noteRecorder);
       renderRecorder();
-      startCallFromModalBtn.textContent = index < reflectionPages.length - 1
-        ? "Next page ↷" : "Continue →";
       return showJournalStep(stepQuestions, recordNoteBtn);
     }
 
@@ -1567,11 +1571,14 @@
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
       typedReply.disabled = busy;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
-      qBackBtn.disabled = busy || reflectionPage === 0;
-      startCallFromModalBtn.disabled = busy;
+      if (managedPriming) managedPriming.setAvailability(busy, roarCanContinue());
+      else {
+        qBackBtn.disabled = busy || reflectionPage === 0;
+        startCallFromModalBtn.disabled = busy;
+        roarContinueBtn.disabled = !roarCanContinue();
+      }
       journalFlip.hidden = isRoar;
       journalFlip.disabled = busy || journalSheet.inert;
-      roarContinueBtn.disabled = !roarCanContinue();
       if (!draft) notePlayback.removeAttribute("src");
       else if (notePlayback.getAttribute("src") !== draft.url) notePlayback.src = draft.url;
       notePlayback.hidden = busy || !draft;
@@ -1740,8 +1747,11 @@
       managedTransition?.cancel();
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
-      journeyTransition.hidden = true;
-      roarStage.hidden = false;
+      if (managedPriming) managedPriming.showRoar(true);
+      else {
+        journeyTransition.hidden = true;
+        roarStage.hidden = false;
+      }
       activeNote = "roar_2027";
       prepareNoteEditor();
       noteRecorder.hidden = false;
@@ -1782,8 +1792,9 @@
 
     function nextReflection() {
       notePlayback.pause();
-      if (reflectionPage < reflectionPages.length - 1) {
-        return flipJournalPage(() => showReflectionPage(reflectionPage + 1));
+      const index = managedPriming?.getSnapshot().index ?? reflectionPage;
+      if (index < reflectionPages.length - 1) {
+        return flipJournalPage(() => showReflectionPage(index + 1));
       }
       return showJourneyTransition();
     }
@@ -1835,18 +1846,24 @@
       editOnboardingBtn.hidden = true;
       journalCalendar.hidden = false;
       journalHeading.hidden = true;
-      roarStage.hidden = true;
-      journeyTransition.hidden = true;
+      if (managedPriming) {
+        managedPriming.showRoar(false);
+        managedTransition.cancel();
+      } else {
+        roarStage.hidden = true;
+        journeyTransition.hidden = true;
+      }
       onboardingModal.classList.remove("priming-stage");
       showJournalStep(stepEmail, emailInput);
       openSetup();
     });
 
-    qBackBtn.addEventListener("click", () => {
-      if (noteIsLocked() || journalSheet.inert || reflectionPage === 0) return;
+    function previousReflection() {
+      const index = managedPriming?.getSnapshot().index ?? reflectionPage;
+      if (noteIsLocked() || journalSheet.inert || index === 0) return;
       notePlayback.pause();
-      flipJournalPage(() => showReflectionPage(reflectionPage - 1), true);
-    });
+      flipJournalPage(() => showReflectionPage(index - 1), true);
+    }
 
     function enterPriming() {
       onboardingModal.classList.add("priming-stage");
@@ -1896,14 +1913,13 @@
       }
     });
 
-    questionnaireForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    async function submitReflection() {
       if (journalSheet.inert || noteIsLocked()) return;
       const blank = !typedReply.value.trim();
       const skip = blank && (!Object.hasOwn(journeyNotes, activeNote) || typedAnswerChanged());
       const saved = skip ? await skipCurrentNote() : await saveTypedDraft();
       if (saved && onboardingModal.open) nextReflection();
-    });
+    }
 
     async function skipCurrentNote() {
       const key = activeNote;
@@ -1933,7 +1949,7 @@
       return Object.hasOwn(typedAnswers, "roar_2027") ? "listen" : "voice";
     }
 
-    roarContinueBtn.addEventListener("click", async () => {
+    async function continueToHero() {
       if (!roarCanContinue()) return;
       let playbackContext;
       if (typedAnswerChanged()) {
@@ -1955,7 +1971,17 @@
       saveVisitState({ callCompleted: false, transcript: [], completedCallId: null, boardData: null, photos: [], photo_errors: [], miroStatus: null });
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
-    });
+    }
+
+    if (managedPriming) managedPriming.bind({ back: previousReflection, next: submitReflection, continueToHero });
+    else {
+      qBackBtn.addEventListener("click", previousReflection);
+      questionnaireForm.addEventListener("submit", event => {
+        event.preventDefault();
+        submitReflection();
+      });
+      roarContinueBtn.addEventListener("click", continueToHero);
+    }
 
     async function initializeJourney() {
       const fragment = new URLSearchParams(location.hash.slice(1));

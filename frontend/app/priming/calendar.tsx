@@ -1,3 +1,8 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { primingControls } from "./controls";
+
 const reflections = [
   { id: "name", title: "What should we call you?" },
   { id: "start_2026", title: "How did your 2026 begin?" },
@@ -12,11 +17,16 @@ const reflections = [
 ] as const;
 
 export function ReflectionCalendar() {
+  const { index, locked } = useSyncExternalStore(
+    primingControls.subscribe, primingControls.getSnapshot, primingControls.getServerSnapshot,
+  );
   return (
-    <form id="questionnaireForm">
-      <p id="journalProgress" className="journal-progress" aria-live="polite" />
-      {reflections.map((reflection, index) => (
-        <div key={reflection.id} data-reflection-page={reflection.id} hidden={index !== 0}>
+    <form id="questionnaireForm" onSubmit={event => { event.preventDefault(); primingControls.next(); }}>
+      <p id="journalProgress" className="journal-progress" aria-live="polite">
+        {index > 0 ? `Reflection ${index} of ${reflections.length - 1}` : "Before you reflect"}
+      </p>
+      {reflections.map((reflection, page) => (
+        <div key={reflection.id} data-reflection-page={reflection.id} hidden={page !== index}>
           {"period" in reflection && <p className="reflection-period">{reflection.period}</p>}
           <h3 className="priming-title">{reflection.title}</h3>
           {"help" in reflection && <p className="modal-sub">{reflection.help}</p>}
@@ -24,8 +34,11 @@ export function ReflectionCalendar() {
       ))}
       <div id="primingRecorder" />
       <div className="modal-actions">
-        <button id="qBackBtn" type="button" className="btn-ghost">← Back</button>
-        <button id="startCallFromModalBtn" type="submit" className="btn-call" disabled>Next page ↷</button>
+        <button id="qBackBtn" type="button" className="btn-ghost" disabled={locked || index === 0}
+          onClick={primingControls.back}>← Back</button>
+        <button id="startCallFromModalBtn" type="submit" className="btn-call" disabled={locked}>
+          {index < reflections.length - 1 ? "Next page ↷" : "Continue →"}
+        </button>
       </div>
     </form>
   );

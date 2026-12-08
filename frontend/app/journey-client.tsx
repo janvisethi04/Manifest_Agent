@@ -8,6 +8,7 @@ import { PrimingAnswer } from "./priming/answer-field";
 import { ReflectionCalendar } from "./priming/calendar";
 import { JourneyStages } from "./priming/journey-stages";
 import { journeyTransition } from "./priming/transition";
+import { primingControls } from "./priming/controls";
 import { voiceSession } from "./voice/session";
 import { VoiceTranscript } from "./voice/transcript";
 
@@ -25,6 +26,7 @@ export function JourneyClient({ markup }: { markup: string }) {
     if (email && answer && calendar && stages && transcript) {
       window.manifestVoiceSession = voiceSession;
       window.manifestPrimingTransition = journeyTransition;
+      window.manifestPrimingControls = primingControls;
       setSlots({ email, answer, calendar, stages, transcript });
     }
   }, []);
