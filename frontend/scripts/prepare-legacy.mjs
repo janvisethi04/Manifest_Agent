@@ -17,7 +17,8 @@ if (!emailForm.test(originalMarkup) || !answerField.test(originalMarkup)) {
 }
 const markup = originalMarkup
   .replace(emailForm, '<div id="reactPrimingEmailSlot" style="display: contents"></div>')
-  .replace(answerField, '<div id="reactPrimingAnswerSlot" style="display: contents"></div>');
+  .replace(answerField, '<div id="reactPrimingAnswerSlot" style="display: contents"></div>')
+  .replace('<div id="emptyState"', '<div id="reactVoiceTranscriptSlot" style="display: contents"></div><div id="emptyState"');
 await Promise.all([
   mkdir(new URL("../generated/", import.meta.url), { recursive: true }),
   mkdir(new URL("../public/", import.meta.url), { recursive: true }),

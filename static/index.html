@@ -1253,6 +1253,7 @@
     let onboardingComplete = false;
     let callTurnCount = 0;
     let sessionTranscript = [];
+    const managedVoice = window.manifestVoiceSession;
 
     const onboardingModal = document.getElementById("onboardingModal");
     const heroExperience = document.getElementById("heroExperience");
@@ -1463,7 +1464,8 @@
         if (Array.isArray(st.transcript) && st.transcript.length > 0) {
           hideEmpty();
           sessionTranscript = st.transcript;
-          st.transcript.forEach((t) => {
+          if (managedVoice) managedVoice.transcript.reset(st.transcript);
+          else st.transcript.forEach((t) => {
             const div = document.createElement("div");
             div.className = `msg ${t.role}`;
             div.textContent = t.text;
@@ -1543,6 +1545,15 @@
       recordStatus.toggleAttribute("data-error", error);
     }
 
+    function captureMicrophone(constraints, signal) {
+      return managedVoice ? managedVoice.capture(constraints, signal) : navigator.mediaDevices.getUserMedia(constraints);
+    }
+
+    function releaseMicrophone(stream) {
+      if (managedVoice) managedVoice.release(stream);
+      else stream?.getTracks().forEach((track) => track.stop());
+    }
+
     function renderRecorder() {
       const hasNote = Object.hasOwn(journeyNotes, activeNote);
       const draft = noteDrafts.get(activeNote);
@@ -1573,7 +1584,7 @@
       current.discard = discard;
       clearTimeout(current.timer);
       if (current.media.state !== "inactive") current.media.stop();
-      current.stream.getTracks().forEach((track) => track.stop());
+      releaseMicrophone(current.stream);
     }
 
     async function saveNoteDraft(key) {
@@ -1621,9 +1632,9 @@
       setRecordStatus("Waiting for microphone access…");
       let stream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+        stream = await captureMicrophone({ audio: { channelCount: 1 }, video: false });
         if (!onboardingModal.open || request !== recordRequest) {
-          stream.getTracks().forEach((track) => track.stop());
+          releaseMicrophone(stream);
           return;
         }
         const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
@@ -1634,7 +1645,7 @@
         media.onerror = () => releaseRecording();
         media.onstop = () => {
           clearTimeout(current.timer);
-          stream.getTracks().forEach((track) => track.stop());
+          releaseMicrophone(stream);
           recording = null;
           const blob = new Blob(current.chunks, { type: media.mimeType || mimeType || "" });
           if (current.discard || !blob.size) {
@@ -1651,7 +1662,7 @@
         recording = current;
         current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
       } catch (_) {
-        stream?.getTracks().forEach((track) => track.stop());
+        releaseMicrophone(stream);
         setRecordStatus("Microphone unavailable. Allow access to record a voice note.", true);
       } finally {
         noteBusy = false;
@@ -1774,7 +1785,10 @@
       noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));
       noteDrafts.clear();
       sessionTranscript = [];
-      messagesEl.replaceChildren(emptyState);
+      if (managedVoice) {
+        managedVoice.transcript.reset();
+        messagesEl.replaceChildren(document.getElementById("reactVoiceTranscriptSlot"), emptyState);
+      } else messagesEl.replaceChildren(emptyState);
       emptyState.style.display = "block";
       updateTranscriptScroll(false);
       textInput.value = "";
@@ -1968,6 +1982,11 @@
     function addSystemMsg(text) {
       const follow = isNearTranscriptBottom();
       hideEmpty();
+      if (managedVoice) {
+        managedVoice.transcript.append("system", text, false, follow);
+        activeBubble = { role: null, el: null };
+        return;
+      }
       const div = document.createElement("div");
       div.className = "msg system";
       div.textContent = text;
@@ -1983,6 +2002,11 @@
       } else {
         sessionTranscript.push({ role, text });
         callTurnCount++;
+      }
+      if (managedVoice) {
+        managedVoice.transcript.append(role, text, activeBubble.role === role, follow);
+        activeBubble = { role, el: null };
+        return;
       }
       if (activeBubble.role === role && activeBubble.el) {
         activeBubble.el.textContent += text;
@@ -2454,16 +2478,16 @@
     }
 
     async function startMicCapture(signal) {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await captureMicrophone({
         audio: {
           channelCount: 1,
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
-      });
+      }, signal);
       if (signal.aborted) {
-        stream.getTracks().forEach((track) => track.stop());
+        releaseMicrophone(stream);
         signal.throwIfAborted();
       }
       micStream = stream;
@@ -2601,7 +2625,7 @@
         playCtx = null;
       }
       if (micStream) {
-        micStream.getTracks().forEach((t) => t.stop());
+        releaseMicrophone(micStream);
         micStream = null;
       }
       if (ws) {
@@ -2652,7 +2676,8 @@
 
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(`${proto}//${location.host}/ws/voice`);
+      const endpoint = `${proto}//${location.host}/ws/voice`;
+      const socket = managedVoice ? managedVoice.openSocket(endpoint) : new WebSocket(endpoint);
       const attempt = ++voiceSocketAttempt;
       const resuming = voiceWasReady;
       ws = socket;
@@ -2725,9 +2750,10 @@
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
           const follow = isNearTranscriptBottom();
-          const userMsgs = messagesEl.querySelectorAll(".msg.user");
-          if (userMsgs.length > 0) {
-            userMsgs[userMsgs.length - 1].textContent = msg.text;
+          if (managedVoice) managedVoice.transcript.replaceLastUser(msg.text, follow);
+          else {
+            const userMsgs = messagesEl.querySelectorAll(".msg.user");
+            if (userMsgs.length > 0) userMsgs[userMsgs.length - 1].textContent = msg.text;
           }
           for (let i = sessionTranscript.length - 1; i >= 0; i--) {
             if (sessionTranscript[i].role === "user") {
@@ -2735,7 +2761,7 @@
               break;
             }
           }
-          updateTranscriptScroll(follow);
+          if (!managedVoice) updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
           stopPlayback(true);

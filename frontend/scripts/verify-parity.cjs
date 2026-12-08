@@ -122,6 +122,17 @@ async function run() {
     await page.routeWebSocket('**/ws/voice', mockVoice);
     await page.goto(origin);
     const dialog = page.getByRole('dialog');
+    if (mode === 'next') {
+      const captured = await page.evaluate(async () => {
+        const service = window.manifestVoiceSession;
+        const first = service.capture({ audio: true });
+        const refusedDuplicate = await service.capture({ audio: true }).then(() => false, () => true);
+        const stream = await first;
+        service.release(stream);
+        return refusedDuplicate && stream.getTracks().every(track => track.readyState === "ended");
+      });
+      assert.equal(captured, true, "Candidate microphone service must reject a duplicate and release the lease.");
+    }
     await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
     assert.equal(await dialog.getByRole('textbox').count(), 1);
     await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
