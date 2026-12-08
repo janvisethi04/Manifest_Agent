@@ -74,23 +74,3 @@ async def capture(agent, session, kind, **fields):
             await asyncio.sleep(0.15)
     logger.warning("Dashboard delivery failed agent=%s event=%s status=%d", agent, kind, status)
     return False
-
-
-def publish_miro_view(board_id, token):
-    """Apply Miro's public viewer policy and confirm the returned board policy."""
-    from urllib.parse import quote
-    url = "https://api.miro.com/v2/boards/" + quote(board_id, safe="")
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"}
-    try:
-        policy = {"policy": {"sharingPolicy": {"access": "view"}}}
-        with urlopen(Request(url, data=json.dumps(policy).encode(), headers=headers, method="PATCH"), timeout=6) as response:
-            board = json.load(response)
-        if board.get("policy", {}).get("sharingPolicy", {}).get("access") == "view":
-            return "public"
-        with urlopen(Request(url, headers=headers), timeout=6) as response:
-            board = json.load(response)
-        return "public" if board.get("policy", {}).get("sharingPolicy", {}).get("access") == "view" else "blocked"
-    except HTTPError as error:
-        return "blocked" if error.code in (400, 401, 403) else "failed"
-    except (OSError, ValueError):
-        return "failed"

@@ -1098,6 +1098,8 @@
       <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
       <header id="journalHeading" class="journal-heading" hidden>
         <h2 id="journalTitle">Your 2027 vision</h2>
+        <button id="verifyEmailBtn" class="btn-ghost" type="button" hidden>Send email verification link</button>
+        <p id="emailVerificationStatus" role="status" hidden></p>
       </header>
 
       <div id="journalCalendar" class="journal-calendar">
@@ -1266,6 +1268,8 @@
     const journalFlip = document.getElementById("journalFlip");
     const journalCalendar = document.getElementById("journalCalendar");
     const journalHeading = document.getElementById("journalHeading");
+    const verifyEmailBtn = document.getElementById("verifyEmailBtn");
+    const emailVerificationStatus = document.getElementById("emailVerificationStatus");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -1479,7 +1483,7 @@
           statusText.textContent = "Session Complete";
           editOnboardingBtn.hidden = false;
           if (st.boardData) {
-            renderBoardCardFromData(st.boardData, st.miroBoardUrl, null, st.miroStatus);
+            renderBoardCardFromData(st.boardData, null, null, st.miroStatus);
           } else {
             renderManifestationBoard();
           }
@@ -1496,7 +1500,26 @@
       currentName = data.name;
       journeyNotes = data.notes;
       typedAnswers = data.typed_answers || {};
+      if (Object.hasOwn(data, "email_verification_available")) {
+        verifyEmailBtn.hidden = !data.email_verification_available || data.email_verified;
+        emailVerificationStatus.hidden = !data.email_verified;
+        emailVerificationStatus.textContent = data.email_verified ? "Email verified" : "";
+      }
     }
+
+    verifyEmailBtn.addEventListener("click", async () => {
+      verifyEmailBtn.disabled = true;
+      emailVerificationStatus.hidden = false;
+      try {
+        const res = await fetch("/api/journey/email-verification", { method: "POST" });
+        if (!res.ok) throw new Error();
+        emailVerificationStatus.textContent = "Check your inbox for the link and open it in this browser.";
+      } catch (_) {
+        emailVerificationStatus.textContent = "Could not request a verification link. Try again.";
+      } finally {
+        verifyEmailBtn.disabled = false;
+      }
+    });
 
     function prepareNoteEditor() {
       typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? "";
@@ -1880,13 +1903,34 @@
     });
 
     async function initializeJourney() {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const verificationToken = fragment.get("verify");
+      let verificationFailed = false;
+      if (verificationToken) {
+        history.replaceState(null, "", location.pathname + location.search);
+        try {
+          const confirmed = await fetch("/api/journey/email-verification/confirm", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: verificationToken }),
+          });
+          verificationFailed = !confirmed.ok;
+        } catch (_) {
+          verificationFailed = true;
+        }
+      }
       try {
         const res = await fetch("/api/journey", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           applyJourneyState(data);
+          if (verificationFailed) {
+            emailVerificationStatus.hidden = false;
+            emailVerificationStatus.textContent = "This link could not be verified. Request a new one.";
+          }
           if (journeyNotes.roar_2027) restoreVisitState();
           if (!onboardingComplete) enterPriming();
+          const boardId = new URLSearchParams(location.search).get("board");
+          if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
         }
       } catch (_) {
         // Keep the single email entry available when the status check is offline.
@@ -1959,10 +2003,44 @@
       return hasContent && !placeholder.test(detail) && !legacyOpenDetail.test(detail) ? detail : "";
     }
 
+    function renderBoardTakeaways(board) {
+      const title = visibleBoardDetail(board.character_name);
+      const vision = visibleBoardDetail(board.movie_scene);
+      const firstStep = visibleBoardDetail(board.facets?.unknowns_and_edges);
+      const recommendations = (board.recommendations || []).flatMap((resource) => {
+        try {
+          if (new URL(resource.url).protocol !== "https:") return [];
+          return [`<li><a href="${escapeBoardText(resource.url)}" target="_blank" rel="noopener noreferrer">${escapeBoardText(resource.title)}</a>
+            <p>${escapeBoardText(resource.start)} ${escapeBoardText(resource.access)}</p></li>`];
+        } catch (_) {
+          return [];
+        }
+      });
+      return `<section class="board-mirror" aria-label="Your 2027 reflection">
+        <h3>${escapeBoardText(title || "Your 2027 reflection")}</h3>
+        ${title && !board.editorial?.identity_confirmed ? '<p>Suggested future identity</p>' : ""}
+        ${vision ? `<p>${escapeBoardText(vision)}</p>` : ""}
+        ${firstStep ? `<p><strong>My first step</strong> ${escapeBoardText(firstStep)}</p>` : ""}
+        <div class="board-grid">
+          <details class="board-facet"><summary>Voice Coach</summary><p>Currently unavailable.</p></details>
+          <details class="board-facet"><summary>Recommendations</summary>
+            ${recommendations.length ? `<ul>${recommendations.join("")}</ul>` : '<p>No verified resources match this vision yet.</p>'}
+          </details>
+          <details class="board-facet"><summary>Daily Practice</summary><p>Currently unavailable.</p></details>
+        </div>
+      </section>`;
+    }
+
     function renderBoardCardFromData(b, miroUrl, targetCard = null, miroStatus = null) {
       const follow = isNearTranscriptBottom();
       const card = targetCard || document.createElement("div");
       card.className = "board-card";
+      if (b?.generation_mode === "privacy_hold") {
+        card.textContent = "Your board is on hold because we could not safely apply a privacy request.";
+        if (!targetCard) messagesEl.appendChild(card);
+        updateTranscriptScroll(follow);
+        return;
+      }
       const f = (b && b.facets) || {};
       const scene = visibleBoardDetail(b?.movie_scene);
       const grounding = visibleBoardDetail(b?.grounding_story);
@@ -1987,15 +2065,18 @@
       } else {
         const message = miroStatus?.error
           ? "Miro publishing failed. Your board preview is still available."
-          : "Board preview ready. Miro publishing requires a server connection.";
+          : "Your private board preview is ready.";
         linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">${message}</p>`;
       }
       card.innerHTML = `
+        ${renderBoardTakeaways(b || {})}
         <h3>✨ ${escapeBoardText(b?.user_name || "Your")}'s 2027 Vision Board</h3>
         ${b?.character_name ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Future Self</strong> ${escapeBoardText(b.character_name)}</p>` : ""}
         ${b?.affirmation ? `<p style="font-size:0.87rem;"><em>${escapeBoardText(b.affirmation)}</em></p>` : ""}
         ${scene ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${escapeBoardText(scene)}</p>` : ""}
         ${grounding ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${escapeBoardText(grounding)}</p>` : ""}
+        ${b?.editorial?.ritual ? `<p><strong>My daily ritual</strong> ${escapeBoardText(b.editorial.ritual)}</p>` : ""}
+        ${b?.editorial?.gift ? `<p><strong>The gift of 2026</strong> ${escapeBoardText(b.editorial.gift)}</p>` : ""}
         ${linkHtml}
         ${facetsHtml ? `<div class="board-grid">${facetsHtml}</div>` : ""}
       `;
@@ -2005,6 +2086,58 @@
       updateTranscriptScroll(follow);
     }
 
+    function addPrivateBoardPhotos(card, boardId, data) {
+      for (const kind of data.photos || []) {
+        if (kind !== "scene" && kind !== "avatar") continue;
+        const photo = document.createElement("img");
+        photo.src = "/api/board/jobs/" + encodeURIComponent(boardId) + "/photos/" + kind;
+        photo.alt = kind === "scene" ? "An imagined setting for your vision" : "An imagined, non-identifiable future self";
+        photo.loading = "lazy";
+        photo.style.cssText = "display:block;width:100%;height:auto;margin-top:12px;border-radius:12px";
+        card.appendChild(photo);
+      }
+      if (data.photo_errors?.length) {
+        const status = document.createElement("p");
+        status.textContent = "Some photographs are currently unavailable.";
+        card.appendChild(status);
+      }
+    }
+
+    async function openPrivateBoard(boardId) {
+      const res = await fetch("/api/board/jobs/" + encodeURIComponent(boardId), { cache: "no-store" });
+      if (!res.ok) {
+        addSystemMsg("Open this link in the browser where you started your reflection.");
+        return;
+      }
+      const data = await res.json();
+      if (data.status !== "ready") {
+        addSystemMsg(data.status === "failed" ? "The board could not be prepared." : "Your vision board is still being prepared.");
+        return;
+      }
+      const card = document.createElement("div");
+      card.className = "board-card";
+      messagesEl.appendChild(card);
+      renderBoardCardFromData(data.board_data, null, card);
+      addPrivateBoardPhotos(card, boardId, data);
+      if (["failed", "bounced"].includes(data.delivery_status)) {
+        const resend = document.createElement("button");
+        resend.type = "button";
+        resend.textContent = "Retry email delivery";
+        resend.addEventListener("click", async () => {
+          resend.disabled = true;
+          try {
+            const sent = await fetch("/api/board/jobs/" + encodeURIComponent(boardId) + "/resend", { method: "POST" });
+            resend.textContent = sent.ok ? "Email retry requested" : "Email retry is unavailable";
+          } catch (_) {
+            resend.disabled = false;
+          }
+        });
+        card.appendChild(resend);
+      }
+      hideEmpty();
+      updateTranscriptScroll(true);
+    }
+
     async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || currentName;
       if (!userId) return;
@@ -2012,7 +2145,7 @@
 
       const card = document.createElement("div");
       card.className = "board-card";
-      card.innerHTML = `<h3>✨ Creating your 2027 Vision Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Personalizing the colors, goal cards, scene, and avatar from what you shared.</p>`;
+      card.innerHTML = `<h3>Creating your 2027 Vision Board…</h3><p style="font-size:0.83rem;color:var(--muted);">Preparing your private preview from what you shared.</p>`;
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
@@ -2029,11 +2162,29 @@
           }),
         });
         if (!res.ok) throw new Error("Board generation failed");
-        const data = await res.json();
+        let data = await res.json();
+        if (res.status === 202) {
+          const statusUrl = "/api/board/jobs/" + encodeURIComponent(completedCallId);
+          for (let check = 0; check < 90 && !["ready", "failed"].includes(data.status); check++) {
+            if (sessionTranscript !== transcript || !callCompleted) return;
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            const status = await fetch(statusUrl, { cache: "no-store" });
+            if (status.ok) data = await status.json();
+          }
+          if (data.status === "failed") throw new Error("Board generation failed");
+          if (data.status !== "ready") {
+            const link = document.createElement("a");
+            link.href = "/?board=" + encodeURIComponent(completedCallId);
+            link.textContent = "Check your private board";
+            card.replaceChildren(link);
+            return;
+          }
+        }
         if (sessionTranscript !== transcript || !callCompleted) return;
         const b = data.board_data || {};
         const miroStatus = { images: data.miro_images_added, error: data.miro_error };
         renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
+        if (completedCallId) addPrivateBoardPhotos(card, completedCallId, data);
         saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null, miroStatus });
       } catch (err) {
         const follow = isNearTranscriptBottom();
@@ -2326,13 +2477,12 @@
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
-        if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
+        if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
 
-        // Keep mic echo, overlap, and ambient silence out so phantom transcriptions don't trigger.
-        if (heroTurnInProgress || heroPlaybackPending || rms < 0.012) return;
-
-        setOrbSpeaking(false, rms * 4.0);
+        // Gemini needs mic audio during playback to detect natural interruptions.
+        if (ws.bufferedAmount > 64000) return;
+        if (!isHeroSpeaking && rms >= 0.012) setOrbSpeaking(false, rms * 4.0);
         ws.send(buffer);
       };
 
@@ -2424,18 +2574,6 @@
       callEndTimer = setTimeout(() => stopCall(), Math.max(0, remaining));
     }
 
-    function voiceHistorySnapshot() {
-      let remaining = 64000;
-      const snapshot = [];
-      for (let i = sessionTranscript.length - 1; i >= 0 && snapshot.length < 200 && remaining; i--) {
-        const turn = sessionTranscript[i];
-        const text = turn.text.slice(-remaining);
-        snapshot.push({ role: turn.role, text });
-        remaining -= text.length;
-      }
-      return snapshot.reverse();
-    }
-
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const socket = new WebSocket(`${proto}//${location.host}/ws/voice`);
@@ -2453,7 +2591,6 @@
           ...(resuming ? {
             resume: true,
             awaiting_reply: awaitingReply,
-            transcript: voiceHistorySnapshot(),
           } : {}),
         }));
       };

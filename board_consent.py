@@ -114,6 +114,7 @@ class BoardPrivacy:
     aliases: dict[str, str]
     omitted_roles: tuple[str, ...]
     omit_support: bool = False
+    unresolved_exclusion: bool = False
 
     def clean_text(self, text: str) -> str:
         omitted = tuple(re.compile(rf"\b{re.escape(role)}\b", re.I) for role in self.omitted_roles)
@@ -156,6 +157,7 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
     aliases = {}
     omitted = set()
     omit_support = False
+    unresolved_exclusion = False
     for request in requests:
         roles = {_canonical_role(match[1]) for match in _ROLE_REFERENCE.finditer(request)}
         names_only = bool(re.search(r"\b(?:names?|naam)\b", request, re.I))
@@ -177,13 +179,16 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
         elif not roles:
             # A directly named exclusion is valid even if the questionnaire never mentioned the person.
             target = re.search(
-                r"(?:keep|leave|remove|hide|omit|(?:do not|don['’]t)\s+(?:include|mention|show|use))\s+"
+                r"^\s*(?:please\s+)?(?:keep|leave|remove|hide|omit|exclude|(?:do not|don['’]t)\s+(?:put|include|mention|show|use))\s+"
                 r"(.+?)(?:\s+(?:off|from|on|in)\s+(?:the |my )?board|$)", request, re.I,
             )
             if target:
-                for name in _person_names(target[1]):
+                names = _person_names(target[1])
+                if not names and re.search(r"\bboard\b", request, re.I):
+                    unresolved_exclusion = True
+                for name in names:
                     aliases.update({part: "" for part in (name, *name.split())})
-    return BoardPrivacy(aliases, tuple(sorted(omitted)), omit_support)
+    return BoardPrivacy(aliases, tuple(sorted(omitted)), omit_support, unresolved_exclusion)
 
 
 def chosen_character_name(transcript: list[dict]) -> str:

@@ -38,6 +38,7 @@ class MiroPublicationTests(unittest.TestCase):
         self.http = Mock()
         self.post = self.http.post
         self.post.side_effect = self.respond
+        self.http.get.return_value.json.return_value = {"policy": {"sharingPolicy": miro_board.PRIVATE_SHARING_POLICY}}
         session_patch = patch.object(miro_board.requests, "Session")
         self.addCleanup(session_patch.stop)
         session_patch.start().return_value.__enter__.return_value = self.http
@@ -59,6 +60,8 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertEqual(publication.url, "https://miro.com/app/board/board=/")
         self.assertEqual(publication.images_added, ("scene", "avatar"))
         self.assertEqual(generate.call_count, 2)
+        self.assertEqual(self.post.call_args_list[0].kwargs["json"]["policy"]["sharingPolicy"],
+                         miro_board.PRIVATE_SHARING_POLICY)
         for call in generate.call_args_list:
             self.assertIn("Saturday pottery classes", call.args[1])
 
@@ -81,6 +84,13 @@ class MiroPublicationTests(unittest.TestCase):
             self.assertEqual(set(metadata["position"]), {"x", "y"})
             self.assertTrue(metadata["data"]["altText"])
 
+    def test_board_contents_are_not_published_when_privacy_cannot_be_verified(self):
+        self.http.get.return_value.json.return_value = {"policy": {"sharingPolicy": {"access": "view"}}}
+        with self.assertRaisesRegex(miro_board.MiroRequestError, "confirm that the board is private"):
+            miro_board.create_miro_board("test-token", self.board_data)
+        self.assertEqual(self.post.call_count, 1)
+        self.http.delete.assert_called_once()
+
     def test_failed_image_keeps_the_other_image_and_the_editable_board(self):
         def generate(_, __, aspect_ratio):
             if aspect_ratio == "3:2":
@@ -100,7 +110,7 @@ class MiroPublicationTests(unittest.TestCase):
             code = 429
 
         with patch.object(miro_board, "_generate_image", side_effect=QuotaError()):
-            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
+            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key", illustration_fallback=True)
 
         self.assertEqual(publication.images_added, ("scene", "avatar"))
         self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
@@ -128,7 +138,7 @@ class MiroPublicationTests(unittest.TestCase):
         boards = []
         for board in (first, second):
             self.post.reset_mock()
-            publication = miro_board.create_miro_board("test-token", board)
+            publication = miro_board.create_miro_board("test-token", board, illustration_fallback=True)
             self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
             calls = self.post.call_args_list
             boards.append((
@@ -145,15 +155,16 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertNotEqual(boards[0][2][1], boards[1][2][1])
 
     def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
+        png = board_artwork.generate_illustrations("A pottery studio", ("scene",))["scene"]
         response = SimpleNamespace(parts=[
             SimpleNamespace(inline_data=None),
-            SimpleNamespace(inline_data=SimpleNamespace(mime_type="image/png", data=b"vision")),
+            SimpleNamespace(inline_data=SimpleNamespace(mime_type="image/png", data=png)),
         ])
         with patch.object(miro_board.genai, "Client") as factory:
             sdk = factory.return_value.__enter__.return_value
             sdk.models.generate_content.return_value = response
             image = miro_board._generate_image("test-key", "A pottery studio", "3:2")
-        self.assertEqual(image, (b"vision", "image/png"))
+        self.assertEqual(image, (png, "image/png"))
         config = sdk.models.generate_content.call_args.kwargs["config"]
         self.assertEqual(config.image_config.aspect_ratio, "3:2")
 
@@ -364,12 +375,12 @@ class BoardConversationTests(unittest.TestCase):
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
         self.assertIn("If you have a goal but no concrete scene", prompt)
-        self.assertIn("Follow a tangent for a turn", prompt)
+        self.assertIn("Do not append a question or bridge", prompt)
         self.assertIn("without asking the user to repeat them", prompt)
         self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
         self.assertIn("What did you ask?", prompt)
-        self.assertIn("Skip instructions, scripts, exercises, prescriptions", prompt)
-        self.assertIn("ask one different, concrete, relevant question in that same reply", prompt)
+        self.assertIn("offer one small, relevant suggestion", prompt)
+        self.assertIn("Their latest explicit correction", prompt)
 
     def test_confirmed_name_preserves_title_connectors_and_written_support_spelling(self):
         profile = {"user_name": "Maya", "questionnaire": {"people_support": "My sister Lena would be first."}}
@@ -483,7 +494,7 @@ class BoardConversationTests(unittest.TestCase):
                         board = miro_board.extract_manifestation_board(api_key, PROFILE, transcript)
                         self.assertEqual(board["generation_mode"], mode)
                         card = next(item for item in miro_board._board_items(board, "frame")
-                                    if "Proof I Can Do It" in item["data"]["content"])
+                                    if "My 2026 Courage" in item["data"]["content"])
                         self.assertIn("played from memory", card["data"]["content"])
                         self.assertIn("first three notes", card["data"]["content"])
 

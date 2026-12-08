@@ -16,6 +16,7 @@ from google.genai import types
 
 from board_artwork import board_palette, design_preferences, generate_illustrations
 from board_consent import board_privacy, chosen_character_name, use_written_support_names
+from board_images import generate_asset, validate_asset
 from questionnaire import SUPPORT_ANSWER_KEYS, usable_questionnaire
 
 logger = logging.getLogger("hero-miro")
@@ -65,6 +66,12 @@ GROUNDING_ACTION = re.compile(
     r"played|performed|practiced|asked|answered|explained|decided)\b", re.IGNORECASE,
 )
 MIRO_IMAGE_LIMIT = 6_000_000
+PRIVATE_SHARING_POLICY = {
+    "access": "private",
+    "organizationAccess": "private",
+    "teamAccess": "private",
+    "inviteToAccountAndBoardLinkAccess": "no_access",
+}
 REFLECTION_FIELDS = ("past_pride", "past_people", "future_pride", "emotion_words", "insights", "requests", "skipped")
 
 
@@ -245,8 +252,11 @@ def extract_manifestation_board(
         if turn.get("role") == "user" and turn.get("text")
     ]
     privacy = board_privacy(questionnaire, user_turns)
+    if privacy.unresolved_exclusion:
+        return {"generation_mode": "privacy_hold", "user_name": "Your", "facets": {}}
     user_name = privacy.clean_text(user_name)
     questionnaire = privacy.clean(questionnaire)
+    future_vision = questionnaire.get("roar_2027") or questionnaire.get("meaning_2027", "")
     if privacy.omit_support:
         for key in SUPPORT_ANSWER_KEYS:
             questionnaire.pop(key, None)
@@ -255,11 +265,20 @@ def extract_manifestation_board(
     ))
     user_turns = privacy.clean(user_turns)
     user_turns = use_written_support_names(support_answers, user_turns)
+    goal_correction = next((
+        match[1].strip() for turn in reversed(user_turns)
+        if (match := re.search(
+            r"\b(?:what I really want is|actually,? I (?:want|would rather)(?: to)?|my (?:new|real) goal is)\s+([^.!?\n]+)",
+            turn, re.I,
+        ))
+    ), "")
+    if goal_correction:
+        future_vision = goal_correction
     skipped_facets = _skipped_board_facets(user_turns)
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
-        questionnaire.get(key) for key in ("meaning_2027", "future_self", "next_prototype")
+        questionnaire.get(key) for key in ("roar_2027", "meaning_2027", "future_self", "next_prototype")
     ]
     design = design_preferences("\n".join([*(value for value in preference_lines if isinstance(value, str)), convo_text]))
     explicit_affirmation = _user_stated_detail(
@@ -279,10 +298,16 @@ def extract_manifestation_board(
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
+        "editorial": {
+            "identity_confirmed": bool(character_name),
+            "ritual": _usable_board_detail(questionnaire.get("ritual_2026")),
+            "gift": _usable_board_detail(questionnaire.get("gift_2026")),
+            "direct_quote": explicit_affirmation,
+        },
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
-        "movie_scene": stated_scene or _usable_board_detail(questionnaire.get("meaning_2027")),
+        "movie_scene": goal_correction or stated_scene or _usable_board_detail(future_vision),
         "grounding_story": stated_grounding or questionnaire_grounding,
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
@@ -295,7 +320,7 @@ def extract_manifestation_board(
             "skipped": _user_stated_detail(convo_text, r"\blet's skip\s+([^.!?\n]+)"),
         },
         "facets": {
-            "meaning_and_horizon": questionnaire.get("meaning_2027"),
+            "meaning_and_horizon": future_vision,
             "people_and_authority": support_answers,
             "time_and_energy": _stated_timing(user_turns) or questionnaire.get("time_energy"),
             "thinking_habits": questionnaire.get("future_self")
@@ -312,7 +337,7 @@ def extract_manifestation_board(
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
     # personal context to the model and use the conservative board.
-    if not api_key or privacy.omit_support:
+    if not api_key or privacy.omit_support or goal_correction:
         return fallback
 
     prompt = (
@@ -390,6 +415,7 @@ def extract_manifestation_board(
                 return privacy.clean({
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
+                    "editorial": fallback["editorial"],
                     "generation_mode": "model",
                     "generation_model": model,
                     "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
@@ -417,11 +443,12 @@ def extract_manifestation_board(
 def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, Any]]:
     name = _short_text(board_data.get("user_name"), "Your", 30)
     facets = board_data.get("facets") or {}
+    editorial = board_data.get("editorial") or {}
     palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
     items = []
 
     for content, x, width, font_size in (
-        (f"{name}’s 2027 Vision Board", 960, 1740, "125"),
+        ((board_data["character_name"] if editorial.get("identity_confirmed") else f"{name}’s 2027 Vision Board"), 960, 1740, "125"),
         (_short_text(board_data.get("affirmation"), DEFAULT_AFFIRMATION, 65), 2670, 1430, "78"),
     ):
         items.append({
@@ -437,7 +464,7 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
     if character:
         items.append({
             "type": "text",
-            "data": {"content": f"<p><strong>Future Self</strong></p><p>{escape(character)}</p>"},
+            "data": {"content": f"<p><strong>{'Future Self' if editorial.get('identity_confirmed') else 'Suggested Future Self'}</strong></p><p>{escape(character)}</p>"},
             "style": {"fontFamily": "caveat", "fontSize": "62", "color": palette.ink, "textAlign": "center"},
             "geometry": {"width": 1000},
             "position": {"x": 1740, "y": 1160},
@@ -447,20 +474,25 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
     goals = [
         (title, detail, width)
         for title, text, width, limit in (
-            ("Goals & Purpose", facets.get("meaning_and_horizon"), 500, 145),
-            ("People & Support", facets.get("people_and_authority"), 500, 145),
+            ("My 2027 Goals", facets.get("meaning_and_horizon"), 500, 145),
+            ("Gratitude and People", facets.get("people_and_authority"), 500, 145),
+            ("My Daily Ritual", editorial.get("ritual"), 500, 145),
+            ("The Gift of 2026", editorial.get("gift"), 500, 145),
             ("Creative Rhythm", facets.get("time_and_energy"), 500, 145),
             ("Mindset", facets.get("thinking_habits"), 500, 145),
             ("Friction & Reality", facets.get("friction_and_reality"), 500, 145),
-            ("Proof I Can Do It", board_data.get("grounding_story"), 540, GROUNDING_CARD_LIMIT),
+            ("My 2026 Courage", board_data.get("grounding_story"), 540, GROUNDING_CARD_LIMIT),
             ("My First Step", facets.get("unknowns_and_edges"), 500, 145),
         )
         if (detail := _usable_board_detail(text, limit))
     ]
-    spacing = 475 if len(goals) == 7 else 565
-    start = 1740 - spacing * (len(goals) - 1) / 2
-    notes = [(title, detail, start + index * spacing, 1510, min(width, spacing - 12))
-             for index, (title, detail, width) in enumerate(goals)]
+    notes = []
+    for offset in range(0, len(goals), 6):
+        row = goals[offset:offset + 6]
+        spacing = 550
+        start = 1740 - spacing * (len(row) - 1) / 2
+        notes.extend((title, detail, start + index * spacing, 1510 + (offset // 6) * 535, min(width, spacing - 12))
+                     for index, (title, detail, width) in enumerate(row))
     scene = _usable_board_detail(board_data.get("movie_scene"), 250)
     if scene:
         notes.insert(0, ("My Vision", scene, 1770, 690, 640))
@@ -491,7 +523,7 @@ def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes
             image = part.inline_data
             if image and image.mime_type in ("image/png", "image/jpeg") and image.data:
                 if len(image.data) <= MIRO_IMAGE_LIMIT:
-                    return image.data, image.mime_type
+                    return validate_asset(image.data, image.mime_type)
     raise ValueError("Gemini returned no PNG or JPEG within Miro's upload limit")
 
 
@@ -500,7 +532,7 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
     try:
         response.raise_for_status()
     except requests.HTTPError as exc:
-        logger.warning("Miro POST %s failed (%s): %.300s", path, response.status_code, response.text)
+        logger.warning("Miro POST %s failed (%s)", path.rsplit("/", 1)[-1], response.status_code)
         try:
             details = response.json()
         except ValueError:
@@ -519,9 +551,7 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
     return response.json()
 
 
-def _add_board_images(
-    session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any], api_key: str
-) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+def generate_board_photos(board_data: Dict[str, Any], api_key: str) -> tuple[dict, dict]:
     scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
     identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
     meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
@@ -539,19 +569,23 @@ def _add_board_images(
         "Warm natural light. No lettering, collage or identifiable faces. " + context
     )
     avatar_prompt = (
-        "A single illustrated portrait of a fictional adult avatar. Use clothes and props that fit "
-        "the goal, including colors explicitly mentioned. Do not infer the real user's appearance "
-        "or other personal traits. No lettering or collage. "
+        "A photorealistic editorial image of a non-identifiable future self, shot from behind "
+        "or from a first-person point of view. Use clothes and props that fit the goal, including "
+        "colors explicitly mentioned. Do not infer the user's appearance. No lettering or collage. "
         + (f"The avatar specifically wears a {outfit}. " if outfit else "") + context
     )
 
     images = {}
     generation_errors = {}
+    def gemini(prompt: str, ratio: str) -> tuple[bytes, str]:
+        return _generate_image(api_key, prompt, ratio)
+
+    image_provider = gemini if api_key else None
     with ThreadPoolExecutor(max_workers=2) as executor:
         pending = {
-            "scene": executor.submit(_generate_image, api_key, scene_prompt, "3:2"),
-            "avatar": executor.submit(_generate_image, api_key, avatar_prompt, "1:1"),
-        } if api_key else {}
+            "scene": executor.submit(generate_asset, scene_prompt, "3:2", image_provider),
+            "avatar": executor.submit(generate_asset, avatar_prompt, "1:1", image_provider),
+        } if api_key or os.getenv("OPENAI_API_KEY") else {}
         for kind, future in pending.items():
             try:
                 images[kind] = future.result()
@@ -561,11 +595,20 @@ def _add_board_images(
                 if isinstance(code, int):
                     detail += f" (HTTP {code})"
                 generation_errors[kind] = f"{kind}: {detail}"
-                logger.warning("Using illustration fallback for %s (%s)", kind, detail)
+                logger.warning("Photographic asset unavailable kind=%s error=%s", kind, detail)
 
+    return images, generation_errors
+
+
+def _add_board_images(
+    session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any], api_key: str,
+    *, illustration_fallback: bool = False,
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    images, generation_errors = generate_board_photos(board_data, api_key)
+    preferred = (board_data.get("design_preferences") or {}).get("palette", "")
     fallback = {}
     needed = tuple(kind for kind in ("scene", "avatar") if kind not in images)
-    if needed:
+    if needed and illustration_fallback:
         try:
             fallback = generate_illustrations(_art_context(board_data), needed, preferred)
         except (RuntimeError, ValueError) as exc:
@@ -576,11 +619,11 @@ def _add_board_images(
     added = []
     errors = []
     for kind, label, alt, x, width in (
-        ("scene", "2027 goal scene", "Illustration of the setting for this vision", 700, 1230),
-        ("avatar", "Future-self avatar", "Fictional portrait of the future self", 2700, 820),
+        ("scene", "2027 goal scene", "Aspirational visualization of the setting for this vision", 700, 1230),
+        ("avatar", "Future self", "Aspirational visualization of a non-identifiable future self", 2700, 820),
     ):
         if kind not in images:
-            errors.append(generation_errors.get(kind, f"{kind}: illustration unavailable"))
+            errors.append(generation_errors.get(kind, f"{kind}: photographic asset unavailable"))
             continue
         image, mime_type = images[kind]
         metadata = {
@@ -603,7 +646,9 @@ def _add_board_images(
     return tuple(added), tuple(errors), illustrated
 
 
-def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str = "") -> BoardPublication:
+def create_miro_board(
+    miro_token: str, board_data: Dict[str, Any], api_key: str = "", *, illustration_fallback: bool = False
+) -> BoardPublication:
     """Publish a frame whose text, goal cards, and artwork are separate Miro objects."""
     name = _short_text(board_data.get("user_name"), "Your", 30)
     title = f"{name}’s 2027 Vision Board"
@@ -612,14 +657,24 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
         session.headers.update({"Authorization": f"Bearer {miro_token}", "Accept": "application/json"})
         board = _miro_post(session, "/boards", json={
             "name": title, "description": "An editable Manifest Agent vision board for 2027.",
+            "policy": {"sharingPolicy": PRIVATE_SHARING_POLICY},
         })
         board_id = board["id"]
         board_path = f"/boards/{quote(board_id, safe='')}"
+
+        def require_private():
+            response = session.get(f"{MIRO_API_BASE}{board_path}", timeout=(5, 8))
+            response.raise_for_status()
+            policy = response.json().get("policy", {}).get("sharingPolicy", {})
+            if any(policy.get(key) != value for key, value in PRIVATE_SHARING_POLICY.items()):
+                raise MiroRequestError("Miro did not confirm that the board is private.")
+
         try:
+            require_private()
             frame = _miro_post(session, f"{board_path}/frames", json={
                 "data": {"title": title, "format": "custom"},
                 "style": {"fillColor": palette.background},
-                "geometry": {"width": 3480, "height": 1870},
+                "geometry": {"width": 3480, "height": 2430},
                 "position": {"x": 0, "y": 0},
             })
             frame_id = frame["id"]
@@ -627,15 +682,15 @@ def create_miro_board(miro_token: str, board_data: Dict[str, Any], api_key: str 
                 endpoint = "texts" if item["type"] == "text" else "sticky_notes"
                 body = {key: value for key, value in item.items() if key != "type"}
                 _miro_post(session, f"{board_path}/{endpoint}", json=body)
+            images_added, image_errors, illustrated = _add_board_images(
+                session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
+            )
+            require_private()
         except (requests.RequestException, ValueError, KeyError):
             try:
                 session.delete(f"{MIRO_API_BASE}{board_path}", timeout=(5, 8)).raise_for_status()
             except requests.RequestException:
                 logger.warning("Could not remove an incomplete Miro board %s", board_id)
             raise
-        images_added, image_errors, illustrated = _add_board_images(
-            session, board_path, frame_id, board_data, api_key
-        )
-
     url = board.get("viewLink") or f"https://miro.com/app/board/{board_id}/"
     return BoardPublication(url, images_added, image_errors, illustrated)

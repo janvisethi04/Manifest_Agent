@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "verified_on": "2026-12-08",
+  "partner_knowledge": {
+    "Ethos": {"status": "pending_approval"},
+    "Flowing Indian": {"status": "pending_approval"},
+    "Qubit": {"status": "pending_approval"},
+    "Converse AI": {"status": "pending_approval"}
+  },
+  "resources": [
+    {
+      "id": "agents-sdk-python",
+      "title": "OpenAI Agents SDK for Python",
+      "url": "https://github.com/openai/openai-agents-python",
+      "type": "repository",
+      "source": "OpenAI",
+      "tags": ["ai", "agent", "agents", "python", "agentic"],
+      "skill_level": "intermediate",
+      "prerequisites": "Python and an API key for live model calls",
+      "access": "Open-source code. Model API usage may incur charges.",
+      "availability": "available",
+      "start": "Read the quickstart, then run one example with a small test input."
+    },
+    {
+      "id": "model-workflows",
+      "title": "OpenAI Cookbook",
+      "url": "https://developers.openai.com/cookbook",
+      "type": "workflow examples",
+      "source": "OpenAI",
+      "tags": ["ai", "agentic", "prompt", "prompts", "llm", "automation"],
+      "skill_level": "intermediate",
+      "prerequisites": "Basic programming for runnable examples",
+      "access": "Public examples. Model API usage may incur charges.",
+      "availability": "available",
+      "start": "Pick one workflow that matches the smallest part of the project you want to build."
+    },
+    {
+      "id": "public-speaking",
+      "title": "Toastmasters public speaking tips",
+      "url": "https://www.toastmasters.org/resources/public-speaking-tips",
+      "type": "learning guide",
+      "source": "Toastmasters International",
+      "tags": ["speaking", "speak", "communication", "communicate", "presenting", "present", "confidence", "express", "expressing"],
+      "skill_level": "beginner",
+      "prerequisites": "None",
+      "access": "Public reading resource",
+      "availability": "available",
+      "start": "Choose one speaking tip and try it while explaining an idea you know well."
+    },
+    {
+      "id": "inclusive-teaching",
+      "title": "Universal Design for Learning Guidelines",
+      "url": "https://udlguidelines.cast.org/",
+      "type": "teaching framework",
+      "source": "CAST",
+      "tags": ["teach", "teacher", "teaching", "students", "classroom", "lesson", "education", "learners"],
+      "skill_level": "beginner",
+      "prerequisites": "None",
+      "access": "Public reading resource",
+      "availability": "available",
+      "start": "Choose one engagement guideline and try it with a lesson you already use."
+    }
+  ]
+}

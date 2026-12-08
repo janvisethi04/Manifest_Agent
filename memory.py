@@ -4,6 +4,7 @@ for Hero (Manifest 2027). Keyed by email (with fallback to user_name) so every
 user's context, memory, and Manifestation Board stay isolated.
 """
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,9 +15,8 @@ from typing import Any, Dict, List, Optional
 from google import genai
 
 from questionnaire import usable_questionnaire
+from conversation_context import conversation_context
 
-SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
-SESSIONS_DIR.mkdir(exist_ok=True)
 profile_lock = RLock()
 
 
@@ -27,11 +27,16 @@ def _safe_user_key(user_id: Optional[str]) -> str:
 
 
 def _profile_path(user_id: Optional[str]) -> Path:
-    return SESSIONS_DIR / f"{_safe_user_key(user_id)}.json"
+    directory = Path(os.getenv("MANIFEST_PROFILE_DIR") or SESSIONS_DIR)
+    return directory / f"{_safe_user_key(user_id)}.json"
+
+
+SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
 
 
 def _write_profile(user_id: Optional[str], data: Dict[str, Any]) -> None:
     path = _profile_path(user_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as temp:
         temp_path = Path(temp.name)
         try:
@@ -140,6 +145,21 @@ def save_board_result(
         data["board_updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(user_id, data)
     return data
+
+
+def save_voice_progress(profile_id: str, call_id: str, attempt: int, transcript: list[dict], *, completed: bool = False) -> None:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        progress = profile.setdefault("voice_progress", {})
+        if progress.get(call_id, {}).get("attempt", 0) > attempt:
+            return
+        progress[call_id] = {
+            "attempt": attempt,
+            "transcript": transcript if completed else transcript[-60:],
+            "context": conversation_context(profile.get("journey_notes", {}), transcript),
+        }
+        profile["voice_progress"] = dict(list(progress.items())[-5:])
+        _write_profile(profile_id, profile)
 
 
 def save_session_and_summarize(

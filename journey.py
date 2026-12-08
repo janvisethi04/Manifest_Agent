@@ -10,8 +10,10 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
+import requests
 
 from dashboard_capture import valid_email
+import email_verification
 from memory import load_user_memory, save_journey_note, save_onboarding_profile
 from questionnaire import usable_questionnaire
 
@@ -32,6 +34,10 @@ class JourneyStart(BaseModel):
 
 class TypedAnswer(BaseModel):
     text: str = Field(max_length=6000)
+
+
+class VerificationToken(BaseModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
 def profile_id_for_token(token: str) -> str:
@@ -77,14 +83,39 @@ def start_journey(payload: JourneyStart, request: Request, response: Response):
     response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
                         secure=request.url.scheme == "https")
     response.headers["Cache-Control"] = "no-store"
-    return journey_state(profile)
+    return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
 
 
 @router.get("")
 def get_journey(request: Request, response: Response):
-    _, profile = require_browser_profile(request)
+    profile_id, profile = require_browser_profile(request)
     response.headers["Cache-Control"] = "no-store"
-    return journey_state(profile)
+    return {
+        **journey_state(profile),
+        "email_verification_available": email_verification.configured(),
+        "email_verified": email_verification.verified(profile_id, profile["email"]),
+    }
+
+
+@router.post("/email-verification", status_code=202)
+def request_verification(request: Request):
+    profile_id, profile = require_browser_profile(request)
+    if not email_verification.configured():
+        raise HTTPException(503, "Email verification is unavailable.")
+    if not email_verification.verified(profile_id, profile["email"]):
+        try:
+            email_verification.issue_challenge(profile_id, profile["email"], request.client.host if request.client else "")
+        except requests.RequestException as exc:
+            raise HTTPException(502, "Could not send a verification link. Please try again.") from exc
+    return {"status": "requested"}
+
+
+@router.post("/email-verification/confirm")
+def confirm_verification(payload: VerificationToken, request: Request):
+    profile_id, profile = require_browser_profile(request)
+    if not email_verification.configured() or not email_verification.accept_challenge(profile_id, profile["email"], payload.token):
+        raise HTTPException(422, "This link is invalid or expired for this browser.")
+    return {"email_verified": True}
 
 
 @router.delete("/notes/{prompt}")
