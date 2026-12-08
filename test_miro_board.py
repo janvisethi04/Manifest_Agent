@@ -179,6 +179,14 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_roar_answer_supplies_the_vision_when_earlier_pages_are_skipped(self):
+        dream = "Host a rooftop concert for my neighbors."
+        profile = {"user_name": "Maya", "questionnaire": {"roar_2027": dream}}
+        board = miro_board.extract_manifestation_board("", profile)
+        self.assertEqual(board["movie_scene"], dream)
+        self.assertEqual(board["facets"]["meaning_and_horizon"], dream)
+        self.assertEqual(board["reflection"]["future_pride"], dream)
+
     def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
         profile = {"user_name": "Maya", "questionnaire": {
             "meaning_2027": "A road trip with my family.",

@@ -2245,8 +2245,8 @@
       playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
     }
 
-    async function startMicCapture() {
-      micStream = await navigator.mediaDevices.getUserMedia({
+    async function startMicCapture(isCurrent = () => true) {
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           echoCancellation: true,
@@ -2254,17 +2254,6 @@
           autoGainControl: true,
         },
       });
-
-      captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-      if (captureCtx.state === "suspended") {
-        await captureCtx.resume();
-      }
-      const source = captureCtx.createMediaStreamSource(micStream);
-
-      const highPass = captureCtx.createBiquadFilter();
-      highPass.type = "highpass";
-      highPass.frequency.value = 80;
-      highPass.Q.value = 0.7;
 
       const workletCode = `
         class PcmProcessor extends AudioWorkletProcessor {
@@ -2320,11 +2309,36 @@
         registerProcessor("pcm-processor", PcmProcessor);
       `;
 
-      const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
-      await captureCtx.audioWorklet.addModule(blobUrl);
-      URL.revokeObjectURL(blobUrl);
-
-      workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
+      let context;
+      try {
+        if (!isCurrent()) return false;
+        context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        if (context.state === "suspended") await context.resume();
+        const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
+        try {
+          await context.audioWorklet.addModule(blobUrl);
+        } finally {
+          URL.revokeObjectURL(blobUrl);
+        }
+        if (!isCurrent()) return false;
+        const source = context.createMediaStreamSource(stream);
+        const highPass = context.createBiquadFilter();
+        highPass.type = "highpass";
+        highPass.frequency.value = 80;
+        highPass.Q.value = 0.7;
+        const node = new AudioWorkletNode(context, "pcm-processor");
+        source.connect(highPass);
+        highPass.connect(node);
+        node.connect(context.destination);
+        micStream = stream;
+        captureCtx = context;
+        workletNode = node;
+      } finally {
+        if (micStream !== stream) {
+          stream.getTracks().forEach(track => track.stop());
+          context?.close().catch(() => {});
+        }
+      }
       workletNode.port.onmessage = (event) => {
         if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
         const { buffer, rms } = event.data;
@@ -2336,9 +2350,7 @@
         ws.send(buffer);
       };
 
-      source.connect(highPass);
-      highPass.connect(workletNode);
-      workletNode.connect(captureCtx.destination);
+      return true;
     }
 
     function stopCall(fromUser = true) {
@@ -2398,7 +2410,7 @@
       voiceSelect.disabled = Boolean(voiceCallId && voiceWasReady);
       statusPill.classList.remove("live");
       setOrbSpeaking(false, 0);
-      if (fromUser && !callCompleted && sessionTranscript.length >= 2) {
+      if (fromUser && !callCompleted && (sessionTranscript.length >= 2 || (voiceWasReady && onboardingComplete))) {
         callCompleted = true;
         callBtn.disabled = true;
         textInput.disabled = true;
@@ -2480,7 +2492,8 @@
           callBtn.disabled = false;
           callLabel.textContent = "End session";
           callBtn.className = "btn-end";
-          muteBtn.disabled = sessionMode !== "voice";
+          muteBtn.disabled = false;
+          muteLabel.textContent = sessionMode === "voice" ? (isMuted ? "Unmute" : "Mute") : "Enable mic";
           textInput.disabled = false;
           sendBtn.disabled = sendDraftOnReady && awaitingGreeting;
           if (!sendDraftOnReady && sessionTranscript.length <= 1) {
@@ -2630,7 +2643,24 @@
 
     initializeJourney();
 
-    muteBtn.addEventListener("click", () => {
+    muteBtn.addEventListener("click", async () => {
+      if (sessionMode !== "voice") {
+        const call = voiceCallId;
+        const isCurrent = () => voiceCallId === call && isConnected;
+        muteBtn.disabled = true;
+        try {
+          if (await startMicCapture(isCurrent)) {
+            sessionMode = "voice";
+            muteLabel.textContent = "Mute";
+            setOrbSpeaking(isHeroSpeaking);
+          }
+        } catch (_) {
+          if (isCurrent()) addSystemMsg("Microphone unavailable. You can still type a message.");
+        } finally {
+          if (isCurrent()) muteBtn.disabled = false;
+        }
+        return;
+      }
       isMuted = !isMuted;
       if (isMuted && ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "audio_stream_end" }));

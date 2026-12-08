@@ -205,7 +205,7 @@ def _personal_affirmation(questionnaire: Dict[str, Any], stated_step: str) -> st
     anchor = questionnaire.get("future_self") or stated_step or questionnaire.get("next_prototype")
     anchor = _short_text(anchor, "", 140)
     if not anchor:
-        anchor = _short_text(questionnaire.get("meaning_2027"), "", 140)
+        anchor = _short_text(questionnaire.get("roar_2027") or questionnaire.get("meaning_2027"), "", 140)
     if not anchor:
         return DEFAULT_AFFIRMATION
     anchor = re.split(r"[.!?]", anchor, maxsplit=1)[0]
@@ -268,6 +268,7 @@ def extract_manifestation_board(
     stated_step = privacy.clean_text(_stated_next_step(transcript))
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
+    future_vision = questionnaire.get("roar_2027") or questionnaire.get("meaning_2027")
     past_pride = [questionnaire[key] for key in (
         "pride_after_july", "pride_before_july", "pride_2026"
     ) if questionnaire.get(key)]
@@ -282,20 +283,20 @@ def extract_manifestation_board(
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
         "design_preferences": design,
-        "movie_scene": stated_scene or _usable_board_detail(questionnaire.get("meaning_2027")),
+        "movie_scene": stated_scene or _usable_board_detail(future_vision),
         "grounding_story": stated_grounding or questionnaire_grounding,
         "reflection": {
             **dict.fromkeys(REFLECTION_FIELDS, ""),
             "past_pride": next(iter(past_pride), ""),
             "future_pride": _user_stated_detail(
                 convo_text, r"what I want to be proud of[^:\n]{0,45}:\s*([^.!?\n]+)",
-            ) or questionnaire.get("meaning_2027") or "",
+            ) or future_vision or "",
             "emotion_words": _user_stated_detail(convo_text, r"\bI felt\s+([^.!?\n]+)"),
             "requests": _user_stated_detail(convo_text, r"\b((?:let's skip|please don't)\s+[^.!?\n]+)"),
             "skipped": _user_stated_detail(convo_text, r"\blet's skip\s+([^.!?\n]+)"),
         },
         "facets": {
-            "meaning_and_horizon": questionnaire.get("meaning_2027"),
+            "meaning_and_horizon": future_vision,
             "people_and_authority": support_answers,
             "time_and_energy": _stated_timing(user_turns) or questionnaire.get("time_energy"),
             "thinking_habits": questionnaire.get("future_self")
