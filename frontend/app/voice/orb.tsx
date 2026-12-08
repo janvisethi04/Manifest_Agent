@@ -23,12 +23,6 @@ class OrbMotion {
   }
 }
 
-declare global {
-  interface Window {
-    manifestOrbMotion?: OrbMotion;
-  }
-}
-
 export const orbMotion = new OrbMotion();
 
 export function HeroOrb() {

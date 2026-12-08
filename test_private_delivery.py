@@ -114,6 +114,30 @@ class PrivateDeliveryTests(unittest.TestCase):
         self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "withheld")
         self.assertIsNone(board_jobs.claim_job(mail=True))
 
+    def test_browser_writes_reject_foreign_origin_for_the_signed_in_owner(self):
+        for origin in ("https://unrelated.example", "null"):
+            with self.subTest(origin=origin):
+                response = self.client.put("/api/journey/notes/roar_2027/text",
+                                           json={"text": "Foreign-origin reflection."}, headers={"Origin": origin})
+                self.assertEqual(response.status_code, 403)
+        response = self.client.delete("/api/journey/notes/meaning_2027", headers={"Origin": "https://testserver"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_sync_preview_is_withheld_if_owner_context_changes_during_generation(self):
+        memory.save_voice_progress(self.profile, self.call, 1, [{"role": "user", "text": "I want to paint."}], completed=True)
+
+        async def generate(*args, **kwargs):
+            memory.save_journey_note(self.profile, "roar_2027", "Do not include painting on my board.", typed=True)
+            return {"board_data": {"title": "Private stale content"}}
+
+        with patch.dict("os.environ", {"MANIFEST_BOARD_WORKER": "0"}), patch.object(
+            server, "generate_board", side_effect=generate
+        ):
+            response = self.client.post("/api/board/generate", json={"call_id": self.call})
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("Private stale content", response.text)
+        self.assertIsNone(memory.load_user_memory(self.profile)["board_data"])
+
     def test_preview_uses_the_completed_server_transcript_with_worker_disabled(self):
         trusted = [{"role": "user", "text": "I want to teach pottery."}]
         memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)

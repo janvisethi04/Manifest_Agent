@@ -1,8 +1,6 @@
 "use client";
 
-import { createRoot, type Root } from "react-dom/client";
-
-type CardData = {
+export type CardData = {
   callId?: string;
   photos?: string[];
   photoErrors?: string[];
@@ -32,8 +30,11 @@ const facets = [
 
 function visibleBoardDetail(value?: string) {
   const detail = typeof value === "string" ? value.trim() : "";
-  const empty = /^(?:none|n\/?a|unknown|pending|unsure|tbd|not yet|not (?:shared|provided|discussed|decided|set)(?: yet)?)[ .!?…]*$/i;
-  return /[\p{L}\p{N}]/u.test(detail) && !empty.test(detail) ? detail : "";
+  // Older browser sessions can still hold board data with placeholder strings.
+  const placeholder = /^(?:not yet|n\/?a|none(?: shared| provided)?|unknown|tbd|pending|unsure|(?:i )?(?:do not|don['’]t) (?:know|want to (?:answer|say|share)\b.*)|i(?:['’]m| am) not sure(?: yet)?|(?:i(?:['’]d| would) )?(?:rather not|prefer not to) (?:answer|say|share)\b.*|(?:let['’]s |please )?skip\b.*|nothing (?:shared|provided)(?: yet)?|not (?:shared|provided|discussed|decided|set)(?: yet)?|no (?:[\w]+[ -])*?(?:information|details?|blockers?|story|plans?|dates?|steps?|timing|answers?|habits?)(?: (?:shared|provided|given|set|discussed|decided))?(?: yet)?|to be decided when i['’]m ready|to explore as i take my next step|clarity and purpose in 2027|trusted people and collaborators|living 2027 with calm clarity)[ .!?…]*$/i;
+  const legacyOpenDetail = /\b(?:we|i|the user) (?:haven['’]t|hasn['’]t|have not|has not) (?:talked about|discussed|decided|chosen|picked|set|shared)\b[^.!?]*\byet[ .!?…]*$|^decide on the specific timing for the trip[ .!?]*$/i;
+  const hasContent = /[\p{L}\p{N}]/u.test(detail);
+  return hasContent && !placeholder.test(detail) && !legacyOpenDetail.test(detail) ? detail : "";
 }
 
 function isHttps(url: string) {
@@ -96,40 +97,3 @@ export function BoardCard({ board, callId, photos, photoErrors, miroUrl, miroSta
     {Boolean(photoErrors?.length) && <p>Some photographs are currently unavailable.</p>}
   </>;
 }
-
-class BoardPresentation {
-  private cards = new Map<HTMLElement, { root: Root; model: CardData }>();
-
-  show(container: HTMLElement, board: CardData["board"], miroUrl?: string, miroStatus?: CardData["miroStatus"]) {
-    let card = this.cards.get(container);
-    if (!card) {
-      container.replaceChildren();
-      const content = document.createElement("div");
-      container.append(content);
-      card = { root: createRoot(content), model: { board } };
-      this.cards.set(container, card);
-    }
-    card.model = { board, miroUrl, miroStatus };
-    card.root.render(<BoardCard {...card.model} />);
-  }
-
-  photos(container: HTMLElement, callId: string, data: { photos?: string[]; photo_errors?: string[] }) {
-    const card = this.cards.get(container);
-    if (!card) return;
-    Object.assign(card.model, { callId, photos: data.photos, photoErrors: data.photo_errors });
-    card.root.render(<BoardCard {...card.model} />);
-  }
-
-  reset() {
-    this.cards.forEach(({ root }) => root.unmount());
-    this.cards.clear();
-  }
-}
-
-declare global {
-  interface Window {
-    manifestBoardPresentation?: BoardPresentation;
-  }
-}
-
-export const boardPresentation = new BoardPresentation();

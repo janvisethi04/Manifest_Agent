@@ -39,12 +39,6 @@ class HeroControls {
   send = (text: string) => this.actions?.send(text);
 }
 
-declare global {
-  interface Window {
-    manifestHeroControls?: HeroControls;
-  }
-}
-
 export const heroControls = new HeroControls();
 
 export function useHeroView() {

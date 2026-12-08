@@ -2,9 +2,9 @@
   "name": "manifest-2027-frontend",
   "private": true,
   "scripts": {
-    "dev": "node scripts/prepare-legacy.mjs && next dev",
-    "build": "node scripts/prepare-legacy.mjs && next build",
-    "typecheck": "node scripts/prepare-legacy.mjs && next typegen && tsc --noEmit"
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "next": "16.5.1",

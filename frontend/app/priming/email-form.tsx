@@ -1,9 +1,9 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { startJourney } from "./journey-api";
+import { startJourney, type JourneyState } from "./journey-api";
 
-export function PrimingEmail() {
+export function PrimingEmail({ ready, onStarted }: { ready: boolean; onStarted: (state: JourneyState) => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
@@ -14,7 +14,7 @@ export function PrimingEmail() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (form.dataset.journeyReady !== "true" || request.current || form.closest("[inert]")) return;
+    if (!ready || request.current || form.closest("[inert]")) return;
 
     const email = new FormData(form).get("email");
     if (typeof email !== "string") return;
@@ -25,7 +25,7 @@ export function PrimingEmail() {
     try {
       const data = await startJourney(email, controller.signal);
       if (formRef.current === form && !controller.signal.aborted) {
-        form.dispatchEvent(new CustomEvent("manifest:journey-started", { detail: data }));
+        onStarted(data);
       }
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -48,7 +48,7 @@ export function PrimingEmail() {
       </div>
       <div id="emailError" className="modal-error" role="alert"
         style={{ display: error ? "block" : "none" }}>{error}</div>
-      <button id="emailNextBtn" type="submit" className="btn-call" disabled={pending}>Continue →</button>
+      <button id="emailNextBtn" type="submit" className="btn-call" disabled={!ready || pending}>Continue →</button>
     </form>
   );
 }

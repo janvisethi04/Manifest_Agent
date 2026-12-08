@@ -2,14 +2,16 @@ const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
 const { mkdir, readFile } = require('node:fs/promises');
 const path = require('node:path');
-const { chromium } = require('playwright-core');
+const { chromium, firefox } = require('playwright-core');
 
 const frontend = path.resolve(__dirname, '..');
 const assets = path.join(frontend, '..', 'static');
 const exported = path.join(frontend, 'out');
 const mode = process.argv[2];
 if (!['legacy', 'next'].includes(mode)) throw Error('Select legacy or next.');
-const snapshots = path.join(frontend, '.parity', mode);
+const useFirefox = process.env.MANIFEST_QA_FIREFOX === '1';
+const browserLabel = useFirefox ? 'firefox' : process.env.MANIFEST_QA_CHROMIUM ? 'alternate-chromium' : 'chrome';
+const snapshots = path.join(frontend, '.parity', mode, browserLabel);
 const contentTypes = {
   '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
   '.js': 'application/javascript', '.css': 'text/css', '.txt': 'text/plain',
@@ -33,7 +35,9 @@ const server = createServer(async (req, res) => {
 async function run() {
   await mkdir(snapshots, { recursive: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({
+  const browser = useFirefox ? await firefox.launch({
+    firefoxUserPrefs: { 'media.navigator.streams.fake': true, 'media.navigator.permission.disabled': true },
+  }) : await chromium.launch({
     channel: process.env.MANIFEST_QA_CHROMIUM ? undefined : 'chrome',
     executablePath: process.env.MANIFEST_QA_CHROMIUM || undefined,
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
@@ -41,8 +45,8 @@ async function run() {
   try {
     const origin = 'http://127.0.0.1:' + server.address().port;
     const page = await browser.newPage({
-      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
-      permissions: ['microphone'], reducedMotion: 'reduce',
+      viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
+      ...(!useFirefox && { isMobile: true, hasTouch: true, permissions: ['microphone'] }),
     });
     await page.addInitScript(() => {
       const originalCapture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -54,6 +58,10 @@ async function run() {
     });
     const errors = [];
     const requests = [];
+    const legacyScripts = [];
+    page.on('request', request => {
+      if (new URL(request.url()).pathname === '/journey-runtime.js') legacyScripts.push(request.url());
+    });
     const emailSubmissions = [];
     let profile;
     let sockets = 0;
@@ -220,11 +228,13 @@ async function run() {
     assert.equal(await page.getByRole('textbox', { name: 'Message' }).isEnabled(), true);
     assert.deepEqual(requests.filter(([method]) => method === 'DELETE').map(([, key]) => key), keys);
     assert.deepEqual(errors, []);
+    assert.deepEqual(legacyScripts, [], "The Next.js journey must not request the legacy runtime");
     console.log('Mobile email, real browser recorder, save retry and playback, reload, ordered skip, quiet Roar, and gated Hero handoff passed.');
 
     profile = undefined;
     const typedPage = await browser.newPage({
-      viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+      viewport: { width: 360, height: 740 }, reducedMotion: 'reduce',
+      ...(!useFirefox && { isMobile: true, hasTouch: true }),
     });
     await typedPage.addInitScript(() => {
       window.micRequests = 0;
@@ -317,6 +327,17 @@ async function run() {
     await boardPage.getByRole("heading", { name: "The Artist" }).waitFor();
     assert.equal(await boardPage.getByText("Stale private title").count(), 0);
     assert.equal(await boardPage.getByText("Invalid resource").count(), 0);
+
+    profile = undefined;
+    const motionPage = await browser.newPage({ reducedMotion: "no-preference" });
+    await motionPage.route('**/api/journey', mockJourney);
+    await motionPage.goto(origin);
+    await motionPage.getByRole('textbox', { name: 'What’s your email address?' }).fill('motion@example.test');
+    await motionPage.getByRole('button', { name: 'Continue →', exact: true }).click();
+    await motionPage.locator('.journal-turning-leaf').waitFor({ state: 'attached' });
+    await motionPage.locator('.journal-turning-leaf').waitFor({ state: 'detached' });
+    await motionPage.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    assert.equal(await motionPage.locator('#journalSheet').getAttribute('data-turning'), null);
   } finally {
     await browser.close();
   }

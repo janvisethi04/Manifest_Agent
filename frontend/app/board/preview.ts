@@ -1,11 +1,14 @@
-type BoardPreview = {
+import type { CardData } from "./card";
+
+export type BoardPreview = {
   status: string;
-  board_data?: Record<string, unknown>;
+  board_data?: CardData["board"];
   photos?: Array<"scene" | "avatar">;
   photo_errors?: string[];
   miro_images_added?: string[];
   miro_error?: string;
   miro_board_url?: string;
+  delivery_status?: string;
 };
 
 function pauseForJob(signal: AbortSignal) {
@@ -63,11 +66,19 @@ class PreviewRequest {
       if (this.active === request) this.active = null;
     }
   }
-}
 
-declare global {
-  interface Window {
-    manifestBoardPreview?: PreviewRequest;
+  async read(callId: string) {
+    this.cancel();
+    const request = new AbortController();
+    this.active = request;
+    try {
+      const response = await fetch("/api/board/jobs/" + encodeURIComponent(callId),
+        { cache: "no-store", credentials: "same-origin", signal: request.signal });
+      if (!response.ok) throw new Error("Open this link in the browser where you started your reflection.");
+      return await response.json() as BoardPreview;
+    } finally {
+      if (this.active === request) this.active = null;
+    }
   }
 }
 

@@ -109,20 +109,39 @@ async def lifespan(_app):
 
 app = FastAPI(title="Hero — Manifest 2027 Speech-to-Speech", lifespan=lifespan)
 app.include_router(journey_router)
+
+
+def browser_origin_allowed(origin: str, host: str) -> bool:
+    expected = os.getenv("MANIFEST_PUBLIC_ORIGIN", "").rstrip("/")
+    if expected:
+        return origin == expected
+    try:
+        parsed = urlsplit(origin)
+        return (parsed.scheme in {"http", "https"} and parsed.netloc.lower() == host.lower()
+                and not (parsed.path or parsed.query or parsed.fragment))
+    except ValueError:
+        return False
+
+
+@app.middleware("http")
+async def protect_browser_writes(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if (request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.url.path.startswith("/api/")
+            and origin is not None and not browser_origin_allowed(origin, request.headers.get("host", ""))):
+        return JSONResponse({"detail": "Origin is not allowed."}, status_code=403)
+    return await call_next(request)
+
+
 STATIC_DIR = BASE_DIR / "static"
 STATIC_DIR.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 frontend_export = os.getenv("MANIFEST_FRONTEND_EXPORT_DIR", "").strip()
 NEXT_EXPORT_DIR = Path(frontend_export).resolve() if frontend_export else None
 if NEXT_EXPORT_DIR is not None:
-    for required in ("index.html", "journey-runtime.js", "_next"):
+    for required in ("index.html", "_next"):
         if not (NEXT_EXPORT_DIR / required).exists():
             raise RuntimeError("MANIFEST_FRONTEND_EXPORT_DIR must contain a complete Next.js static export")
     app.mount("/_next", StaticFiles(directory=str(NEXT_EXPORT_DIR / "_next")), name="next-assets")
-
-    @app.get("/journey-runtime.js", include_in_schema=False)
-    async def next_journey_runtime():
-        return FileResponse(NEXT_EXPORT_DIR / "journey-runtime.js", media_type="application/javascript")
 
 
 @app.get("/")
@@ -666,14 +685,8 @@ def with_voice_history(config, transcript, notes=None):
 async def voice_ws(websocket: WebSocket):
     origin = websocket.headers.get("origin")
     browser = browser_profile(websocket.cookies.get(COOKIE))
-    expected_origin = os.getenv("MANIFEST_PUBLIC_ORIGIN", "").rstrip("/")
-    try:
-        origin_rejected = (origin != expected_origin if expected_origin else bool(
-            origin and (urlsplit(origin).scheme not in {"http", "https"}
-                        or urlsplit(origin).netloc.lower() != websocket.headers.get("host", "").lower())
-        ))
-    except ValueError:
-        origin_rejected = True
+    origin_rejected = (not browser_origin_allowed(origin, websocket.headers.get("host", ""))
+                       if origin is not None else bool(os.getenv("MANIFEST_PUBLIC_ORIGIN", "").rstrip("/")))
     if origin_rejected or (
         not browser or not browser[1].get("questionnaire", {}).get("roar_2027")
     ):

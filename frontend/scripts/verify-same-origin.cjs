@@ -13,6 +13,7 @@ async function main() {
     const modal = page.getByRole("dialog");
     assert.equal(await page.locator("#heroExperience").isVisible(), false);
     assert.equal(await page.locator("#emailForm").getAttribute("data-owner"), "react");
+    assert.equal((await owner.request.get(origin + "/journey-runtime.js")).status(), 404);
     const email = "same-origin-parity-" + Date.now() + "@example.test";
     await modal.getByRole("textbox", { name: "What’s your email address?" }).fill(email);
     await modal.getByRole("button", { name: "Continue →", exact: true }).click();

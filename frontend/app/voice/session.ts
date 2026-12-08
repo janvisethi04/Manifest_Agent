@@ -101,8 +101,8 @@ class VoiceSessionResources {
     if (this.microphone === stream) this.microphone = null;
   }
 
-  async recordNote() {
-    const stream = await this.capture({ audio: { channelCount: 1 }, video: false });
+  async recordNote(signal?: AbortSignal) {
+    const stream = await this.capture({ audio: { channelCount: 1 }, video: false }, signal);
     try {
       const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
         .find(type => MediaRecorder.isTypeSupported(type));

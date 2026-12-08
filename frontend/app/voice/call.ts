@@ -4,12 +4,11 @@ import type { PlaybackEvent } from "./playback";
 import { voiceSession } from "./session";
 
 type Mode = "voice" | "listen" | "text";
-type Turn = { role: "user" | "hero"; text: string };
+export type Turn = { role: "user" | "hero"; text: string };
 type Dependencies = {
   getVoice: () => string;
   follow: () => boolean;
   measure: () => boolean;
-  changed: (turns: Turn[], connected: boolean) => void;
   completed: (callId: string | null, turns: Turn[]) => void;
 };
 type Input = { kind: string; at: number; firstFrameAt?: number };
@@ -58,8 +57,18 @@ export class HeroCall {
     this.ready = false;
     this.finished = false;
     this.turns = [];
+    this.draft = "";
+    this.mergeRole = null;
     voiceSession.transcript.reset();
     heroControls.reset();
+  }
+
+  restore(turns: Turn[], completed: boolean) {
+    this.turns = turns;
+    this.finished = completed;
+    voiceSession.transcript.reset(turns);
+    if (completed) heroControls.update({ completed: true, status: "Session Complete", callText: "Session complete",
+      callDisabled: true, draftDisabled: true, sendDisabled: true });
   }
 
   async start(mode: Mode, context?: AudioContext) {
@@ -155,7 +164,6 @@ export class HeroCall {
     heroControls.update({ sendDisabled: false, quickPrompts: false });
     this.send({ type: "text", text });
     this.expect();
-    this.notify();
   }
 
   private connect() {
@@ -236,7 +244,6 @@ export class HeroCall {
         const user = this.turns.findLast(turn => turn.role === "user");
         if (user) user.text = msg.text;
         voiceSession.transcript.replaceLastUser(msg.text, this.options.follow());
-        this.notify();
         break;
       }
       case "turn_complete":
@@ -279,7 +286,6 @@ export class HeroCall {
         this.note("Error: " + (typeof msg.message === "string" ? msg.message : "Voice is temporarily unavailable."));
         break;
     }
-    this.notify();
   }
 
   private append(role: Turn["role"], text: string) {
@@ -294,8 +300,6 @@ export class HeroCall {
     this.mergeRole = null;
     voiceSession.transcript.append("system", text, false, this.options.follow());
   }
-
-  private notify() { this.options.changed(this.turns, this.connected); }
 
   private send(value: object) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(value));
@@ -403,13 +407,6 @@ export class HeroCall {
       quickPrompts: false, voiceDisabled: Boolean(this.id && this.ready),
       ...(this.finished ? { status: "Session Complete" } : {}),
     });
-    this.notify();
     if (finish && this.finished) this.options.completed(id, this.turns);
-  }
-}
-
-declare global {
-  interface Window {
-    ManifestHeroCall?: typeof HeroCall;
   }
 }

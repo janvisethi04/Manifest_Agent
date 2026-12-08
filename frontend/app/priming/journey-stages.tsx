@@ -1,14 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { journeyTransition } from "./transition";
-import { primingControls } from "./controls";
 
-export function JourneyStages() {
+export function JourneyStages({ roarVisible, roarReady, onContinue, children }: {
+  roarVisible: boolean; roarReady: boolean; onContinue: () => void; children: ReactNode;
+}) {
   const view = useSyncExternalStore(journeyTransition.subscribe, journeyTransition.getSnapshot, journeyTransition.getServerSnapshot);
-  const { roarVisible, roarReady } = useSyncExternalStore(
-    primingControls.subscribe, primingControls.getSnapshot, primingControls.getServerSnapshot,
-  );
   const year = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     if (view.step !== "timeline" || view.reducedMotion || !year.current?.animate) return;
@@ -30,9 +28,9 @@ export function JourneyStages() {
         <div className="roar-content">
           <h2 id="roarTitle" className="roar-title">Roar with courage</h2>
           <p>Say or write your 2027 dream. What are you building, and what does it feel like to live it?</p>
-          <div id="roarRecorder" />
+          <div id="roarRecorder">{children}</div>
           <button id="roarContinueBtn" type="button" className="btn-call" disabled={!roarReady}
-            onClick={primingControls.continueToHero}>Continue with Hero</button>
+            onClick={onContinue}>Continue with Hero</button>
         </div>
       </section>
     </>

@@ -64,10 +64,4 @@ class JourneyTransition {
   }
 }
 
-declare global {
-  interface Window {
-    manifestPrimingTransition?: JourneyTransition;
-  }
-}
-
 export const journeyTransition = new JourneyTransition();
