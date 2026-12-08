@@ -2,6 +2,8 @@
 
 import re
 
+from conversation_context import ONGOING_SUPPORT_REQUEST, SUPPORT_WITHDRAWAL
+
 
 _CALENDAR_SECTIONS = (
     ("proud_before_july", "pride_before_july"),
@@ -18,13 +20,10 @@ _SUPPORT_PATTERNS = {
     "complexity": re.compile(r"\b(?:i have several constraints|i need to balance|there are several parts|depends on both)\b", re.I),
     "expressed_emotion": re.compile(r"\bi (?:feel|felt)\b", re.I),
     "readiness": re.compile(r"\b(?:i(?:'ve| have) already started|i am ready to|i'm ready to|i am not ready|i'm not ready|i need help getting started)\b", re.I),
-    "additional_support": re.compile(r"\b(?:i (?:need|want|would like) ongoing (?:help|support)|i need a mentor|i (?:need|want) more structured support)\b", re.I),
+    "additional_support": ONGOING_SUPPORT_REQUEST,
     "existing_skills": re.compile(r"\b(?:i know how to|i have experience with|i already know|i(?:'ve| have) worked with)\b", re.I),
     "practical_constraints": re.compile(r"\b(?:i only have|i can(?:'t|not) afford|my budget is|i have limited|i have to work around)\b", re.I),
 }
-_SUPPORT_WITHDRAWN = re.compile(
-    r"\bi (?:no longer |don['’]t )(?:need|want) (?:ongoing (?:help|support)|a mentor|more structured support)\b", re.I,
-)
 _STRENGTH = re.compile(r"\b(?:my strength is|i'm good at|i am good at)\b[:,]?\s+(.+)", re.I)
 _ROLE_LABELS = {
     "builder": re.compile(r"\b(?:as a builder|my builder side)\b[:,]?\s+(.+)", re.I),
@@ -77,7 +76,7 @@ def editorial_evidence(questionnaire: dict, turns: list[tuple[int, str]], detail
         for key, pattern in _SUPPORT_PATTERNS.items()
     }
     for index, line in reversed(turns):
-        if _SUPPORT_WITHDRAWN.search(line):
+        if SUPPORT_WITHDRAWAL.search(line):
             support["additional_support"] = []
             support["additional_support_declined"] = [{"kind": "user_turn", "turn": index}]
             break

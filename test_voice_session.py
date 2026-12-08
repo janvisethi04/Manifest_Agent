@@ -318,6 +318,55 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertIn(anchor, save.call_args.args[2][1]["text"])
         self.assertEqual(save.call_args.kwargs, {"call_id": call_id, "attempt": 2})
 
+    def test_resume_keeps_unanswered_user_turn_once_and_keeps_deadline(self):
+        sent_without_reply = Event()
+        anchor = "My corrected plan is a beginner pottery class."
+
+        class StalledReplySession(LiveSession):
+            async def send_client_content(self, *, turns, turn_complete):
+                if turns.parts[0].text == anchor:
+                    sent_without_reply.set()
+                    return
+                await super().send_client_content(turns=turns, turn_complete=turn_complete)
+
+        resumed = LiveSession()
+        open_session = AsyncMock(side_effect=[
+            (None, StalledReplySession(), "gemini-3.8-live"),
+            (None, resumed, "gemini-3.8-live"),
+        ])
+        call_id = str(uuid4())
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "test-key"), patch.object(
+            server, "open_live_session", open_session
+        ), patch.object(server, "save_session_and_summarize"):
+            self.complete_roar(client)
+            profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id})
+                ws.receive_json()
+                deadline = memory.load_user_memory(profile_id)["voice_clocks"][call_id]["deadline"]
+                ws.receive_json()
+                ws.receive_bytes()
+                ws.receive_json()
+                ws.send_json({"type": "text", "text": anchor})
+                self.assertTrue(sent_without_reply.wait(2))
+                ws.close(code=1000)
+                ws.receive()
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id, "attempt": 2, "resume": True, "awaiting_reply": True})
+                self.assertTrue(ws.receive_json()["resumed"])
+                self.assertEqual(ws.receive_json()["role"], "hero")
+                ws.receive_bytes()
+                self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+            profile = memory.load_user_memory(profile_id)
+            self.assertEqual(profile["voice_clocks"][call_id]["deadline"], deadline)
+            history = profile["voice_progress"][call_id]["transcript"]
+            self.assertEqual([turn["text"] for turn in history if turn["role"] == "user"], [anchor])
+        self.assertEqual(len(resumed.prompts), 1)
+        self.assertIn("Please respond to what I last said", resumed.prompts[0])
+        self.assertIn(anchor, open_session.await_args.args[1].system_instruction.parts[-1].text)
+
     def test_latest_reconnect_transcript_supersedes_a_late_disconnected_save(self):
         original = [{"role": "hero", "text": "Hello."}, {"role": "user", "text": "Copper Fern."}]
         final = [*original, {"role": "hero", "text": "You chose Copper Fern."}]
@@ -373,6 +422,23 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertEqual(opener.await_count, 1)
         self.assertIn("Actually, I want to teach pottery.", session.content_parts[2][1])
         self.assertEqual(len(session.content_parts[3]), 1)
+
+    def test_live_context_keeps_latest_support_choice_and_only_drained_offers(self):
+        turns = [
+            {"role": "user", "text": "I need a mentor."},
+            {"role": "hero", "text": "You could speak to a local mentor."},
+            {"role": "user", "text": "I no longer need a mentor."},
+            {"role": "hero", "text": "You could try one session.", "playback": "drained"},
+            {"role": "user", "text": "July ke baare mein baat nahi karni."},
+        ]
+        context = server.live_text_context({}, turns)
+        self.assertEqual(context["offers_already_made"], ["You could try one session."])
+        self.assertEqual(context["declined_topics"], ["July ke baare mein baat nahi karni."])
+        self.assertEqual(context["latest_support_decision"], "I no longer need a mentor.")
+        self.assertTrue(server.needs_spoken_context_refresh(turns[2]["text"]))
+        self.assertTrue(server.needs_spoken_context_refresh(turns[-1]["text"]))
+        turns.append({"role": "user", "text": "I would like ongoing help."})
+        self.assertEqual(server.live_text_context({}, turns)["latest_support_decision"], "I would like ongoing help.")
 
     def test_spoken_correction_queues_context_on_same_live_session_without_triggering_a_turn(self):
         received = Event()

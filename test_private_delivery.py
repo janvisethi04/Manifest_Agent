@@ -167,6 +167,27 @@ class PrivateDeliveryTests(unittest.TestCase):
                          {"status": "failed", "delivery_status": "withheld"})
         photos.assert_not_called()
 
+    def test_privacy_change_while_preparing_images_withholds_the_result(self):
+        transcript = [{"role": "user", "text": "I want to teach pottery."}]
+        memory.save_voice_progress(self.profile, self.call, 1, transcript, completed=True)
+        snapshot = server.board_context(memory.load_user_memory(self.profile), self.call)
+        board_jobs.enqueue(self.profile, self.call, snapshot)
+
+        def prepare_images(*args):
+            memory.save_journey_note(self.profile, "roar_2027", "Please leave pottery off my board.", typed=True)
+            return {"scene": (b"obsolete", "image/png")}, {}
+
+        with patch.dict("os.environ", {"MANIFEST_BOARD_PHOTOS": "1"}), patch.object(
+            server, "extract_manifestation_board",
+            return_value={"generation_mode": "fallback", "movie_scene": "Teaching pottery."},
+        ), patch.object(server, "generate_board_photos", side_effect=prepare_images) as photos:
+            asyncio.run(server.process_board_job(board_jobs.claim_job()))
+        photos.assert_called_once()
+        self.assertEqual(board_jobs.read(self.profile, self.call),
+                         {"status": "failed", "delivery_status": "withheld"})
+        self.assertEqual(self.client.get(f"/api/board/jobs/{self.call}/photos/scene").status_code, 404)
+        self.assertIsNone(board_jobs.claim_job(mail=True))
+
     def test_updated_reflection_withholds_ready_preview_and_photo(self):
         trusted = [{"role": "user", "text": "A photography studio."}]
         memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)

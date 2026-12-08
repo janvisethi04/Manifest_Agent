@@ -221,23 +221,29 @@ async def generate_journey_board(payload: BoardGeneratePayload, request: Request
             raise HTTPException(422, "A completed call is required.")
         return JSONResponse(await read_current_board_job(profile_id, valid_call_id(payload.call_id)),
                             status_code=202, headers={"Cache-Control": "no-store"})
-    transcript = None
+    call_id = None
     if payload.call_id:
         call_id = valid_call_id(payload.call_id)
         for _ in range(10):
             progress = (profile.get("voice_progress") or {}).get(call_id, {})
             if progress.get("completed"):
-                transcript = progress["transcript"]
                 break
             previous = next((item for item in profile.get("sessions", []) if item.get("call_id") == call_id), None)
-            if previous:
-                transcript = previous.get("transcript", [])
+            if previous and not progress:
                 break
             await asyncio.sleep(0.2)
             profile = await asyncio.to_thread(load_user_memory, profile_id)
-        if transcript is None:
+        else:
             raise HTTPException(409, "This call has not been saved yet.")
-    result = await generate_board(BoardGeneratePayload(transcript=transcript), profile_id=profile_id, allow_miro=False)
+    snapshot = board_context(profile, call_id)
+    revision = board_jobs.context_revision(snapshot)
+    result = await generate_board(
+        BoardGeneratePayload(transcript=snapshot["transcript"]), profile_id=profile_id, allow_miro=False,
+        profile_snapshot={**profile, **snapshot},
+    )
+    latest = await asyncio.to_thread(load_user_memory, profile_id)
+    if board_jobs.context_revision(board_context(latest, call_id)) != revision:
+        raise HTTPException(409, "Your reflection changed while the board was being prepared. Open it again to refresh.")
     return JSONResponse({
         **result,
         "miro_board_url": None,
@@ -350,9 +356,14 @@ async def run_board_jobs(*, mail: bool = False):
             await asyncio.sleep(10)
 
 
-def board_context(profile: dict, call_id: str) -> dict:
-    progress = (profile.get("voice_progress") or {}).get(call_id, {})
-    session = next((item for item in profile.get("sessions", []) if item.get("call_id") == call_id), {})
+def board_context(profile: dict, call_id: str | None) -> dict:
+    sessions = profile.get("sessions") or []
+    if call_id is None:
+        progress = {}
+        session = sessions[-1] if sessions else {}
+    else:
+        progress = (profile.get("voice_progress") or {}).get(call_id, {})
+        session = next((item for item in sessions if item.get("call_id") == call_id), {})
     return {
         "version": 1,
         "user_name": profile.get("user_name"),
@@ -942,13 +953,12 @@ async def voice_ws(websocket: WebSocket):
                         part = continuity_part()
                         if part is not None:
                             parts.append(part)
+                        record_turn("user", message)
+                        log_dashboard("user", message)
                     await current_session.send_client_content(
                         turns=types.Content(role="user", parts=parts),
                         turn_complete=True,
                     )
-                    if message is not VOICE_WRAP_UP:
-                        record_turn("user", message)
-                        log_dashboard("user", message)
                 message = None
 
         async def wait_for_activity():
@@ -994,6 +1004,7 @@ async def voice_ws(websocket: WebSocket):
                             "type": "transcript" if was_held else "replace_user_transcript",
                             "role": "user",
                             "text": eng_tx or raw_tx,
+                            "translated": True,
                         })
                     except Exception:
                         pass
@@ -1225,15 +1236,16 @@ async def voice_ws(websocket: WebSocket):
         for task in active_tasks:
             task.cancel()
         await asyncio.gather(*active_tasks, return_exceptions=True)
-        if ended_by_user and transcript_log and user_id:
+        if transcript_log and user_id:
             try:
-                await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt, transcript_log, completed=True)
-                if board_jobs.enabled():
+                history = transcript_log if ended_by_user else restore_voice_history(transcript_log, max_chars=32000)
+                await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt, history, completed=ended_by_user)
+                if ended_by_user and board_jobs.enabled():
                     profile = await asyncio.to_thread(load_user_memory, user_id)
                     snapshot = board_context(profile, call_id)
                     await asyncio.to_thread(board_jobs.enqueue, user_id, call_id, snapshot)
             except Exception:
-                logger.error("Could not save completed call for board generation")
+                logger.error("Could not checkpoint voice call call_id=%s attempt=%s", call_id, attempt)
         queue_capture("completed" if ended_by_user else "interrupted")
         try:
             await websocket.close()

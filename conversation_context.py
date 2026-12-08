@@ -8,11 +8,23 @@ CONCEPTS = (
     ("builder_and_dreamer", re.compile(r"\b(?:builder.{0,100}dreamer|dreamer.{0,100}builder)\b", re.I)),
 )
 _CORRECTION = re.compile(r"\b(?:actually[,\s]+(?:i|we|my|our)\b|correction(?=[: ,])|i meant\b|what i really want is\b)", re.I)
-_DECLINE = re.compile(r"\b(?:let['’]s skip|i['’]d rather not|don['’]t want to (?:discuss|share))\b", re.I)
+_DECLINE = re.compile(
+    r"\b(?:let['’]s (?:skip|not talk about)|i['’]d rather not|don['’]t want to (?:discuss|share|talk about)|"
+    r"ke baare mein baat (?:nahi|nahin)|baat mat karo)\b",
+    re.I,
+)
 _PRIVACY = re.compile(r"\b(?:leave|keep|remove|hide|don['’]t (?:put|include|mention|share)).{0,120}\bboard\b", re.I)
 _GOAL = re.compile(r"\b(?:i want to|my (?:dream|goal) is|i hope to|i(?:'d| would) like to|mera sapna|main chaht[ai])\b", re.I)
 _HELP = re.compile(r"\b(?:can you help|how (?:can|should) i|where do i start|i need help|mujhe madad)\b", re.I)
 _PREFERENCE = re.compile(r"\b(?:i prefer|i(?:'d| would) rather|i work best|my preference is|mujhe .{1,60} pasand hai)\b", re.I)
+ONGOING_SUPPORT_REQUEST = re.compile(
+    r"\b(?:i (?:need|want|would like) ongoing (?:help|support)|i need a mentor|"
+    r"i (?:need|want) more structured support)\b", re.I,
+)
+SUPPORT_WITHDRAWAL = re.compile(
+    r"\bi (?:no longer |don['’]t )(?:need|want) (?:ongoing (?:help|support)|a mentor|more structured support)\b",
+    re.I,
+)
 _SUGGESTION = re.compile(r"\b(?:you could|you might try|one step would be|we could start)\b", re.I)
 _PRIDE = re.compile(r"\b(?:i(?:'m| am| was) proud|meant a lot to me|i was glad i)\b", re.I)
 _MEANING = re.compile(r"\b(?:it matters(?: to me)? because|i care about|because i (?:want|hope))\b", re.I)
@@ -76,7 +88,8 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
                 if intent in covered_reflections and pattern.search(text):
                     evidence.append({"kind": "possible_repeated_intent", "turn": index, "intent": intent})
             if _SUGGESTION.search(text):
-                evidence.append({"kind": "suggestion_offered", "turn": index, "quote": text[:280]})
+                evidence.append({"kind": "suggestion_offered", "turn": index, "quote": text[:280],
+                                 "delivery": output_state})
         elif turn.get("role") == "user":
             for objective, pattern in (
                 ("2026_proud_moment", _PRIDE),
@@ -102,6 +115,10 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
                 evidence.append({"kind": "help_requested", "turn": index, "quote": text[:350]})
             if _PREFERENCE.search(text):
                 evidence.append({"kind": "preference", "turn": index, "quote": text[:350]})
+            if SUPPORT_WITHDRAWAL.search(text):
+                evidence.append({"kind": "support_withdrawn", "turn": index, "quote": text[:350]})
+            elif ONGOING_SUPPORT_REQUEST.search(text):
+                evidence.append({"kind": "ongoing_support_requested", "turn": index, "quote": text[:350]})
     if completed and objectives["close_on_user_or_deadline"]["state"] == "open":
         objectives["close_on_user_or_deadline"] = {"state": "session_completed"}
     roadmap = roadmap_observations(objectives, covered, evidence, transcript)
@@ -157,8 +174,10 @@ def roadmap_observations(objectives: dict, covered: list[str], evidence: list[di
 
 
 def live_text_context(notes: dict, transcript: list[dict]) -> dict:
-    """Small server-held context refresh for a user-initiated typed turn."""
+    """Small source-linked context refresh for a live session."""
     context = conversation_context(notes, transcript)
+    support_decision = next((item for item in reversed(context["turn_evidence"])
+                             if item["kind"] in {"support_withdrawn", "ongoing_support_requested"}), None)
     return {
         "covered_reflections": [*context["answered_prompts"], *context["skipped_prompts"]],
         "latest_corrections": context["latest_corrections"][-2:],
@@ -166,10 +185,14 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
         "privacy_requests": context["privacy_requests"][-2:],
         "latest_goals": [item["quote"] for item in context["turn_evidence"] if item["kind"] == "goal"][-2:],
         "latest_preferences": [item["quote"] for item in context["turn_evidence"] if item["kind"] == "preference"][-2:],
+        "latest_support_decision": support_decision["quote"] if support_decision else None,
         "offers_already_made": [item["quote"] for item in context["turn_evidence"]
-                                if item["kind"] == "suggestion_offered"][-2:],
+                                if item["kind"] == "suggestion_offered"
+                                and item["delivery"] == "browser_output_drained"][-2:],
     }
 
 
 def needs_spoken_context_refresh(text: str) -> bool:
-    return any(pattern.search(text) for pattern in (_CORRECTION, _DECLINE, _PRIVACY, _PREFERENCE, _GOAL))
+    return any(pattern.search(text) for pattern in (
+        _CORRECTION, _DECLINE, _PRIVACY, _PREFERENCE, _GOAL, SUPPORT_WITHDRAWAL, ONGOING_SUPPORT_REQUEST,
+    ))
