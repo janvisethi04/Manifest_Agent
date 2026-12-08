@@ -60,7 +60,7 @@ def recommend(
         if not (goal_matches or support_matches):
             continue
 
-        score = len(goal_matches) + 2 * len(support_matches)
+        score = len(goal_matches) + 3 * len(support_matches)
         if normalized_skill and resource.get("skill_level", "").casefold() == normalized_skill:
             score += 1
         if constraint_words & {"nontechnical", "nocode", "non"} and resource.get("category") in {
