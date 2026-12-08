@@ -11,10 +11,13 @@ if (!style || !body || !script || (body[1].match(/<script\b/gi) || []).length !=
 
 const originalMarkup = body[1].slice(0, script.index);
 const emailForm = /<form id="emailForm">[\s\S]*?<\/form>/;
-if (!emailForm.test(originalMarkup)) {
-  throw new Error("The legacy journey email form is missing.");
+const answerField = /<div class="typed-note">\s*<label for="typedReply">[\s\S]*?<\/textarea>\s*<\/div>/;
+if (!emailForm.test(originalMarkup) || !answerField.test(originalMarkup)) {
+  throw new Error("The legacy journey email form or answer field is missing.");
 }
-const markup = originalMarkup.replace(emailForm, '<div id="reactPrimingEmailSlot" style="display: contents"></div>');
+const markup = originalMarkup
+  .replace(emailForm, '<div id="reactPrimingEmailSlot" style="display: contents"></div>')
+  .replace(answerField, '<div id="reactPrimingAnswerSlot" style="display: contents"></div>');
 await Promise.all([
   mkdir(new URL("../generated/", import.meta.url), { recursive: true }),
   mkdir(new URL("../public/", import.meta.url), { recursive: true }),

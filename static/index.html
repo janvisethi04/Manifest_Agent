@@ -1217,6 +1217,7 @@
     let userEndedCall = false;
     let reconnectAttempts = 0;
     let reconnectTimer = null;
+    let pendingCallStart = null;
     const CALL_DURATION_MS = 9 * 60 * 1000;
     const WRAP_UP_MS = 35 * 1000;
     let callDeadline = 0;
@@ -1238,8 +1239,8 @@
     let heroTurnInProgress = false;
     let heroPlaybackPending = false;
     let playbackRevision = 0;
-    const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
     let playbackReceipt = null;
+    const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
     let pendingVoiceInput = null;
     let playbackAudible = false;
     let bargeInputAt = null;
@@ -1663,7 +1664,7 @@
 
     retryNoteBtn.addEventListener("click", () => saveNoteDraft(activeNote));
 
-    typedReply.addEventListener("input", () => {
+    typedReply.addEventListener(typedReply.dataset.owner === "react" ? "manifest:answer-draft" : "input", () => {
       typedDrafts.set(activeNote, typedReply.value);
       renderRecorder();
     });
@@ -2234,8 +2235,8 @@
       heroTurnInProgress = false;
       heroPlaybackPending = false;
       playbackRevision++;
-      if (playerNode) {
       playbackReceipt = null;
+      if (playerNode) {
         playerNode.port.postMessage({ type: "clear", measureBargeIn });
       }
       setOrbSpeaking(false, 0);
@@ -2252,11 +2253,12 @@
       }));
     }
 
-    async function initPlayer(playbackContext) {
+    async function initPlayer(playbackContext, signal) {
       playCtx = playbackContext || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
       if (playCtx.state === "suspended") {
         await playCtx.resume();
       }
+      signal.throwIfAborted();
       const playerCode = `
         class PcmPlayer extends AudioWorkletProcessor {
           constructor(options) {
@@ -2398,8 +2400,12 @@
         registerProcessor("pcm-player", PcmPlayer);
       `;
       const blobUrl = URL.createObjectURL(new Blob([playerCode], { type: "application/javascript" }));
-      await playCtx.audioWorklet.addModule(blobUrl);
-      URL.revokeObjectURL(blobUrl);
+      try {
+        await playCtx.audioWorklet.addModule(blobUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+      signal.throwIfAborted();
 
       playerNode = new AudioWorkletNode(playCtx, "pcm-player", { processorOptions: { measurePlayback } });
       playerNode.port.onmessage = (e) => {
@@ -2447,8 +2453,8 @@
       playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
     }
 
-    async function startMicCapture() {
-      micStream = await navigator.mediaDevices.getUserMedia({
+    async function startMicCapture(signal) {
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           echoCancellation: true,
@@ -2456,11 +2462,17 @@
           autoGainControl: true,
         },
       });
+      if (signal.aborted) {
+        stream.getTracks().forEach((track) => track.stop());
+        signal.throwIfAborted();
+      }
+      micStream = stream;
 
       captureCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
       if (captureCtx.state === "suspended") {
         await captureCtx.resume();
       }
+      signal.throwIfAborted();
       const source = captureCtx.createMediaStreamSource(micStream);
 
       const highPass = captureCtx.createBiquadFilter();
@@ -2523,8 +2535,12 @@
       `;
 
       const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
-      await captureCtx.audioWorklet.addModule(blobUrl);
-      URL.revokeObjectURL(blobUrl);
+      try {
+        await captureCtx.audioWorklet.addModule(blobUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+      signal.throwIfAborted();
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => {
@@ -2549,6 +2565,8 @@
 
     function stopCall(fromUser = true) {
       const completedCallId = voiceCallId;
+      pendingCallStart?.abort();
+      pendingCallStart = null;
       clearTimeout(reconnectTimer);
       clearTimeout(wrapUpTimer);
       clearTimeout(callEndTimer);
@@ -2728,6 +2746,9 @@
           heroTurnInProgress = false;
           activeBubble = { role: null, el: null };
           if (playerNode && heroPlaybackPending) {
+            if (typeof msg.playback_turn_id === "string") {
+              playbackReceipt = { revision: playbackRevision, turnId: msg.playback_turn_id, socket };
+            }
             playerNode.port.postMessage({ type: "flush", revision: playbackRevision });
           }
           awaitingGreeting = false;
@@ -2746,9 +2767,6 @@
         } else if (msg.type === "error") {
           addSystemMsg("Error: " + msg.message);
           stopCall(false);
-            if (typeof msg.playback_turn_id === "string") {
-              playbackReceipt = { revision: playbackRevision, turnId: msg.playback_turn_id, socket };
-            }
         }
       };
 
@@ -2789,6 +2807,7 @@
         openSetup();
         return;
       }
+      if (pendingCallStart || ws) return;
       sessionMode = mode;
       sendDraftOnReady = sendDraft;
       userEndedCall = false;
@@ -2813,10 +2832,14 @@
         return;
       }
 
+      const startup = new AbortController();
+      pendingCallStart = startup;
       try {
-        await initPlayer(playbackContext);
-        if (mode === "voice") await startMicCapture();
+        await initPlayer(playbackContext, startup.signal);
+        if (mode === "voice") await startMicCapture(startup.signal);
+        startup.signal.throwIfAborted();
       } catch (err) {
+        if (startup.signal.aborted) return;
         if (mode === "listen") {
           addSystemMsg("Audio playback is unavailable. You can continue in chat.");
           connectWebSocket();
@@ -2827,6 +2850,8 @@
         callBtn.disabled = false;
         statusText.textContent = "Mic Error";
         return;
+      } finally {
+        if (pendingCallStart === startup) pendingCallStart = null;
       }
 
       connectWebSocket();
