@@ -13,6 +13,12 @@ _PRIVACY = re.compile(r"\b(?:leave|keep|remove|hide|don['’]t (?:put|include|me
 _GOAL = re.compile(r"\b(?:i want to|my (?:dream|goal) is|i hope to|i(?:'d| would) like to|mera sapna|main chaht[ai])\b", re.I)
 _HELP = re.compile(r"\b(?:can you help|how (?:can|should) i|where do i start|i need help|mujhe madad)\b", re.I)
 _SUGGESTION = re.compile(r"\b(?:you could|you might try|one step would be|we could start)\b", re.I)
+_PRIDE = re.compile(r"\b(?:i(?:'m| am| was) proud|meant a lot to me|i was glad i)\b", re.I)
+_MEANING = re.compile(r"\b(?:it matters(?: to me)? because|i care about|because i (?:want|hope))\b", re.I)
+_SCENE = re.compile(r"\b(?:i see myself|i can picture|a day in 2027|my future self)\b", re.I)
+_GROUNDING = re.compile(r"\b(?:in 2026 i|last year i|i already (?:built|started|helped|tried|made|taught))\b", re.I)
+_MIRROR = re.compile(r"\b(?:what i heard (?:you say|is)|what i hear is|the thread i heard|let me reflect)\b", re.I)
+_CLOSURE = re.compile(r"\b(?:i(?:'m| am) done|i(?:'d| would) like to (?:stop|end)|let's (?:wrap up|end here))\b", re.I)
 
 REFLECTION_INTENTS = {
     "name": re.compile(r"\b(?:what should i call you|what (?:is|was) your name|what name do you (?:go by|prefer))\b", re.I),
@@ -24,19 +30,42 @@ REFLECTION_INTENTS = {
 }
 
 
-def conversation_context(notes: dict, transcript: list[dict]) -> dict:
+def conversation_context(notes: dict, transcript: list[dict], *, completed: bool = False) -> dict:
     covered = []
     corrections = []
     declined = []
     privacy = []
     evidence = []
     covered_reflections = set(notes)
+    objectives = {
+        "welcome_and_offer": {"state": "open"},
+        "2026_proud_moment": {"state": "open"},
+        "2027_meaning": {"state": "open"},
+        "future_scene_or_identity": {"state": "open"},
+        "grounding_action": {"state": "open"},
+        "mirror_the_essence": {"state": "open"},
+        "close_on_user_or_deadline": {"state": "open"},
+    }
+    for objective, prompts in (
+        ("2026_proud_moment", ("pride_before_july", "pride_after_july")),
+        ("2027_meaning", ("meaning_2027", "roar_2027")),
+    ):
+        answered = next((prompt for prompt in prompts if notes.get(prompt)), None)
+        if answered:
+            objectives[objective] = {"state": "user_evidence", "prompt": answered}
+        elif all(prompt in notes for prompt in prompts) and all(notes[prompt] is False for prompt in prompts):
+            objectives[objective] = {"state": "skipped", "prompts": list(prompts)}
     start = max(0, len(transcript) - 200)
     for index, turn in enumerate(transcript[start:], start=start):
         if turn.get("interrupted"):
             continue
         text = turn.get("text", "")
         if turn.get("role") == "hero":
+            output_state = "browser_output_drained" if turn.get("playback") == "drained" else "assistant_generated"
+            if objectives["welcome_and_offer"]["state"] == "open":
+                objectives["welcome_and_offer"] = {"state": output_state, "turn": index}
+            if _MIRROR.search(text):
+                objectives["mirror_the_essence"] = {"state": output_state, "turn": index}
             if len(covered) < len(CONCEPTS):
                 key, pattern = CONCEPTS[len(covered)]
                 if pattern.search(text):
@@ -48,6 +77,15 @@ def conversation_context(notes: dict, transcript: list[dict]) -> dict:
             if _SUGGESTION.search(text):
                 evidence.append({"kind": "suggestion_offered", "turn": index, "quote": text[:280]})
         elif turn.get("role") == "user":
+            for objective, pattern in (
+                ("2026_proud_moment", _PRIDE),
+                ("2027_meaning", _MEANING),
+                ("future_scene_or_identity", _SCENE),
+                ("grounding_action", _GROUNDING),
+                ("close_on_user_or_deadline", _CLOSURE),
+            ):
+                if pattern.search(text):
+                    objectives[objective] = {"state": "user_evidence", "turn": index}
             if _CORRECTION.search(text):
                 corrections.append(text[:500])
                 evidence.append({"kind": "correction", "turn": index, "quote": text[:500]})
@@ -61,6 +99,8 @@ def conversation_context(notes: dict, transcript: list[dict]) -> dict:
                 evidence.append({"kind": "goal", "turn": index, "quote": text[:350]})
             if _HELP.search(text):
                 evidence.append({"kind": "help_requested", "turn": index, "quote": text[:350]})
+    if completed and objectives["close_on_user_or_deadline"]["state"] == "open":
+        objectives["close_on_user_or_deadline"] = {"state": "session_completed"}
     return {
         "answered_prompts": [key for key, answered in notes.items() if answered],
         "skipped_prompts": [key for key, answered in notes.items() if not answered],
@@ -69,4 +109,18 @@ def conversation_context(notes: dict, transcript: list[dict]) -> dict:
         "declined_topics": declined[-5:],
         "privacy_requests": privacy[-5:],
         "turn_evidence": evidence[-20:],
+        "objectives": objectives,
+    }
+
+
+def live_text_context(notes: dict, transcript: list[dict]) -> dict:
+    """Small server-held context refresh for a user-initiated typed turn."""
+    context = conversation_context(notes, transcript)
+    return {
+        "covered_reflections": [*context["answered_prompts"], *context["skipped_prompts"]],
+        "latest_corrections": context["latest_corrections"][-2:],
+        "declined_topics": context["declined_topics"][-2:],
+        "privacy_requests": context["privacy_requests"][-2:],
+        "offers_already_made": [item["quote"] for item in context["turn_evidence"]
+                                if item["kind"] == "suggestion_offered"][-2:],
     }

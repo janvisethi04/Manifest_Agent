@@ -1239,6 +1239,7 @@
     let heroPlaybackPending = false;
     let playbackRevision = 0;
     const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
+    let playbackReceipt = null;
     let pendingVoiceInput = null;
     let playbackAudible = false;
     let bargeInputAt = null;
@@ -2234,6 +2235,7 @@
       heroPlaybackPending = false;
       playbackRevision++;
       if (playerNode) {
+      playbackReceipt = null;
         playerNode.port.postMessage({ type: "clear", measureBargeIn });
       }
       setOrbSpeaking(false, 0);
@@ -2416,7 +2418,14 @@
           bargeInputAt = null;
           return;
         }
-        if (drained === playbackRevision) heroPlaybackPending = false;
+        if (drained === playbackRevision) {
+          heroPlaybackPending = false;
+          if (playbackReceipt?.revision === drained && ws === playbackReceipt.socket
+              && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "playback_drained", turn_id: playbackReceipt.turnId }));
+            playbackReceipt = null;
+          }
+        }
         isHeroSpeaking = playing;
         setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
       };
@@ -2737,6 +2746,9 @@
         } else if (msg.type === "error") {
           addSystemMsg("Error: " + msg.message);
           stopCall(false);
+            if (typeof msg.playback_turn_id === "string") {
+              playbackReceipt = { revision: playbackRevision, turnId: msg.playback_turn_id, socket };
+            }
         }
       };
 

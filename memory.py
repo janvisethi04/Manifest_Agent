@@ -159,7 +159,7 @@ def save_voice_progress(profile_id: str, call_id: str, attempt: int, transcript:
             "attempt": attempt,
             "completed": completed,
             "transcript": transcript if completed else transcript[-60:],
-            "context": conversation_context(profile.get("journey_notes", {}), transcript),
+            "context": conversation_context(profile.get("journey_notes", {}), transcript, completed=completed),
         }
         profile["voice_progress"] = dict(list(progress.items())[-5:])
         _write_profile(profile_id, profile)

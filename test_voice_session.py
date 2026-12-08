@@ -19,10 +19,12 @@ from board_consent import chosen_character_name
 class LiveSession:
     def __init__(self):
         self.prompts = []
+        self.content_parts = []
         self.responses = asyncio.Queue()
 
     async def send_client_content(self, *, turns, turn_complete):
         self.prompts.append(turns.parts[0].text)
+        self.content_parts.append([part.text for part in turns.parts])
         self.responses.put_nowait(types.LiveServerMessage(
             server_content=types.LiveServerContent(
                 model_turn=types.Content(parts=[types.Part(
@@ -319,6 +321,57 @@ class VoiceRecoveryTests(unittest.TestCase):
             ("correction", 0), ("goal", 0), ("help_requested", 0),
             ("possible_repeated_intent", 1), ("suggestion_offered", 1), ("privacy", 3),
         ])
+
+    def test_active_typed_turn_reuses_latest_correction_without_reconnecting(self):
+        session = LiveSession()
+        opener = AsyncMock(return_value=(None, session, "test-live"))
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "test-key"), patch.object(
+            server, "open_live_session", opener
+        ), patch.object(server, "save_session_and_summarize"):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config"})
+                self.assertEqual(ws.receive_json()["type"], "ready")
+                for text in (None, "Actually, I want to teach pottery.", "Can we make that practical?", "What would come next?"):
+                    if text:
+                        ws.send_json({"type": "text", "text": text})
+                    ws.receive_json()
+                    ws.receive_bytes()
+                    self.assertEqual(ws.receive_json()["type"], "turn_complete")
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+        self.assertEqual(opener.await_count, 1)
+        self.assertIn("Actually, I want to teach pottery.", session.content_parts[2][1])
+        self.assertEqual(len(session.content_parts[3]), 1)
+
+    def test_browser_playback_receipt_annotates_only_the_matching_completed_turn(self):
+        call_id = str(uuid4())
+        session = LiveSession()
+        opener = AsyncMock(return_value=(None, session, "test-live"))
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "test-key"), patch.object(
+            server, "open_live_session", opener
+        ), patch.object(server, "save_session_and_summarize"):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id})
+                ws.receive_json()
+                ws.receive_json()
+                ws.receive_bytes()
+                first = ws.receive_json()["playback_turn_id"]
+                ws.send_json({"type": "playback_drained", "turn_id": "wrong-turn"})
+                ws.send_json({"type": "text", "text": "Could I start with a Saturday class?"})
+                ws.receive_json()
+                ws.receive_bytes()
+                second = ws.receive_json()["playback_turn_id"]
+                self.assertNotEqual(first, second)
+                ws.send_json({"type": "playback_drained", "turn_id": first})
+                ws.send_json({"type": "playback_drained", "turn_id": second})
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+            profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+            turns = memory.load_user_memory(profile_id)["voice_progress"][call_id]["transcript"]
+            self.assertNotIn("playback", turns[0])
+            self.assertEqual(turns[-1]["playback"], "drained")
 
     def test_provider_interruption_marks_incomplete_transcript_before_saving(self):
         class InterruptedSession(LiveSession):

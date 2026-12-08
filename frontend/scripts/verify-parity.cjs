@@ -52,6 +52,8 @@ async function run() {
     let failNextNote = true;
     let failNextTyped = false;
     let failNextEmail = true;
+    let receivePlayback;
+    const playbackReceipt = new Promise(resolve => { receivePlayback = resolve; });
     page.on('pageerror', error => errors.push(error.message));
     const mockJourney = async (route) => {
       const req = route.request();
@@ -109,7 +111,10 @@ async function run() {
             samples.writeInt16LE(Math.round(Math.sin(index * Math.PI * 440 / 12000) * 1500), index * 2);
           }
           ws.send(samples);
-          ws.send(JSON.stringify({ type: 'turn_complete' }));
+          ws.send(JSON.stringify({ type: 'turn_complete', playback_turn_id: 'fixture-output' }));
+        }
+        if (data.type === 'playback_drained') {
+          receivePlayback(data.turn_id);
         }
       });
     };
@@ -229,6 +234,15 @@ async function run() {
     const playback = await metric.jsonValue();
     assert.equal(playback.clock, 'audio_output_timestamp');
     assert.ok(playback.duration_ms >= 0);
+    let receiptDeadline;
+    try {
+      const received = await Promise.race([playbackReceipt, new Promise((_, reject) => {
+        receiptDeadline = setTimeout(() => reject(new Error('Rendered audio never reported drain.')), 5000);
+      })]);
+      assert.equal(received, 'fixture-output');
+    } finally {
+      clearTimeout(receiptDeadline);
+    }
     console.log("Synthetic first browser output sample (ms):", playback.duration_ms);
     console.log('Direct textarea, auto-save on Next, edit on Back, failed-save retry and typed Roar with microphone blocked passed.');
   } finally {
