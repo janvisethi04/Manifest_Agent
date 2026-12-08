@@ -222,6 +222,21 @@ class BoardConversationTests(unittest.TestCase):
         self.assertEqual(evidence["support_assessment"]["pathway"], "additional_support_requested")
         self.assertNotIn("famous painter", str(evidence))
 
+    def test_support_assessment_respects_a_later_withdrawal_and_records_constraints(self):
+        transcript = [
+            {"role": "user", "text": "I need a mentor. I've worked with Python."},
+            {"role": "user", "text": "I no longer need a mentor. I only have one hour each week."},
+        ]
+        evidence = miro_board.extract_manifestation_board("", {"questionnaire": {
+            "roar_2027": "Teach coding to beginners.", "july_2026": "I helped at the library.",
+        }}, transcript)["evidence"]
+        assessment = evidence["support_assessment"]
+        self.assertEqual(assessment["pathway"], "baseline")
+        self.assertEqual(assessment["signals"]["practical_constraints"], [{"kind": "user_turn", "turn": 1}])
+        self.assertEqual(assessment["signals"]["additional_support_declined"], [{"kind": "user_turn", "turn": 1}])
+        self.assertIn("july_reflection", evidence["sections"])
+        self.assertEqual(evidence["copy"]["affirmation"]["kind"], "generated_affirmation")
+
     def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
         profile = {"user_name": "Maya", "questionnaire": {
             "meaning_2027": "A road trip with my family.",

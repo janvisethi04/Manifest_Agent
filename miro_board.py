@@ -353,6 +353,17 @@ def extract_manifestation_board(
             "agreed_first_step": stated_step,
         },
     )
+    fallback["evidence"]["copy"] = {
+        "title": {"text": character_name or f"{user_name}’s 2027 Vision Board",
+                  "kind": "confirmed_identity" if "future_identity" in fallback["evidence"]["sections"]
+                  else "display_title"},
+        "affirmation": {"text": fallback["affirmation"], "kind": "user_quote" if explicit_affirmation else "generated_affirmation"},
+    }
+    if "vision" in fallback["evidence"]["sections"]:
+        sources = fallback["evidence"]["sections"]["vision"]["sources"]
+        fallback["evidence"]["image_concepts"] = [
+            {"kind": "scene", "sources": sources}, {"kind": "nonidentifying_future_self", "sources": sources},
+        ]
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
     # personal context to the model and use the conservative board.
@@ -431,6 +442,8 @@ def extract_manifestation_board(
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
                     reflection = {}
+                affirmation = explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65)
+                fallback["evidence"]["copy"]["affirmation"]["text"] = affirmation
                 return privacy.clean({
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
@@ -438,7 +451,7 @@ def extract_manifestation_board(
                     "evidence": fallback["evidence"],
                     "generation_mode": "model",
                     "generation_model": model,
-                    "affirmation": explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65),
+                    "affirmation": affirmation,
                     "design_preferences": design,
                     "movie_scene": stated_scene or _usable_board_detail(parsed.get("movie_scene"), 250) or fallback["movie_scene"],
                     "grounding_story": stated_grounding or _short_text(

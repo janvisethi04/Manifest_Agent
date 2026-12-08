@@ -6,6 +6,7 @@ import re
 _CALENDAR_SECTIONS = (
     ("proud_before_july", "pride_before_july"),
     ("proud_after_july", "pride_after_july"),
+    ("july_reflection", "july_2026"),
     ("gratitude_before_july", "thankful_before_july"),
     ("gratitude_after_july", "thankful_after_july"),
     ("ritual", "ritual_2026"),
@@ -18,7 +19,13 @@ _SUPPORT_PATTERNS = {
     "expressed_emotion": re.compile(r"\bi (?:feel|felt)\b", re.I),
     "readiness": re.compile(r"\b(?:i(?:'ve| have) already started|i am ready to|i'm ready to|i am not ready|i'm not ready|i need help getting started)\b", re.I),
     "additional_support": re.compile(r"\b(?:i (?:need|want|would like) ongoing (?:help|support)|i need a mentor|i (?:need|want) more structured support)\b", re.I),
+    "existing_skills": re.compile(r"\b(?:i know how to|i have experience with|i already know|i(?:'ve| have) worked with)\b", re.I),
+    "practical_constraints": re.compile(r"\b(?:i only have|i can(?:'t|not) afford|my budget is|i have limited|i have to work around)\b", re.I),
 }
+_SUPPORT_WITHDRAWN = re.compile(
+    r"\bi (?:no longer |don['’]t )(?:need|want) (?:ongoing (?:help|support)|a mentor|more structured support)\b", re.I,
+)
+_STRENGTH = re.compile(r"\b(?:my strength is|i'm good at|i am good at)\b[:,]?\s+(.+)", re.I)
 _ROLE_LABELS = {
     "builder": re.compile(r"\b(?:as a builder|my builder side)\b[:,]?\s+(.+)", re.I),
     "dreamer": re.compile(r"\b(?:as a dreamer|my dreamer side)\b[:,]?\s+(.+)", re.I),
@@ -60,15 +67,28 @@ def editorial_evidence(questionnaire: dict, turns: list[tuple[int, str]], detail
             if match:
                 sections[key] = {"text": match[1][:300], "sources": [{"kind": "user_turn", "turn": index}]}
                 break
+    for index, line in reversed(turns):
+        match = _STRENGTH.search(line)
+        if match:
+            sections["personal_strength"] = {"text": match[1][:300], "sources": [{"kind": "user_turn", "turn": index}]}
+            break
     support = {
         key: [{"kind": "user_turn", "turn": index} for index, text in turns if pattern.search(text)][-3:]
         for key, pattern in _SUPPORT_PATTERNS.items()
     }
+    for index, line in reversed(turns):
+        if _SUPPORT_WITHDRAWN.search(line):
+            support["additional_support"] = []
+            support["additional_support_declined"] = [{"kind": "user_turn", "turn": index}]
+            break
+        if _SUPPORT_PATTERNS["additional_support"].search(line):
+            break
     return {
-        "version": 1,
+        "version": 2,
         "sections": sections,
         "support_assessment": {
             "pathway": "additional_support_requested" if support["additional_support"] else "baseline",
             "signals": support,
+            "insufficient_evidence": [key for key in _SUPPORT_PATTERNS if not support[key]],
         },
     }
