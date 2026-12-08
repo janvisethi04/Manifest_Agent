@@ -1,6 +1,6 @@
 # Manifest 2027 implementation and release gates
 
-Execution baseline verified on 8 December 2026. Render reported `48858d5299005c2b4341ec7b3d0118a5541a5461` at the start of the execution batch. The dedicated pre-migration tag is `manifest-2027-pre-nextjs`. The earlier rollback tag, `manifest-2027-pre-production-hardening`, still points to `98cd1d7aa6b87bc5135face51357d20f23667cec`. Ongoing implementation commits are consolidated on `staging`. Production release remains gated.
+Execution baseline verified on 8 December 2026. Render reported `48858d5299005c2b4341ec7b3d0118a5541a5461` at the start of the execution batch. The dedicated pre-migration tag is `manifest-2027-pre-nextjs`. The earlier rollback tag, `manifest-2027-pre-production-hardening`, still points to `98cd1d7aa6b87bc5135face51357d20f23667cec`. GitHub keeps two branches, `main` and `staging`. Commit and push ongoing implementation work directly to `staging`. Use separate commits and isolated test runs for independent validation. Changes to `main` require separate authorization. Production release remains gated.
 
 ## Evidence status
 
