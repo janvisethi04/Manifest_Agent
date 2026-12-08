@@ -415,6 +415,46 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertEqual(len(session.prompts), 1)
         self.assertIn("AI education platform", session.content_parts[-1][0])
 
+    def test_opt_in_voice_timing_orders_transport_milestones(self):
+        class TimedSession(LiveSession):
+            async def send_realtime_input(self, **kwargs):
+                if kwargs.get("audio_stream_end"):
+                    self.responses.put_nowait(types.LiveServerMessage(
+                        server_content=types.LiveServerContent(
+                            input_transcription=types.Transcription(text="Private synthetic evidence."),
+                            model_turn=types.Content(parts=[types.Part(
+                                inline_data=types.Blob(data=b"\x01\x00", mime_type="audio/pcm;rate=24000"),
+                            )]),
+                            turn_complete=True,
+                        ),
+                    ))
+
+        session = TimedSession()
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "test-key"), patch.object(
+            server, "open_live_session", AsyncMock(return_value=(None, session, "gemini-3.8-live"))
+        ), patch.object(server, "save_session_and_summarize"):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "response_timing": True})
+                ws.receive_json()
+                ws.receive_json()
+                ws.receive_bytes()
+                opening = ws.receive_json()["response_timing"]
+                self.assertNotIn("first_browser_audio", opening)
+                ws.send_bytes(b"\x01\x00")
+                ws.send_json({"type": "audio_stream_end"})
+                self.assertEqual(ws.receive_json()["role"], "user")
+                ws.receive_bytes()
+                timing = ws.receive_json()["response_timing"]
+                self.assertTrue(all(type(value) is int for value in timing.values()))
+                ordered = [timing[key] for key in (
+                    "browser_stream_end", "provider_stream_end_send", "first_provider_input_transcript",
+                    "first_provider_audio_received", "first_browser_audio_send_return", "provider_turn_complete",
+                )]
+                self.assertEqual(ordered, sorted(ordered))
+                ws.send_json({"type": "end"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+
     def test_product_objective_observations_distinguish_introduction_and_user_engagement(self):
         history = [
             {"role": "hero", "text": "Time Compression might help you test a small lesson first.", "playback": "drained"},

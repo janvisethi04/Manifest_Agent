@@ -77,14 +77,24 @@ async def spoken_reply(socket, file, call_id, turn):
             raise ValueError("Expected 16 kHz mono PCM16")
         clip = wav.readframes(wav.getnframes())
     clip_finished = None
+    counters = {"first_chunk_ms": None, "last_chunk_ms": None, "end_sent_ms": None,
+                "first_frame_ms": None}
+    started = time.monotonic()
+
+    def elapsed_ms():
+        return round((time.monotonic() - started) * 1000)
 
     async def send():
         nonlocal clip_finished
         for offset in range(0, len(clip), 3200):
             await socket.send(clip[offset:offset + 3200])
+            counters["last_chunk_ms"] = elapsed_ms()
+            if counters["first_chunk_ms"] is None:
+                counters["first_chunk_ms"] = counters["last_chunk_ms"]
             await asyncio.sleep(0.1)
         clip_finished = time.monotonic()
         await socket.send('{"type":"audio_stream_end"}')
+        counters["end_sent_ms"] = elapsed_ms()
 
     user, hero = [], []
     first_frame = None
@@ -97,6 +107,8 @@ async def spoken_reply(socket, file, call_id, turn):
                 payload = await socket.recv()
                 if isinstance(payload, bytes):
                     counts["audio_frames"] += 1
+                    if first_frame is None:
+                        counters["first_frame_ms"] = elapsed_ms()
                     first_frame = first_frame if first_frame is not None else time.monotonic()
                     continue
                 event = json.loads(payload)
@@ -119,11 +131,14 @@ async def spoken_reply(socket, file, call_id, turn):
                         return {
                             "recognized": "".join(user).strip(), "reply": "".join(hero).strip(),
                             "first_frame_from_final_audio_ms": round((first_frame - clip_finished) * 1000),
+                            "client_transport_timing": counters,
+                            "server_transport_timing": event.get("response_timing"),
                             "signals": counts,
                         }
     except TimeoutError as exc:
         raise SpokenProbeError(f"spoken_turn_{turn}", call_id, {
             **counts, "input_finished": clip_finished is not None, "fixture_ms": round(len(clip) / 32),
+            "client_transport_timing": counters,
         }) from exc
     finally:
         if not sending.done():
@@ -143,9 +158,10 @@ async def run_case(index, fixture, directory):
         response.raise_for_status()
     call_id = str(uuid4())
     results = []
+    started = time.monotonic()
     async with connect(ORIGIN, origin=BASE, open_timeout=16,
                        additional_headers={"Cookie": "hero_journey=" + client.cookies["hero_journey"]}) as socket:
-        await socket.send(json.dumps({"type": "config", "call_id": call_id, "attempt": 1}))
+        await socket.send(json.dumps({"type": "config", "call_id": call_id, "attempt": 1, "response_timing": True}))
         try:
             opened = await read_turn(socket, time.monotonic())
         except TimeoutError as exc:
@@ -154,7 +170,8 @@ async def run_case(index, fixture, directory):
             result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
             results.append({"fixture": original, **result})
         await socket.send(json.dumps({"type": "end"}))
-    record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"], "turns": results}
+    record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"],
+              "active_seconds": round(time.monotonic() - started, 1), "turns": results}
     if name in {"Spoken goal correction", "Spoken privacy"}:
         preview = await asyncio.to_thread(
             client.post, BASE + "/api/board/generate", json={"call_id": call_id}, timeout=60,
@@ -192,6 +209,7 @@ if __name__ == "__main__":
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--offset", type=int, default=0, help="Start at this fixture index.")
     parser.add_argument("--scenario", action="append", choices=[fixture[0] for fixture in FIXTURES])
+    parser.add_argument("--repeat", type=int, default=1, choices=range(1, 6), help="Repeat the selected fixtures.")
     args = parser.parse_args()
     if args.offset < 0 or args.offset >= len(FIXTURES) or args.count < 1:
         parser.error("Select a positive count and a valid fixture offset.")
@@ -199,4 +217,5 @@ if __name__ == "__main__":
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         synthesize(selected, directory)
-        asyncio.run(run_batch(selected, directory))
+        for _ in range(args.repeat):
+            asyncio.run(run_batch(selected, directory))

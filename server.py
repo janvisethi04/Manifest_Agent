@@ -687,6 +687,12 @@ async def voice_ws(websocket: WebSocket):
     browser_close_code = None
     ended_by_user = False
     started_at = asyncio.get_running_loop().time()
+    collect_timing = False
+    timing = {}
+
+    def mark_timing(stage, *, latest=False):
+        if collect_timing and (latest or stage not in timing):
+            timing[stage] = round((asyncio.get_running_loop().time() - started_at) * 1000)
 
     user_id, profile = browser
     notes = profile.get("journey_notes", {})
@@ -695,6 +701,7 @@ async def voice_ws(websocket: WebSocket):
         init_raw = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
         init_msg = json.loads(init_raw)
         if isinstance(init_msg, dict) and init_msg.get("type") == "config":
+            collect_timing = init_msg.get("response_timing") is True
             voice_name = init_msg.get("voice") or "Aoede"
             if isinstance(init_msg.get("call_id"), str):
                 call_id = str(UUID(init_msg["call_id"]))
@@ -863,6 +870,7 @@ async def voice_ws(websocket: WebSocket):
                 audio = message.get("bytes")
                 if audio:
                     if len(audio) <= 64000 and len(audio) % 2 == 0 and not incoming.full():
+                        mark_timing("first_browser_audio")
                         incoming.put_nowait(audio)
                 elif message.get("text") and len(message["text"]) <= 16000:
                     try:
@@ -875,6 +883,7 @@ async def voice_ws(websocket: WebSocket):
                         ended_by_user = True
                         return
                     if data.get("type") == "audio_stream_end":
+                        mark_timing("browser_stream_end")
                         await incoming.put(MIC_STREAM_END)
                     if (data.get("type") == "playback_drained" and pending_playback
                             and data.get("turn_id") == pending_playback[0]):
@@ -906,17 +915,23 @@ async def voice_ws(websocket: WebSocket):
                 if message is None:
                     message = await incoming.get()
                 if isinstance(message, bytes):
+                    mark_timing("first_provider_audio_send")
                     await current_session.send_realtime_input(
                         audio=types.Blob(data=message, mime_type="audio/pcm;rate=16000")
                     )
+                    mark_timing("last_provider_audio_send_return", latest=True)
                 elif message is MIC_STREAM_END:
+                    mark_timing("provider_stream_end_send")
                     await current_session.send_realtime_input(audio_stream_end=True)
+                    mark_timing("provider_stream_end_send_return")
                 elif message is VOICE_CONTEXT_REFRESH:
+                    mark_timing("context_refresh_started")
                     part = continuity_part()
                     if part is not None:
                         await current_session.send_client_content(
                             turns=types.Content(role="user", parts=[part]), turn_complete=False,
                         )
+                    mark_timing("context_refresh_return")
                 else:
                     text = VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP else message
                     if message is VOICE_WRAP_UP and not await asyncio.to_thread(claim_voice_wrap, user_id, call_id):
@@ -988,6 +1003,12 @@ async def voice_ws(websocket: WebSocket):
             try:
                 while True:
                     async for response in current_session.receive():
+                        if collect_timing:
+                            activity = getattr(getattr(response, "voice_activity", None), "voice_activity_type", None)
+                            if activity == "ACTIVITY_START":
+                                mark_timing("provider_activity_start")
+                            elif activity == "ACTIVITY_END":
+                                mark_timing("provider_activity_end")
                         update = response.session_resumption_update
                         if update and update.resumable and update.new_handle:
                             resume_handle = update.new_handle
@@ -1013,6 +1034,7 @@ async def voice_ws(websocket: WebSocket):
                         if input_tx and getattr(input_tx, "text", None):
                             tx_text = re.sub(r"<noise>", "", input_tx.text, flags=re.IGNORECASE)
                             if tx_text.strip():
+                                mark_timing("first_provider_input_transcript")
                                 log_dashboard("user", tx_text)
                                 pending_user_chunks.append(tx_text)
                                 if pending_user_turn is None:
@@ -1049,10 +1071,16 @@ async def voice_ws(websocket: WebSocket):
                             for part in model_turn.parts:
                                 inline_data = getattr(part, "inline_data", None)
                                 if inline_data and getattr(inline_data, "data", None):
+                                    mark_timing("first_provider_audio_received")
                                     await websocket.send_bytes(inline_data.data)
+                                    mark_timing("first_browser_audio_send_return")
 
                         if getattr(server_content, "turn_complete", False):
                             event = {"type": "turn_complete"}
+                            if collect_timing:
+                                mark_timing("provider_turn_complete")
+                                event["response_timing"] = dict(timing)
+                                timing.clear()
                             if generated_hero_turn is not None:
                                 playback_id = str(uuid4())
                                 pending_playback = (playback_id, generated_hero_turn)
