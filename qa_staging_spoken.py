@@ -28,11 +28,23 @@ SPECIAL = (
      "I can only coach on Sunday afternoons.", "How should I get the first team together?"),
     ("John synthetic", "I want to record local stories so they are not forgotten.",
      "I feel uncertain because I've never interviewed anyone.", "What would you do for a first practice interview?"),
+    ("Quiet ambition variant", "I want to make hand-bound notebooks at my own pace.",
+     "I would rather work quietly than build a public following.", "What could I start with on a free Saturday?"),
+    ("Accessibility design variant", "I want to make online forms easier to use with a screen reader.",
+     "I have never run an accessibility test with users.", "How could I test one form with someone this week?"),
 )
 FIXTURES = SPECIAL + tuple(
     (name, dream, first, "Can you reflect the direction I shared in one sentence?")
     for name, dream, first in SCENARIOS if first
 )
+
+
+class SpokenProbeError(RuntimeError):
+    def __init__(self, phase, call_id, observations=None):
+        super().__init__(phase)
+        self.phase = phase
+        self.call_id = call_id
+        self.observations = observations or {}
 
 
 def synthesize(fixtures, directory):
@@ -59,7 +71,7 @@ foreach ($job in $jobs) {
                    env={**os.environ, "MANIFEST_QA_FIXTURES": str(manifest)}, capture_output=True)
 
 
-async def spoken_reply(socket, file):
+async def spoken_reply(socket, file, call_id, turn):
     with wave.open(str(file), "rb") as wav:
         if wav.getparams()[:3] != (1, 2, 16000):
             raise ValueError("Expected 16 kHz mono PCM16")
@@ -76,12 +88,15 @@ async def spoken_reply(socket, file):
 
     user, hero = [], []
     first_frame = None
+    counts = {"audio_frames": 0, "user_transcripts": 0, "hero_transcripts": 0,
+              "provider_turn_complete": 0, "interruptions": 0}
     sending = asyncio.create_task(send())
     try:
         async with asyncio.timeout(35):
             while True:
                 payload = await socket.recv()
                 if isinstance(payload, bytes):
+                    counts["audio_frames"] += 1
                     first_frame = first_frame if first_frame is not None else time.monotonic()
                     continue
                 event = json.loads(payload)
@@ -91,15 +106,25 @@ async def spoken_reply(socket, file):
                     raise RuntimeError(event.get("message", "Voice provider returned an error"))
                 elif event["type"] in {"transcript", "replace_user_transcript"}:
                     chunks = user if event["role"] == "user" else hero
+                    counts["user_transcripts" if chunks is user else "hero_transcripts"] += 1
                     if event["type"] == "replace_user_transcript":
                         chunks.clear()
                     chunks.append(event["text"])
-                elif event["type"] == "turn_complete" and hero and first_frame:
-                    await sending
-                    return {
-                        "recognized": "".join(user).strip(), "reply": "".join(hero).strip(),
-                        "first_frame_from_final_audio_ms": round((first_frame - clip_finished) * 1000),
-                    }
+                elif event["type"] == "interrupted":
+                    counts["interruptions"] += 1
+                elif event["type"] == "turn_complete":
+                    counts["provider_turn_complete"] += 1
+                    if first_frame is not None:
+                        await sending
+                        return {
+                            "recognized": "".join(user).strip(), "reply": "".join(hero).strip(),
+                            "first_frame_from_final_audio_ms": round((first_frame - clip_finished) * 1000),
+                            "signals": counts,
+                        }
+    except TimeoutError as exc:
+        raise SpokenProbeError(f"spoken_turn_{turn}", call_id, {
+            **counts, "input_finished": clip_finished is not None, "fixture_ms": round(len(clip) / 32),
+        }) from exc
     finally:
         if not sending.done():
             sending.cancel()
@@ -121,12 +146,15 @@ async def run_case(index, fixture, directory):
     async with connect(ORIGIN, origin=BASE, open_timeout=16,
                        additional_headers={"Cookie": "hero_journey=" + client.cookies["hero_journey"]}) as socket:
         await socket.send(json.dumps({"type": "config", "call_id": call_id, "attempt": 1}))
-        opened = await read_turn(socket, time.monotonic())
+        try:
+            opened = await read_turn(socket, time.monotonic())
+        except TimeoutError as exc:
+            raise SpokenProbeError("opening", call_id) from exc
         for turn, original in enumerate(turns, start=1):
-            result = await spoken_reply(socket, directory / f"{index}-{turn}.wav")
+            result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
             results.append({"fixture": original, **result})
         await socket.send(json.dumps({"type": "end"}))
-    record = {"scenario": name, "recorded_roar": record_roar, "opening": opened["hero"], "turns": results}
+    record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"], "turns": results}
     if name in {"Spoken goal correction", "Spoken privacy"}:
         preview = await asyncio.to_thread(
             client.post, BASE + "/api/board/generate", json={"call_id": call_id}, timeout=60,
@@ -149,8 +177,11 @@ async def run_batch(fixtures, directory):
         async with cap:
             try:
                 record = await run_case(index, fixture, directory)
+            except SpokenProbeError as exc:
+                record = {"scenario": fixture[0], "error": "TimeoutError", "phase": exc.phase,
+                          "call_id": exc.call_id, "signals": exc.observations}
             except Exception as exc:
-                record = {"scenario": fixture[0], "error": type(exc).__name__, "detail": str(exc)}
+                record = {"scenario": fixture[0], "error": type(exc).__name__}
             print(json.dumps(record, ensure_ascii=True), flush=True)
 
     await asyncio.gather(*(one(index, fixture) for index, fixture in enumerate(fixtures)))
@@ -160,10 +191,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--offset", type=int, default=0, help="Start at this fixture index.")
+    parser.add_argument("--scenario", action="append", choices=[fixture[0] for fixture in FIXTURES])
     args = parser.parse_args()
     if args.offset < 0 or args.offset >= len(FIXTURES) or args.count < 1:
         parser.error("Select a positive count and a valid fixture offset.")
-    selected = FIXTURES[args.offset:args.offset + args.count]
+    selected = tuple(fixture for fixture in FIXTURES if fixture[0] in args.scenario) if args.scenario else FIXTURES[args.offset:args.offset + args.count]
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
         synthesize(selected, directory)
