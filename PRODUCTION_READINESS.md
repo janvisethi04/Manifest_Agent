@@ -74,6 +74,8 @@ Starting staging revision `f8697424a28cb7f05db5b5e1673acdd033f8aef7`. Code throu
 
 **Acceptance status.** Batch 2 remains open. Full controller and playback migration, real-device/hosted parity, sustained spoken semantic behavior, objective and repeated-intent human review, acoustically verified performance, grace/cutoff approval, full board evidence validation and production-equivalent recovery are outstanding. Batch 3 retains Mirror, Three Doors, operational approved services, premium photo/provider benchmarking, private viewer-only Miro and real Resend delivery. Keep provider-backed delivery gated until effective access and delivery are verified. Final production load, monitoring and security acceptance remain Batch 4.
 
+**Final canaries, Render code revision `4b4674f`.** The exact spoken software-company → AI education-platform fixture passed after the grounding change. HERO's next spoken prototype reply proposed one beginner lesson, the private board used the corrected goal, and the resource catalog returned matching AI and education entries. A separate typed-correction Chromium canary used one Gemini Live socket and returned three playback-drain receipts. The two typed input-to-browser-output samples were 1,274 ms and 1,269 ms, with 310 ms and 54 ms between first received audio frame and estimated output. Earlier typed playback samples were 1,001 ms and 1,441 ms. These small samples do not establish a latency improvement, percentile, or acoustic result. Repeated spoken semantics and the broader human/device gates remain open.
+
 ## Requirement traceability
 
 | Requirement | Implementation | Evidence or release gate |
