@@ -616,3 +616,40 @@ class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenAIResponsesBoardTests(unittest.TestCase):
+    def test_plan_creative_board_with_openai_merges_structured_output_and_handles_429(self):
+        from unittest.mock import MagicMock, patch
+        import board_images
+
+        factual = {
+            "user_name": "Janvi",
+            "generation_mode": "factual",
+            "facets": {"meaning_and_horizon": "AI education platform"},
+            "editorial": {"ritual": "Morning walk"},
+        }
+        mock_ok = MagicMock(status_code=200)
+        mock_ok.json.return_value = {
+            "output_text": json.dumps({
+                "character_name": "The Calm Educator",
+                "affirmation": "I teach with clarity.",
+                "movie_scene": "Warm studio light over notebooks.",
+                "grounding_story": "Anchored in morning walks.",
+            })
+        }
+        with patch.object(board_images.requests, "post", return_value=mock_ok) as post_mock:
+            planned = board_images.plan_creative_board_with_openai(factual, api_key="sk-test", model="gpt-4.1-mini")
+        self.assertEqual(planned["creative_provider"], "openai_responses")
+        self.assertEqual(planned["character_name"], "The Calm Educator")
+        self.assertEqual(post_mock.call_args.kwargs["json"]["model"], "gpt-4.1-mini")
+
+        mock_429 = MagicMock(status_code=429)
+        with patch.object(board_images.requests, "post", return_value=mock_429):
+            fallback = board_images.plan_creative_board_with_openai(factual, api_key="sk-test")
+        self.assertEqual(fallback, factual)
+
+        held = {**factual, "generation_mode": "privacy_hold"}
+        with patch.object(board_images.requests, "post") as no_call:
+            self.assertEqual(board_images.plan_creative_board_with_openai(held, api_key="sk-test"), held)
+            no_call.assert_not_called()

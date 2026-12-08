@@ -222,3 +222,11 @@ For release measurements, record model/revision, device/browser, connection, col
   - **OpenAI:** `OPENAI_API_KEY`, `OPENAI_BOARD_MODEL`, `OPENAI_IMAGE_MODEL`
   - **Miro:** `MIRO_ACCESS_TOKEN`, `MIRO_CLIENT_ID`, `MIRO_CLIENT_SECRET`, `MIRO_REFRESH_TOKEN`, `MIRO_TEAM_ID`
   - **Resend:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET`
+
+
+### OpenAI Responses API creative board planner (`3a32f75` → local `staging`)
+
+- **Added:** `plan_creative_board_with_openai` in `board_images.py` calling `POST https://api.openai.com/v1/responses` with `OPENAI_API_KEY` and `OPENAI_BOARD_MODEL` (default `gpt-4.1-mini`), using `json_schema` structured output, respecting `privacy_hold`, and handling `HTTP 429` as a recoverable blocked state.
+- **Connected:** `server.py` invokes `plan_creative_board_with_openai(board_data)` after `extract_manifestation_board(...)` outside the real-time voice path.
+- **Configuration:** Added `OPENAI_BOARD_MODEL=gpt-4.1-mini` to `.env.example`.
+- **Mocked regression:** `test_miro_board.OpenAIResponsesBoardTests.test_plan_creative_board_with_openai_merges_structured_output_and_handles_429` **PASSED** (`0.002s`).

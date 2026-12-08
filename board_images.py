@@ -48,3 +48,94 @@ def generate_asset(prompt: str, aspect_ratio: str, gemini: ImageProvider | None)
     if gemini is None:
         raise ValueError("No photographic image provider is configured")
     return gemini(prompt, aspect_ratio)
+
+
+def plan_creative_board_with_openai(
+    board_data: dict,
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+) -> dict:
+    """Enrich validated factual board_data with structured creative direction via OpenAI Responses API."""
+    import json
+    import logging
+    logger = logging.getLogger(__name__)
+    if not isinstance(board_data, dict) or board_data.get("generation_mode") == "privacy_hold":
+        return board_data
+    key = (api_key if api_key is not None else os.getenv("OPENAI_API_KEY", "")).strip()
+    if not key:
+        return board_data
+    board_model = (model or os.getenv("OPENAI_BOARD_MODEL", "gpt-4.1-mini")).strip() or "gpt-4.1-mini"
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "character_name": {"type": "string"},
+            "affirmation": {"type": "string"},
+            "movie_scene": {"type": "string"},
+            "grounding_story": {"type": "string"},
+        },
+        "required": ["character_name", "affirmation", "movie_scene", "grounding_story"],
+    }
+    safe_context = {
+        "user_name": board_data.get("user_name", ""),
+        "facets": board_data.get("facets") or {},
+        "editorial": {
+            k: v for k, v in (board_data.get("editorial") or {}).items()
+            if k in {"ritual", "gift", "strengths", "builder_dreamer", "first_step"}
+        },
+    }
+    try:
+        resp = requests.post(
+            "https://api.openai.com/v1/responses",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json={
+                "model": board_model,
+                "input": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Create personalized, grounded 2027 vision board creative direction from the provided "
+                            "factual context only. Do not invent personal facts."
+                        ),
+                    },
+                    {"role": "user", "content": json.dumps(safe_context, ensure_ascii=False)},
+                ],
+                "text": {
+                    "format": {
+                        "type": "json_schema",
+                        "name": "manifest_creative_board",
+                        "strict": True,
+                        "schema": schema,
+                    }
+                },
+            },
+            timeout=25,
+        )
+        if resp.status_code == 429:
+            logger.warning("OpenAI Responses quota/billing limit reached (HTTP 429); keeping factual board")
+            return board_data
+        resp.raise_for_status()
+        payload = resp.json()
+        raw_text = payload.get("output_text") or ""
+        if not raw_text:
+            for item in payload.get("output") or []:
+                for part in item.get("content") or []:
+                    if part.get("type") == "output_text" and part.get("text"):
+                        raw_text = part["text"]
+                        break
+                if raw_text:
+                    break
+        creative = json.loads(raw_text) if raw_text else {}
+        if not isinstance(creative, dict):
+            return board_data
+        updated = dict(board_data)
+        for field in ("character_name", "affirmation", "movie_scene", "grounding_story"):
+            val = creative.get(field)
+            if isinstance(val, str) and val.strip():
+                updated[field] = val.strip()
+        updated["creative_provider"] = "openai_responses"
+        return updated
+    except Exception as exc:
+        logger.warning("OpenAI Responses creative planning skipped: %s", type(exc).__name__)
+        return board_data
