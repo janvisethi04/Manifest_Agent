@@ -381,6 +381,7 @@ class BoardConversationTests(unittest.TestCase):
         self.assertIn("A single relevant follow-up can help when they want to explore the story", prompt)
         self.assertIn("offer one small, relevant suggestion", prompt)
         self.assertIn("Their latest explicit correction", prompt)
+        self.assertIn("make the imagined viewpoint explicit in the same turn", prompt)
 
     def test_confirmed_name_preserves_title_connectors_and_written_support_spelling(self):
         profile = {"user_name": "Maya", "questionnaire": {"people_support": "My sister Lena would be first."}}
