@@ -56,7 +56,7 @@ def prepare(answers):
     return client
 
 
-async def read_turn(ws, started):
+async def read_turn(ws, started, *, require_transcript=True):
     chunks = []
     first_frame_ms = None
     async with asyncio.timeout(30):
@@ -73,7 +73,7 @@ async def read_turn(ws, started):
                 await ws.send(json.dumps({"type": "pong"}))
             if event["type"] == "transcript" and event.get("role") == "hero":
                 chunks.append(event.get("text", ""))
-            if event["type"] == "turn_complete" and chunks and first_frame_ms is not None:
+            if event["type"] == "turn_complete" and (chunks or not require_transcript) and first_frame_ms is not None:
                 return {"hero": "".join(chunks).strip(), "first_frame_ms": first_frame_ms}
 
 

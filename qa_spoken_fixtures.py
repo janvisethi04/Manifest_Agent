@@ -101,3 +101,33 @@ SUSTAINED = (
      "My landlord hasn't approved attaching anything. What is one thing I can check first?",
      "I will measure the sunlight on Saturday and choose one plant afterwards."),
 )
+
+# Start each input at a realistic interval while retaining one Gemini conversation.
+FULL_LENGTH = (
+    ("Janvi full-length", "Build an AI company where people feel heard.",
+     "I already started writing small AI project ideas. I sometimes freeze when I have to explain them aloud.",
+     "The first person I would help is a student who is the first in their family to attend college.",
+     "Actually, I want to start with helping those students find the tutoring resources they already have.",
+     "I can work on this on weekends. On weekdays I do not want to commit to extra calls.",
+     "Could you help me shape one conversation to find out where students get stuck?",
+     "That feels useful. I am proud that I once built a small tool after asking people how they worked.",
+     "I get nervous when I think the idea needs to sound impressive. Please keep the exercise practical.",
+     "What would borrowing a proven approach look like here, while still listening to people in my own context?",
+     "I think making space for others to speak is an ability I can practise when I run that first conversation.",
+     "Actually, I want to try it with a campus volunteer first, because they already help students find resources.",
+     "I don't need ongoing support right now. I would prefer one small next action.",
+     "On Saturday I will write three questions and ask a volunteer for fifteen minutes. Let's wrap up."),
+    ("Rahul full-length", "Create an affordable football program for families in my area.",
+     "I am proud that I used to turn up to informal Sunday games early to make room for newcomers.",
+     "I have a tiny budget and can only coach on Sunday afternoons.",
+     "At first I thought I would start with teenagers. Actually, I want to try one family session for mixed ages.",
+     "I feel uncertain about asking the neighbourhood centre, because I don't know what they need from me.",
+     "Can you help me make one clear request that is easy for them to answer?",
+     "I like the idea of asking for one trial date. I could set the tone by making joining easy for shy players.",
+     "I'd rather not discuss my old workplace. It has nothing to do with what I want for the program.",
+     "My long-term dream is a welcoming place, but I want to test the smallest useful version first.",
+     "I need a mentor for a moment to understand safety basics, not someone to run the project for me.",
+     "Actually, I no longer need a mentor. A friend who coaches has offered to look over my plan.",
+     "If the centre is booked, I want to test at an accessible public field with permission, without charging.",
+     "I will contact the centre on Monday and ask whether one Sunday trial is possible. Let's end here."),
+)

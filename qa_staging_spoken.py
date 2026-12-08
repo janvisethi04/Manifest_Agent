@@ -13,11 +13,12 @@ import time
 from uuid import uuid4
 import wave
 
+from requests import HTTPError
 from websockets.asyncio.client import connect
 
 from conversation_context import conversation_context
 from qa_staging_hero import BASE, ORIGIN, SCENARIOS, prepare, read_turn
-from qa_spoken_fixtures import SUSTAINED
+from qa_spoken_fixtures import FULL_LENGTH, SUSTAINED
 
 SPECIAL = (
     ("Spoken goal correction", "I want to start a software company.",
@@ -148,9 +149,14 @@ async def spoken_reply(socket, file, call_id, turn):
         await asyncio.gather(sending, return_exceptions=True)
 
 
-async def run_case(index, fixture, directory):
+async def run_case(index, fixture, directory, *, pace_seconds=0):
     name, dream, *turns = fixture
-    client = await asyncio.to_thread(prepare, {"roar_2027": dream})
+    call_id = str(uuid4())
+    try:
+        client = await asyncio.to_thread(prepare, {"roar_2027": dream})
+    except HTTPError as exc:
+        return {"scenario": name, "call_id": call_id, "error": "HTTPError", "phase": "prepare_journey",
+                "status": exc.response.status_code if exc.response is not None else None}
     record_roar = name in {"Janvi synthetic", "Rahul synthetic", "John synthetic",
                            "Janvi sustained", "Rahul sustained", "John sustained", "Long reflection sustained"}
     if record_roar:
@@ -158,24 +164,33 @@ async def run_case(index, fixture, directory):
             client.put, BASE + "/api/journey/notes/roar_2027",
             data=(directory / f"{index}-0.wav").read_bytes(), headers={"Content-Type": "audio/wav"}, timeout=45,
         )
-        response.raise_for_status()
-    call_id = str(uuid4())
+        if not response.ok:
+            return {"scenario": name, "call_id": call_id, "error": "HTTPError", "phase": "upload_roar",
+                    "status": response.status_code}
     results = []
     started = time.monotonic()
     async with connect(ORIGIN, origin=BASE, open_timeout=16,
                        additional_headers={"Cookie": "hero_journey=" + client.cookies["hero_journey"]}) as socket:
         await socket.send(json.dumps({"type": "config", "call_id": call_id, "attempt": 1, "response_timing": True}))
         try:
-            opened = await read_turn(socket, time.monotonic())
+            opened = await read_turn(socket, time.monotonic(), require_transcript=False)
         except TimeoutError as exc:
             raise SpokenProbeError("opening", call_id) from exc
+        next_at = time.monotonic()
         for turn, original in enumerate(turns, start=1):
-            result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
+            await asyncio.sleep(max(0, next_at - time.monotonic()))
+            next_at = time.monotonic() + pace_seconds
+            try:
+                result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
+            except SpokenProbeError as exc:
+                return {"scenario": name, "call_id": call_id, "error": "TimeoutError", "phase": exc.phase,
+                        "signals": exc.observations, "turns": results,
+                        "active_seconds": round(time.monotonic() - started, 1)}
             results.append({"fixture": original, **result})
         await socket.send(json.dumps({"type": "end"}))
     record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"],
               "active_seconds": round(time.monotonic() - started, 1), "turns": results}
-    if name.endswith(" sustained"):
+    if name.endswith((" sustained", " full-length")):
         history = [{"role": "hero", "text": opened["hero"]}]
         for turn in results:
             history.extend((
@@ -200,13 +215,13 @@ async def run_case(index, fixture, directory):
     return record
 
 
-async def run_batch(fixtures, directory):
+async def run_batch(fixtures, directory, *, pace_seconds=0):
     cap = asyncio.Semaphore(2)
 
     async def one(index, fixture):
         async with cap:
             try:
-                record = await run_case(index, fixture, directory)
+                record = await run_case(index, fixture, directory, pace_seconds=pace_seconds)
             except SpokenProbeError as exc:
                 record = {"scenario": fixture[0], "error": "TimeoutError", "phase": exc.phase,
                           "call_id": exc.call_id, "signals": exc.observations}
@@ -224,10 +239,13 @@ if __name__ == "__main__":
     parser.add_argument("--scenario", action="append", choices=[fixture[0] for fixture in FIXTURES])
     parser.add_argument("--repeat", type=int, default=1, choices=range(1, 6), help="Repeat the selected fixtures.")
     parser.add_argument("--sustained", action="store_true", help="Run the longer synthetic dialogue fixtures.")
+    parser.add_argument("--full-length", action="store_true", help="Run two paced synthetic sessions.")
     args = parser.parse_args()
-    fixtures = SUSTAINED if args.sustained else FIXTURES
-    if args.sustained and args.scenario:
-        parser.error("Use an offset to select sustained fixtures.")
+    fixtures = FULL_LENGTH if args.full_length else SUSTAINED if args.sustained else FIXTURES
+    if (args.sustained or args.full_length) and args.scenario:
+        parser.error("Use an offset to select these fixtures.")
+    if args.sustained and args.full_length:
+        parser.error("Select either sustained or full-length fixtures.")
     if args.offset < 0 or args.offset >= len(fixtures) or args.count < 1:
         parser.error("Select a positive count and a valid fixture offset.")
     selected = (tuple(fixture for fixture in fixtures if fixture[0] in args.scenario)
@@ -236,4 +254,4 @@ if __name__ == "__main__":
         directory = Path(temporary)
         synthesize(selected, directory)
         for _ in range(args.repeat):
-            asyncio.run(run_batch(selected, directory))
+            asyncio.run(run_batch(selected, directory, pace_seconds=42 if args.full_length else 0))
