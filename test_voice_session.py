@@ -107,6 +107,7 @@ class VoiceRecoveryTests(unittest.TestCase):
         saved = Event()
         with (
             patch.object(server, "GEMINI_API_KEY", "test-key"),
+            patch.object(server, "voice_timing", return_value=(30, 28)),
             patch.object(server, "open_live_session", AsyncMock(return_value=(AsyncMock(), session, "gemini-3.8-live"))),
             patch.object(server, "save_session_and_summarize", side_effect=lambda *args, **kwargs: saved.set()) as save,
             TestClient(server.app) as client,
@@ -115,7 +116,7 @@ class VoiceRecoveryTests(unittest.TestCase):
             with client.websocket_connect("/ws/voice") as ws:
                 ws.send_json({"type": "config"})
                 self.assertEqual(ws.receive_json()["type"], "ready")
-                for command in (None, {"type": "text", "text": "I helped three beginners."}, {"type": "wrap_up"}):
+                for command in (None, {"type": "text", "text": "I helped three beginners."}, None):
                     if command:
                         ws.send_json(command)
                     self.assertEqual(ws.receive_json()["role"], "hero")
@@ -128,6 +129,40 @@ class VoiceRecoveryTests(unittest.TestCase):
         self.assertEqual(session.prompts.count(server.VOICE_WRAP_UP_PROMPT), 1)
         self.assertIn("I want to make a place", session.prompts[0])
         self.assertEqual([t["text"] for t in save.call_args.args[2] if t["role"] == "user"], ["I helped three beginners."])
+
+    def test_server_deadline_survives_browser_reconnect_and_closes_call(self):
+        call_id = str(uuid4())
+        first, second = LiveSession(), LiveSession()
+        open_live = AsyncMock(side_effect=[(None, first, "test-live"), (None, second, "test-live")])
+        with (
+            patch.object(server, "GEMINI_API_KEY", "test-key"),
+            patch.object(server, "voice_timing", return_value=(2, 0)),
+            patch.object(server, "open_live_session", open_live),
+            patch.object(server, "save_session_and_summarize"),
+            TestClient(server.app) as client,
+        ):
+            self.complete_roar(client)
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id})
+                ready = ws.receive_json()
+                self.assertTrue(ready["server_timed"])
+                ws.receive_json()
+                ws.receive_bytes()
+                ws.receive_json()
+                ws.close(code=1006)
+                ws.receive()
+            profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+            before = memory.load_user_memory(profile_id)["voice_clocks"][call_id]["deadline"]
+            with client.websocket_connect("/ws/voice") as ws:
+                ws.send_json({"type": "config", "call_id": call_id, "attempt": 2, "resume": True})
+                resumed = ws.receive_json()
+                self.assertTrue(resumed["resumed"])
+                self.assertLessEqual(resumed["remaining_ms"], ready["remaining_ms"])
+                self.assertEqual(ws.receive_json(), {"type": "call_expired"})
+                self.assertEqual(ws.receive()["type"], "websocket.close")
+            stored = memory.load_user_memory(profile_id)
+            self.assertEqual(stored["voice_clocks"][call_id]["deadline"], before)
+            self.assertTrue(stored["voice_progress"][call_id]["completed"])
 
     def test_inactivity_resumes_the_same_call_and_keeps_the_transcript(self):
         first = LiveSession()

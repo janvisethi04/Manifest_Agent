@@ -29,6 +29,8 @@ from pydantic import BaseModel, Field
 from websockets.exceptions import ConnectionClosed
 
 from memory import (
+    claim_voice_wrap,
+    get_or_start_voice_clock,
     load_user_memory,
     save_board_result,
     save_onboarding_profile,
@@ -66,6 +68,20 @@ VOICE_WRAP_UP_PROMPT = (
     "if I shared one. Use my words and let it land. Mention my board will be prepared when the "
     "call ends. Leave any missing parts open and finish without a new question."
 )
+
+
+def voice_timing() -> tuple[int, int]:
+    def setting(name: str, default: int) -> int:
+        try:
+            return int(os.getenv(name, str(default)))
+        except ValueError:
+            return default
+
+    duration = max(1, min(setting("MANIFEST_VOICE_DURATION_SECONDS", 540), 3600))
+    wrap_window = max(0, min(setting("MANIFEST_VOICE_WRAP_SECONDS", 35), duration))
+    return duration, wrap_window
+
+
 FALLBACK_LIVE_MODELS = [
     DEFAULT_LIVE_MODEL,
     "gemini-3.8-live",
@@ -670,6 +686,15 @@ async def voice_ws(websocket: WebSocket):
     except (AttributeError, ValueError):
         pass
 
+    clock = await asyncio.to_thread(get_or_start_voice_clock, user_id, call_id, *voice_timing())
+    deadline = asyncio.get_running_loop().time() + max(0, clock["deadline"] - time.time())
+    wrap_at = deadline - (clock["deadline"] - clock["wrap_at"])
+    completed_progress = profile.get("voice_progress", {}).get(call_id, {})
+    if completed_progress.get("completed"):
+        await websocket.send_json({"type": "call_expired", "completed": True})
+        await websocket.close()
+        return
+
     email = profile.get("email")
     effective_name = (profile.get("user_name") or "").strip() or None
     roar = profile.get("questionnaire", {}).get("roar_2027", "")
@@ -747,13 +772,29 @@ async def voice_ws(websocket: WebSocket):
                 "Gemini Live close failed call_id=%s attempt=%s error=%s", call_id, attempt, type(exc).__name__,
             )
 
+    async def expire_call():
+        nonlocal ended_by_user
+        ended_by_user = True
+        try:
+            await websocket.send_json({"type": "call_expired"})
+        except (RuntimeError, WebSocketDisconnect, OSError):
+            pass
+
     try:
         logger.info("Voice browser connected call_id=%s attempt=%s resumed=%s", call_id, attempt, continuing)
+        if asyncio.get_running_loop().time() >= deadline:
+            if not transcript_log:
+                transcript_log = restore_voice_history(completed_progress.get("transcript"))
+            await expire_call()
+            return
         initial_config = with_voice_history(config, transcript_log, notes) if continuing else config
-        ctx, session, active_model = await open_live_session(client, initial_config)
+        async with asyncio.timeout_at(deadline):
+            ctx, session, active_model = await open_live_session(client, initial_config)
         await websocket.send_json({
             "type": "ready", "model": active_model, "voice": voice_name,
             "resumed": continuing, "call_id": call_id, "attempt": attempt,
+            "server_timed": True,
+            "remaining_ms": round(max(0, deadline - asyncio.get_running_loop().time()) * 1000),
         })
 
         # Trigger Hero's warm opening greeting right away
@@ -776,14 +817,14 @@ async def voice_ws(websocket: WebSocket):
         else:
             opener_text = "Hey Hero, I just joined. Say hi casually in English."
         if opener_text:
-            await session.send_client_content(
-                turns=types.Content(role="user", parts=[types.Part(text=opener_text)]),
-                turn_complete=True,
-            )
+            async with asyncio.timeout_at(deadline):
+                await session.send_client_content(
+                    turns=types.Content(role="user", parts=[types.Part(text=opener_text)]),
+                    turn_complete=True,
+                )
 
         async def read_browser():
             nonlocal browser_close_code, ended_by_user
-            wrap_requested = False
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
@@ -805,9 +846,6 @@ async def voice_ws(websocket: WebSocket):
                         return
                     if data.get("type") == "audio_stream_end":
                         await incoming.put(MIC_STREAM_END)
-                    if data.get("type") == "wrap_up" and not wrap_requested:
-                        wrap_requested = True
-                        await incoming.put(VOICE_WRAP_UP)
                     if data.get("type") == "text" and isinstance(data.get("text"), str) and data["text"].strip():
                         await incoming.put(data["text"][:6000])
 
@@ -824,6 +862,9 @@ async def voice_ws(websocket: WebSocket):
                     await current_session.send_realtime_input(audio_stream_end=True)
                 else:
                     text = VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP else message
+                    if message is VOICE_WRAP_UP and not await asyncio.to_thread(claim_voice_wrap, user_id, call_id):
+                        message = None
+                        continue
                     await current_session.send_client_content(
                         turns=types.Content(role="user", parts=[types.Part(text=text)]),
                         turn_complete=True,
@@ -963,6 +1004,15 @@ async def voice_ws(websocket: WebSocket):
             except Exception:
                 pass
 
+        async def request_wrap_at_deadline():
+            if wrap_at < deadline and not clock["wrap_claimed"]:
+                await asyncio.sleep(max(0, wrap_at - asyncio.get_running_loop().time()))
+                await incoming.put(VOICE_WRAP_UP)
+
+        async def enforce_voice_deadline():
+            await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time()))
+            await expire_call()
+
         async def stop_tasks(tasks):
             for task in tasks:
                 task.cancel()
@@ -986,8 +1036,10 @@ async def voice_ws(websocket: WebSocket):
                     logger.info("Gemini session could not resume. Reopening with recent conversation.")
             return await open_live_session(client, with_voice_history(config, transcript_log, notes))
 
-        browser_tasks = {asyncio.create_task(read_browser()), asyncio.create_task(keepalive())}
+        browser_tasks = {asyncio.create_task(read_browser()), asyncio.create_task(keepalive()),
+                         asyncio.create_task(enforce_voice_deadline())}
         active_tasks.update(browser_tasks)
+        active_tasks.add(asyncio.create_task(request_wrap_at_deadline()))
         first_input = None
         previous_reconnect = None
         while True:
@@ -1041,6 +1093,15 @@ async def voice_ws(websocket: WebSocket):
                 break
             await websocket.send_json({"type": "voice_resumed", "model": active_model})
 
+    except TimeoutError:
+        if asyncio.get_running_loop().time() >= deadline:
+            await expire_call()
+        else:
+            logger.warning("Voice provider timed out call_id=%s", call_id)
+            try:
+                await websocket.send_json({"type": "error", "message": "Voice was interrupted. Please reconnect."})
+            except (RuntimeError, WebSocketDisconnect, OSError):
+                pass
     except WebSocketDisconnect as exc:
         browser_close_code = exc.code
     except Exception as exc:

@@ -2617,7 +2617,7 @@
           voiceSelect.disabled = true;
           statusPill.classList.add("live");
           setOrbSpeaking(false);
-          scheduleCallClose(socket);
+          if (!msg.server_timed) scheduleCallClose(socket);
           if (sendDraftOnReady && !awaitingGreeting) sendInitialDraft();
         } else if (msg.type === "transcript") {
           if (msg.role === "user") {
@@ -2679,6 +2679,14 @@
           isConnected = false;
           awaitingGreeting = false;
           receivedReplyAudio = false;
+        } else if (msg.type === "call_expired") {
+          if (msg.completed) {
+            voiceCallId = null;
+            voiceWasReady = false;
+            stopCall(false);
+          } else {
+            stopCall(true);
+          }
           voiceReconnecting = true;
           activeBubble = { role: null, el: null };
           textInput.disabled = true;

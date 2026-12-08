@@ -6,6 +6,7 @@ user's context, memory, and Manifestation Board stay isolated.
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -162,6 +163,35 @@ def save_voice_progress(profile_id: str, call_id: str, attempt: int, transcript:
         }
         profile["voice_progress"] = dict(list(progress.items())[-5:])
         _write_profile(profile_id, profile)
+
+
+def get_or_start_voice_clock(profile_id: str, call_id: str, duration: int, wrap_window: int) -> dict:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        clocks = profile.setdefault("voice_clocks", {})
+        if call_id in clocks:
+            return clocks[call_id]
+        deadline = time.time() + duration
+        clock = {"deadline": deadline, "wrap_at": deadline - wrap_window, "wrap_claimed": False}
+        clocks[call_id] = clock
+        # Retain every unexpired clock so starting another call cannot extend an existing deadline.
+        recent = sorted(clocks, key=lambda key: clocks[key]["deadline"], reverse=True)
+        keep = set(recent[:32])
+        profile["voice_clocks"] = {key: value for key, value in clocks.items()
+                                   if key in keep or value["deadline"] >= time.time() - 86400}
+        _write_profile(profile_id, profile)
+        return clock
+
+
+def claim_voice_wrap(profile_id: str, call_id: str) -> bool:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        clock = profile.get("voice_clocks", {}).get(call_id)
+        if not clock or clock["wrap_claimed"] or not clock["wrap_at"] <= time.time() < clock["deadline"]:
+            return False
+        clock["wrap_claimed"] = True
+        _write_profile(profile_id, profile)
+        return True
 
 
 def save_session_and_summarize(
