@@ -9,7 +9,12 @@ if (!style || !body || !script || (body[1].match(/<script\b/gi) || []).length !=
   throw new Error("The frozen HTML entry must contain one stylesheet and one final runtime script.");
 }
 
-const markup = body[1].slice(0, script.index);
+const originalMarkup = body[1].slice(0, script.index);
+const emailForm = /<form id="emailForm">[\s\S]*?<\/form>/;
+if (!emailForm.test(originalMarkup)) {
+  throw new Error("The legacy journey email form is missing.");
+}
+const markup = originalMarkup.replace(emailForm, '<div id="reactPrimingEmailSlot" style="display: contents"></div>');
 await Promise.all([
   mkdir(new URL("../generated/", import.meta.url), { recursive: true }),
   mkdir(new URL("../public/", import.meta.url), { recursive: true }),

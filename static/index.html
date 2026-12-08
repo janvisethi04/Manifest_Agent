@@ -1806,7 +1806,21 @@
       }
     }
 
-    emailForm.addEventListener("submit", async (event) => {
+    async function advanceAfterEmail(data) {
+      applyJourneyState(data);
+      await flipJournalPage(() => {
+        onboardingModal.classList.add("priming-stage");
+        journalHeading.hidden = false;
+        return showReflectionPage(0);
+      });
+    }
+
+    if (emailForm.dataset.owner === "react") {
+      emailForm.addEventListener("manifest:journey-started", (event) => {
+        if (!stepEmail.hidden && !journalSheet.inert) advanceAfterEmail(event.detail);
+      });
+      emailForm.dataset.journeyReady = "true";
+    } else emailForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (emailNextBtn.disabled || journalSheet.inert) return;
       const email = emailInput.value.trim().toLowerCase();
@@ -1819,13 +1833,7 @@
           body: JSON.stringify({ email }),
         });
         if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
-        const data = await res.json();
-        applyJourneyState(data);
-        await flipJournalPage(() => {
-          onboardingModal.classList.add("priming-stage");
-          journalHeading.hidden = false;
-          return showReflectionPage(0);
-        });
+        await advanceAfterEmail(await res.json());
       } catch (error) {
         emailError.textContent = error.message;
         emailError.style.display = "block";
