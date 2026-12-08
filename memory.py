@@ -202,7 +202,7 @@ def save_session_and_summarize(
     convo_text = "\n".join(
         f"{'User' if t.get('role') == 'user' else 'Hero'}: {t.get('text', '')}"
         for t in transcript
-        if t.get("text")
+        if t.get("text") and not t.get("interrupted")
     )
 
     summary = data.get("summary", "")

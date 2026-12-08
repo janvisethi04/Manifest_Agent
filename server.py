@@ -527,7 +527,8 @@ def restore_voice_history(snapshot, max_chars=64_000):
     history = []
     remaining = max_chars
     for turn in reversed(snapshot[-200:]):
-        if not isinstance(turn, dict) or turn.get("role") not in ("user", "hero"):
+        if (not isinstance(turn, dict) or turn.get("role") not in ("user", "hero")
+                or turn.get("interrupted")):
             continue
         text = turn.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -541,7 +542,8 @@ def restore_voice_history(snapshot, max_chars=64_000):
 
 def with_voice_history(config, transcript, notes=None):
     # Retain the opening details as well as the exchange around the interruption.
-    opening = [{"role": turn["role"], "text": turn["text"][:300]} for turn in transcript[:4]]
+    opening = [{"role": turn["role"], "text": turn["text"][:300]}
+               for turn in transcript[:4] if not turn.get("interrupted")]
     recent = restore_voice_history(transcript[-24:], max_chars=16_000)
     instruction = config.system_instruction.model_copy(update={
         "parts": [
@@ -800,35 +802,35 @@ async def voice_ws(websocket: WebSocket):
             nonlocal resume_handle, go_away
             pending_user_chunks = []
             held_non_latin = False
+            generated_hero_turn = None
+            pending_user_turn = None
 
             def schedule_flush_user_tx():
-                nonlocal held_non_latin
+                nonlocal held_non_latin, pending_user_turn
                 if not pending_user_chunks:
                     held_non_latin = False
                     return
                 raw_tx = "".join(pending_user_chunks).strip()
                 pending_user_chunks.clear()
                 was_held = held_non_latin
+                source_turn, pending_user_turn = pending_user_turn, None
                 held_non_latin = False
-                if not raw_tx:
+                if source_turn is None or not raw_tx or not _has_non_latin_script(raw_tx):
                     return
 
                 async def _bg_flush():
-                    if _has_non_latin_script(raw_tx):
-                        eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
-                        if eng_tx:
-                            if transcript_log and transcript_log[-1]["role"] == "user":
-                                transcript_log[-1]["text"] = eng_tx
-                            else:
-                                record_turn("user", eng_tx)
-                            try:
-                                await websocket.send_json({
-                                    "type": "transcript" if was_held else "replace_user_transcript",
-                                    "role": "user",
-                                    "text": eng_tx,
-                                })
-                            except Exception:
-                                pass
+                    eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
+                    latest_user_turn = next((turn for turn in reversed(transcript_log) if turn["role"] == "user"), None)
+                    if latest_user_turn is not source_turn or source_turn["text"].strip() != raw_tx:
+                        return
+                    try:
+                        await websocket.send_json({
+                            "type": "transcript" if was_held else "replace_user_transcript",
+                            "role": "user",
+                            "text": eng_tx or raw_tx,
+                        })
+                    except Exception:
+                        pass
 
                 asyncio.create_task(_bg_flush())
 
@@ -847,6 +849,9 @@ async def voice_ws(websocket: WebSocket):
 
                         interrupted = getattr(server_content, "interrupted", False)
                         if interrupted:
+                            if generated_hero_turn is not None:
+                                generated_hero_turn["interrupted"] = True
+                                generated_hero_turn = None
                             schedule_flush_user_tx()
                             await websocket.send_json({"type": "interrupted"})
 
@@ -856,11 +861,14 @@ async def voice_ws(websocket: WebSocket):
                             if tx_text.strip():
                                 log_dashboard("user", tx_text)
                                 pending_user_chunks.append(tx_text)
+                                if pending_user_turn is None:
+                                    pending_user_turn = {"role": "user", "text": ""}
+                                    transcript_log.append(pending_user_turn)
+                                pending_user_turn["text"] += tx_text
                                 if _has_non_latin_script(tx_text) or held_non_latin:
                                     # Hold non-English script until converted to English
                                     held_non_latin = True
                                 else:
-                                    record_turn("user", tx_text)
                                     await websocket.send_json({
                                         "type": "transcript",
                                         "role": "user",
@@ -870,7 +878,10 @@ async def voice_ws(websocket: WebSocket):
                         output_tx = getattr(server_content, "output_transcription", None)
                         if not interrupted and output_tx and getattr(output_tx, "text", None):
                             schedule_flush_user_tx()
-                            record_turn("hero", output_tx.text)
+                            if generated_hero_turn is None:
+                                generated_hero_turn = {"role": "hero", "text": ""}
+                                transcript_log.append(generated_hero_turn)
+                            generated_hero_turn["text"] += output_tx.text
                             log_dashboard("agent", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
@@ -887,12 +898,15 @@ async def voice_ws(websocket: WebSocket):
                                     await websocket.send_bytes(inline_data.data)
 
                         if getattr(server_content, "turn_complete", False):
+                            generated_hero_turn = None
                             schedule_flush_user_tx()
                             await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt,
                                                     restore_voice_history(transcript_log, max_chars=32000))
                             queue_capture()
                             await websocket.send_json({"type": "turn_complete"})
             finally:
+                if generated_hero_turn is not None:
+                    generated_hero_turn["interrupted"] = True
                 schedule_flush_user_tx()
 
         async def keepalive():

@@ -18,6 +18,8 @@ def conversation_context(notes: dict, transcript: list[dict]) -> dict:
     declined = []
     privacy = []
     for turn in transcript[-200:]:
+        if turn.get("interrupted"):
+            continue
         text = turn.get("text", "")
         if turn.get("role") == "hero" and len(covered) < len(CONCEPTS):
             key, pattern = CONCEPTS[len(covered)]

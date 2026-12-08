@@ -194,6 +194,9 @@ def board_privacy(questionnaire: dict, user_turns: list[str]) -> BoardPrivacy:
 def chosen_character_name(transcript: list[dict]) -> str:
     selected = proposal = readback = ""
     for turn in transcript:
+        if turn.get("interrupted"):
+            proposal = readback = ""
+            continue
         text = turn.get("text") or ""
         if turn.get("role") == "hero":
             match = _NAME_READBACK.search(text)

@@ -13,6 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 import journey
 import memory
 import server
+from board_consent import chosen_character_name
 
 
 class LiveSession:
@@ -261,3 +262,47 @@ class VoiceRecoveryTests(unittest.TestCase):
 
         self.assertEqual(len(sessions), 1)
         self.assertEqual(sessions[0]["transcript"], final)
+
+    def test_interrupted_hero_reply_is_excluded_from_reconnect_and_concept_evidence(self):
+        interrupted = {"role": "hero", "text": "Time Compression. What about Path Maker?", "interrupted": True}
+        history = [interrupted, {"role": "user", "text": "That works."}]
+        self.assertEqual(server.restore_voice_history(history), history[1:])
+        self.assertEqual(server.conversation_context({}, history)["concepts_observed_in_order"], [])
+        self.assertEqual(chosen_character_name(history), "")
+        config = server.with_voice_history(server.build_live_config(), history)
+        self.assertNotIn("Path Maker", config.system_instruction.parts[-1].text)
+
+    def test_provider_interruption_marks_incomplete_transcript_before_saving(self):
+        class InterruptedSession(LiveSession):
+            async def send_client_content(self, *, turns, turn_complete):
+                if turns.parts[0].text != "Try an interrupted reply.":
+                    return await super().send_client_content(turns=turns, turn_complete=turn_complete)
+                self.responses.put_nowait(types.LiveServerMessage(
+                    server_content=types.LiveServerContent(
+                        output_transcription=types.Transcription(text="An unfinished idea."),
+                    ),
+                ))
+                self.responses.put_nowait(types.LiveServerMessage(
+                    server_content=types.LiveServerContent(interrupted=True),
+                ))
+
+        call_id = str(uuid4())
+        provider = InterruptedSession()
+        with TestClient(server.app) as client, patch.object(server, "GEMINI_API_KEY", "fake-key"):
+            self.complete_roar(client)
+            profile_id = journey.profile_id_for_token(client.cookies[journey.COOKIE])
+            with patch.object(server, "open_live_session", AsyncMock(return_value=(None, provider, "test-live"))):
+                with client.websocket_connect("/ws/voice") as socket:
+                    socket.send_json({"type": "config", "call_id": call_id})
+                    self.assertEqual(socket.receive_json()["type"], "ready")
+                    socket.receive_json()
+                    socket.receive_bytes()
+                    socket.receive_json()
+                    socket.send_json({"type": "text", "text": "Try an interrupted reply."})
+                    self.assertEqual(socket.receive_json()["text"], "An unfinished idea.")
+                    self.assertEqual(socket.receive_json()["type"], "interrupted")
+                    socket.send_json({"type": "end"})
+                    self.assertEqual(socket.receive()["type"], "websocket.close")
+                saved = memory.load_user_memory(profile_id)["voice_progress"][call_id]
+                self.assertTrue(saved["transcript"][-1]["interrupted"])
+                self.assertEqual(saved["transcript"][-1]["text"], "An unfinished idea.")
