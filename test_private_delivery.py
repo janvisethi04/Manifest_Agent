@@ -110,3 +110,18 @@ class PrivateDeliveryTests(unittest.TestCase):
         board_jobs.finish_board(recovered, {"board_data": {"generation_mode": "privacy_hold"}})
         self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "withheld")
         self.assertIsNone(board_jobs.claim_job(mail=True))
+
+    def test_preview_uses_the_completed_server_transcript_with_worker_disabled(self):
+        trusted = [{"role": "user", "text": "I want to teach pottery."}]
+        memory.save_voice_progress(self.profile, self.call, 1, trusted, completed=True)
+        memory.save_voice_progress(self.profile, self.call, 2, [{"role": "user", "text": "Late checkpoint."}])
+        with patch.dict("os.environ", {"MANIFEST_BOARD_WORKER": "0"}), patch.object(
+            server, "generate_board", return_value={"board_data": {"title": "My studio"}}
+        ) as generate:
+            response = self.client.post("/api/board/generate", json={
+                "call_id": self.call,
+                "transcript": [{"role": "user", "text": "Client-supplied replacement."}],
+            })
+        response.raise_for_status()
+        self.assertEqual(generate.call_args.args[0].transcript, trusted)
+        self.assertFalse(generate.call_args.kwargs["allow_miro"])

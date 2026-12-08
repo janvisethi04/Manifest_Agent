@@ -16,7 +16,7 @@ Status as of 8 December 2026. This build is intended for staging. The production
 | Performance and reliability | Input and transport bounds, independent provider work for board/photos and email, cached synthesis, timeouts, interruption support. | Representative staging measurements and provider cost budgets remain open. See the target table below. |
 | Production security | Origin and ownership checks, audience-bound verification, signed events, bounded image and audio checks, fixed provider destinations, sensitive output redaction. | Run dependency and application review. Establish storage encryption, abuse limits across instances, retention, deletion, incident procedures and encrypted backup/restore. No production release until critical and high findings are addressed. |
 | Voice Coach and Daily Practice | UI exposes unavailable states without external links or official claims. | Requires approved specifications, consent and actual service destinations, including the approved Character Economics language. The three-door experience remains incomplete. |
-| Staging, browsers and realistic scenarios | Local Python regressions plus Chrome desktop and simulated mobile against mocked external endpoints. | Run Janvi's fixture and at least 20 diverse unseen sessions on staging. Cover technical and nontechnical dreams, uncertainty, skips, short speech, corrections, interruptions, unclear audio, privacy, early exits and provider faults. Run supported browsers on real mobile and at launch concurrency and twice peak once expected concurrency is supplied. |
+| Staging, browsers and realistic scenarios | `qa_staging_hero.py`, `qa_staging_interruption.py`, local Python regressions and Chrome smoke. | Janvi and 20 synthetic live staging walkthroughs completed. The scripted batch used typed inputs producing live voice replies. One additional recording exercised spoken interruption. Unclear audio, real provider fault injection, broader browser/device coverage, and launch/2× peak remain open. |
 
 ## Reproducible local verification
 
@@ -24,16 +24,26 @@ Status as of 8 December 2026. This build is intended for staging. The production
 python -m unittest test_miro_board test_voice_session test_private_delivery
 ```
 
-The 36 local Python regressions cover existing voice and board flows, account and photo isolation, verification, a simulated lost worker and signed delivery events. Browser smoke covered the email gate, calendar back/next and skip, keyboard and microphone choices, recorder replay, retries, and the handoff to HERO. This used one local Chrome installation at both viewport sizes and mocked upstream responses.
+The 38 local Python regressions cover existing voice and board flows, ownership and photo isolation, verification, a simulated lost worker, signed delivery events, explicit requests in recommendations, and authoritative board input. Browser smoke covered the email gate, calendar back/next and skip, keyboard and microphone choices, recorder replay, retries, and the handoff to HERO. This used one local Chrome installation at both viewport sizes and mocked upstream responses.
+
+On Render staging, all 20 synthetic scenarios and the separate Janvi rerun returned live spoken responses. The sessions covered technical and nontechnical dreams, uncertainty, Hinglish, skipped prompts, a short reply and an early exit. Janvi’s rerun used an explicitly hypothetical 2027 opening and a concrete suggestion about expressing ideas through her existing habit. The privacy fixture held the board. The three board checks returned no public Miro link and denied anonymous access with HTTP 401. Durable jobs, photos and delivery are disabled on this hosted staging service pending configuration. The batch used at most two simultaneous sessions. Of 21 replies after a user turn, five ended with a question (24%). The short scripts give smoke evidence and fall below the 35–45% conversational target. The live run does not establish semantic question deduplication or reliable concept order.
+
+The staging checks can be reproduced with synthetic data:
+
+```text
+python qa_staging_hero.py
+python qa_staging_hero.py --batch
+python qa_staging_interruption.py <synthetic-16k-mono-pcm.wav>
+```
 
 ## Performance release targets
 
 | Metric | Target | Representative evidence |
 | --- | --- | --- |
-| First audible voice response | p50 ≤ 1 s and p95 ≤ 2.5 s | Pending browser audio-output instrumentation and staging sampling. |
-| Barge-in cancellation | p95 ≤ 250 ms | Pending timed real speech overlap tests. |
-| Initial LCP | p75 ≤ 2.5 s | Pending sampled cold loads across device and network classes. |
-| Board readiness | p95 ≤ 5 min | Pending queue plus real dual-provider benchmark. |
+| First audible voice response | p50 ≤ 1 s and p95 ≤ 2.5 s | Staging received the first WebSocket audio frame at p50 1.14 s and p95 1.39 s across 21 typed replies. The median proxy exceeds the target. This measures network receipt before playback. |
+| Barge-in cancellation | p95 ≤ 250 ms | One synthetic spoken interruption yielded a server cancellation signal 640 ms after clip transmission began. The transcript came through. Audible cancellation p95 remains unverified. |
+| Initial LCP | p75 ≤ 2.5 s | One Chrome sample per viewport on staging, 2.11 s desktop and 1.91 s mobile emulation. Representative p75 remains unverified. |
+| Board readiness | p95 ≤ 5 min | One synchronous private preview for Janvi took 12.36 s in model mode. Photo generation, job queue performance and real Miro publishing are still pending. |
 | Email submission | ≤ 60 s from access-validated readiness for verified recipients | Pending real sender integration and webhook timestamps. Record the user's 24-hour delivery target separately using confirmed delivery timestamps. |
 | Finalized recording loss, unintended duplicate boards or successful emails, and cross-user leakage | Zero in recovery and isolation tests | Targeted fixture coverage exists. Run the full load and fault matrix with real integrations. |
 

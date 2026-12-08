@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 from struct import unpack
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import requests
 import board_artwork
 import memory
 import miro_board
+import recommendations
 import server
 
 
@@ -125,6 +127,16 @@ class MiroPublicationTests(unittest.TestCase):
         green = board_artwork.generate_illustrations("Pottery classes in a green apron", ("avatar",))
         self.assertNotEqual(pottery["scene"], music["scene"])
         self.assertNotEqual(pottery["avatar"], green["avatar"])
+
+    def test_explicit_need_prioritizes_verified_resource_alongside_goal(self):
+        board = miro_board.extract_manifestation_board("", {"questionnaire": {
+            "roar_2027": "Build an AI company where people feel heard.",
+        }}, [{"role": "user", "text": "Can you help me get better at expressing my ideas?"}])
+        with patch.object(recommendations, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 8, tzinfo=timezone.utc)
+            items = recommendations.recommend(board["movie_scene"], board["editorial"]["support_requests"])
+        self.assertEqual(items[0]["id"], "public-speaking")
+        self.assertIn("agents-sdk-python", {item["id"] for item in items})
 
     def test_two_profiles_have_distinct_palettes_quotes_and_artwork_without_gemini(self):
         first = miro_board.extract_manifestation_board("", PROFILE, [

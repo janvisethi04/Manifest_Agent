@@ -285,6 +285,10 @@ def extract_manifestation_board(
         convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)", 65,
     )
     stated_step = privacy.clean_text(_stated_next_step(transcript))
+    support_requests = [
+        line[:300] for line in user_turns
+        if re.search(r"\b(?:can you help|how (?:can|do|should) I|I (?:need|want|would like) help|mujhe help)\b", line, re.I)
+    ][-3:]
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
     past_pride = [questionnaire[key] for key in (
@@ -303,6 +307,7 @@ def extract_manifestation_board(
             "ritual": _usable_board_detail(questionnaire.get("ritual_2026")),
             "gift": _usable_board_detail(questionnaire.get("gift_2026")),
             "direct_quote": explicit_affirmation,
+            "support_requests": support_requests,
         },
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),

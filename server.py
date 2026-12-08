@@ -118,8 +118,10 @@ async def favicon():
 
 @app.get("/api/health")
 async def health():
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
     return {
         "status": "ok",
+        "revision": revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None,
         "gemini_configured": bool(GEMINI_API_KEY),
         "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "default_model": DEFAULT_LIVE_MODEL,
@@ -176,13 +178,29 @@ async def get_user_profile(user_id: str):
 
 @app.post("/api/board/generate")
 async def generate_journey_board(payload: BoardGeneratePayload, request: Request):
-    profile_id, _ = require_browser_profile(request)
+    profile_id, profile = require_browser_profile(request)
     if board_jobs.enabled():
         if not payload.call_id:
             raise HTTPException(422, "A completed call is required.")
         return JSONResponse(await asyncio.to_thread(board_jobs.read, profile_id, valid_call_id(payload.call_id)),
                             status_code=202, headers={"Cache-Control": "no-store"})
-    result = await generate_board(payload, profile_id=profile_id, allow_miro=False)
+    transcript = None
+    if payload.call_id:
+        call_id = valid_call_id(payload.call_id)
+        for _ in range(10):
+            progress = (profile.get("voice_progress") or {}).get(call_id, {})
+            if progress.get("completed"):
+                transcript = progress["transcript"]
+                break
+            previous = next((item for item in profile.get("sessions", []) if item.get("call_id") == call_id), None)
+            if previous:
+                transcript = previous.get("transcript", [])
+                break
+            await asyncio.sleep(0.2)
+            profile = await asyncio.to_thread(load_user_memory, profile_id)
+        if transcript is None:
+            raise HTTPException(409, "This call has not been saved yet.")
+    result = await generate_board(BoardGeneratePayload(transcript=transcript), profile_id=profile_id, allow_miro=False)
     return JSONResponse({
         **result,
         "miro_board_url": None,
@@ -336,7 +354,7 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
     if transcript is None:
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
-    inputs = ["board-synthesis-v12", allow_miro, profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v13", allow_miro, profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     if (
         profile.get("board_fingerprint") == fingerprint
@@ -376,6 +394,7 @@ async def _publish_board(
     )
     board_data["recommendations"] = recommend(
         board_data.get("movie_scene") or (board_data.get("facets") or {}).get("meaning_and_horizon") or "",
+        (board_data.get("editorial") or {}).get("support_requests"),
     )
 
     miro_url = None
@@ -978,12 +997,13 @@ async def voice_ws(websocket: WebSocket):
         for task in active_tasks:
             task.cancel()
         await asyncio.gather(*active_tasks, return_exceptions=True)
-        if ended_by_user and transcript_log and user_id and board_jobs.enabled():
+        if ended_by_user and transcript_log and user_id:
             try:
                 await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt, transcript_log, completed=True)
-                await asyncio.to_thread(board_jobs.enqueue, user_id, call_id)
+                if board_jobs.enabled():
+                    await asyncio.to_thread(board_jobs.enqueue, user_id, call_id)
             except Exception:
-                logger.error("Could not queue completed call for board generation")
+                logger.error("Could not save completed call for board generation")
         queue_capture("completed" if ended_by_user else "interrupted")
         try:
             await websocket.close()

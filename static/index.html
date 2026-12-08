@@ -1483,9 +1483,12 @@
           statusText.textContent = "Session Complete";
           editOnboardingBtn.hidden = false;
           if (st.boardData) {
-            renderBoardCardFromData(st.boardData, null, null, st.miroStatus);
+            const card = document.createElement("div");
+            messagesEl.appendChild(card);
+            renderBoardCardFromData(st.boardData, null, card, st.miroStatus);
+            if (st.completedCallId) addPrivateBoardPhotos(card, st.completedCallId, st);
           } else {
-            renderManifestationBoard();
+            renderManifestationBoard(st.completedCallId);
           }
         }
       } catch (_) {}
@@ -1897,7 +1900,7 @@
         return;
       }
       onboardingComplete = true;
-      saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
+      saveVisitState({ callCompleted: false, transcript: [], completedCallId: null, boardData: null, photos: [], photo_errors: [], miroStatus: null });
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
     });
@@ -2154,12 +2157,7 @@
         const res = await fetch("/api/board/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: currentEmail || null,
-            user_name: currentName || null,
-            transcript,
-            call_id: completedCallId || null,
-          }),
+          body: JSON.stringify({ call_id: completedCallId || null }),
         });
         if (!res.ok) throw new Error("Board generation failed");
         let data = await res.json();
@@ -2185,7 +2183,7 @@
         const miroStatus = { images: data.miro_images_added, error: data.miro_error };
         renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
         if (completedCallId) addPrivateBoardPhotos(card, completedCallId, data);
-        saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null, miroStatus });
+        saveVisitState({ boardData: b, photos: data.photos || [], photo_errors: data.photo_errors || [], miroStatus });
       } catch (err) {
         const follow = isNearTranscriptBottom();
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
@@ -2556,7 +2554,7 @@
         callLabel.textContent = "Session complete";
         statusText.textContent = "Session Complete";
         editOnboardingBtn.hidden = false;
-        saveVisitState({ callCompleted: true });
+        saveVisitState({ callCompleted: true, completedCallId });
         renderManifestationBoard(completedCallId);
       }
     }

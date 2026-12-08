@@ -151,10 +151,12 @@ def save_voice_progress(profile_id: str, call_id: str, attempt: int, transcript:
     with profile_lock:
         profile = load_user_memory(profile_id)
         progress = profile.setdefault("voice_progress", {})
-        if progress.get(call_id, {}).get("attempt", 0) > attempt:
+        previous = progress.get(call_id, {})
+        if previous.get("completed") or previous.get("attempt", 0) > attempt:
             return
         progress[call_id] = {
             "attempt": attempt,
+            "completed": completed,
             "transcript": transcript if completed else transcript[-60:],
             "context": conversation_context(profile.get("journey_notes", {}), transcript),
         }
