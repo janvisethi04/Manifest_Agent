@@ -209,3 +209,16 @@ For release measurements, record model/revision, device/browser, connection, col
   - `test_private_delivery.PrivateDeliveryTests.test_board_and_assets_are_browser_owned_even_with_same_email` (`TestClient` / `anyio` hang)
   - `test_voice_session.SpokenProbeTests.test_audio_without_transcript_is_a_reply` (`IsolatedAsyncioTestCase` hang)
 - **External credentials in local environment:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, `MIRO_ACCESS_TOKEN`, `RESEND_API_KEY` are all `False` (unconfigured).
+
+
+### Local acceptance closed (`6ff1f38` → local `staging`)
+
+- **Root cause of previous hangs:** `faulthandler` confirmed that inside the Windows sandbox (`BypassSandbox: false`), `asyncio.ProactorEventLoop._make_self_pipe()` → `socket._fallback_socketpair()` → `accept()` on `127.0.0.1` is blocked by sandbox network restrictions. It is **not** a Python 3.15 incompatibility.
+- **Full Python regression suite (`BypassSandbox: true`):**
+  - Command: `.\.venv\Scripts\python.exe -m unittest test_miro_board test_voice_session test_private_delivery`
+  - Result: **63 / 63 PASSED** in **11.160s** (`pip check`: `No broken requirements found`).
+- **Secure API configuration checklist (all `False` / unconfigured locally; `.env` excluded from Git):**
+  - **Google Gemini:** `GEMINI_API_KEY`, `GEMINI_LIVE_MODEL`, `GEMINI_TEXT_MODEL`
+  - **OpenAI:** `OPENAI_API_KEY`, `OPENAI_BOARD_MODEL`, `OPENAI_IMAGE_MODEL`
+  - **Miro:** `MIRO_ACCESS_TOKEN`, `MIRO_CLIENT_ID`, `MIRO_CLIENT_SECRET`, `MIRO_REFRESH_TOKEN`, `MIRO_TEAM_ID`
+  - **Resend:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET`
