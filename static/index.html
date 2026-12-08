@@ -939,49 +939,6 @@
       justify-content: space-between;
     }
 
-    .record-status:empty { display: none; }
-
-    @media (min-width: 521px) {
-      .modal-card.priming-stage:has(.journal-calendar:not([hidden]) #stepQuestions:not([hidden])) {
-        min-height: min(670px, calc(100dvh - 20px));
-      }
-    }
-
-    @media (max-height: 860px), (max-width: 520px) {
-      .priming-stage .journal-calendar { padding-block: 34px 22px; }
-      .priming-stage .journal-calendar::before { inset-block: 34px 10px; }
-      .priming-stage .journal-rings { top: 20px; }
-      .priming-stage .journal-sheet { min-height: 0; padding: clamp(13px, 3dvh, 28px); }
-      .priming-stage .journal-progress, .priming-stage .reflection-period { margin-bottom: 5px; }
-      .priming-stage .reflection-period { font-size: 1.35rem; }
-      .priming-stage .priming-title { font-size: clamp(1.55rem, 4.5dvh, 2.25rem); margin-bottom: 7px; }
-      .priming-stage #stepQuestions .modal-sub { margin-bottom: 8px; }
-      .priming-stage #stepQuestions .note-recorder { margin-top: 6px; gap: 6px; }
-      .priming-stage #stepQuestions .field-textarea { height: clamp(58px, 11dvh, 88px); min-height: 58px; }
-      .priming-stage #stepQuestions .field-textarea[rows="1"] { height: 42px; min-height: 42px; }
-      .priming-stage .journal-sheet .modal-actions { margin-top: 8px; }
-      .priming-stage .journal-sheet .btn-call, .priming-stage .journal-sheet .btn-ghost { padding-block: 9px; }
-    }
-
-    @media (max-width: 360px) {
-      .priming-stage .journal-calendar { --calendar-right: 17px; padding-block: 29px 12px; }
-      .priming-stage .journal-calendar::before { inset-block: 29px 6px; }
-      .priming-stage .journal-rings { top: 15px; }
-      .priming-stage .journal-sheet { padding: 10px; }
-    }
-
-    @media (max-height: 620px) {
-      .priming-stage .journal-calendar { padding-bottom: 12px; }
-      .priming-stage .journal-sheet { padding-block: 8px; }
-      .priming-stage #stepQuestions .modal-sub { margin-bottom: 5px; }
-      .priming-stage #stepQuestions .field-textarea { height: 56px; min-height: 56px; }
-    }
-
-    @media (max-width: 360px) and (max-height: 620px) {
-      .priming-stage .journal-calendar { padding-bottom: 8px; }
-      .priming-stage .reflection-period { margin-bottom: 3px; }
-    }
-
     .btn-ghost {
       background: var(--surface-soft);
       color: var(--muted);
