@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import "../generated/journey.css";
+import "./journey.css";
 
 export const metadata: Metadata = {
   title: "Speak It Into Being — Hero",

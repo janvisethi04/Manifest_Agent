@@ -296,6 +296,27 @@ async function run() {
     await typedPage.getByText("HERO hasn't replied yet. Resume the session to try again.").waitFor();
     assert.equal(await typedPage.getByRole("button", { name: "Resume session" }).isEnabled(), true);
     console.log('Direct textarea, auto-save on Next, edit on Back, failed-save retry and typed Roar with microphone blocked passed.');
+
+    const boardPage = await browser.newPage();
+    const callId = '131666bb-cf88-4266-9f37-76de31d960a4';
+    await boardPage.addInitScript(({ email, callId }) => {
+      sessionStorage.setItem("hero_voice_journey_state", JSON.stringify({
+        email, callCompleted: true, completedCallId: callId, transcript: [],
+        boardData: { character_name: "Stale private title" },
+      }));
+    }, { email: profile.email, callId });
+    await boardPage.route('**/api/journey', mockJourney);
+    await boardPage.route('**/api/board/generate', route => {
+      assert.deepEqual(route.request().postDataJSON(), { call_id: callId });
+      return route.fulfill({ json: { status: "ok", board_data: {
+        character_name: "The Artist", movie_scene: "Opening a pottery studio.",
+        recommendations: [{ url: "javascript:alert(1)", title: "Invalid resource" }],
+      } } });
+    });
+    await boardPage.goto(origin);
+    await boardPage.getByRole("heading", { name: "The Artist" }).waitFor();
+    assert.equal(await boardPage.getByText("Stale private title").count(), 0);
+    assert.equal(await boardPage.getByText("Invalid resource").count(), 0);
   } finally {
     await browser.close();
   }

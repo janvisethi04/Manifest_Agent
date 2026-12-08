@@ -112,6 +112,12 @@ The consolidated pass began at `6b05bfb`. Published commits `4c724c9` and `58a25
 
 **BATCH 2 — IMPLEMENTATION INCOMPLETE.** Hosted Next.js, supported real devices, full-length spoken acceptance and semantic scoring, human naturalness and prosody, acoustic latency and barge-in, and approved closure policy remain open. Batch 3 remains pending.
 
+### Resumed Next.js checkpoint
+
+Next.js now runs the HERO call through a typed controller that owns startup, ready/reconnect, microphone streaming, playback, turn receipts, the response watchdog, and shutdown. Its board card uses React for the reflection, six facets, verified links and private media. The candidate now imports its own stylesheet and PCM worklet source. The remaining priming workflow and the bridge that starts and hands off the React controllers still use the shared runtime. Hosted staging remains on the legacy default.
+
+The combined Python suite passed 61 tests. The Next.js production export passed. Local Chrome covered typed and recorded priming, permission revocation with the same socket, output/drain receipts, missing-reply recovery, fresh board retrieval on reload, and ignored stale board data and unsafe resource URLs. The same-origin FastAPI rehearsal retained the owner cookie when switching to `/legacy`. This evidence applies to local browser fixtures and does not establish hosted Next.js or real-device parity.
+
 ## Requirement traceability
 
 | Requirement | Implementation | Evidence or release gate |

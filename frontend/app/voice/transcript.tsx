@@ -10,6 +10,8 @@ export function VoiceTranscript() {
     const container = document.getElementById("messages");
     const latest = document.getElementById("chatLatest");
     if (!container || !latest) return;
+    const empty = document.getElementById("emptyState");
+    if (empty) empty.style.display = messages.length ? "none" : "";
     if (store.follow) container.scrollTop = container.scrollHeight;
     latest.hidden = container.scrollHeight - container.clientHeight - container.scrollTop <= 32;
   }, [messages, store]);

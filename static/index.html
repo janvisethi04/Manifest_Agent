@@ -1269,6 +1269,23 @@
     const managedHero = window.manifestHeroControls;
     const managedBoard = window.manifestBoardPreview;
     const managedOrb = window.manifestOrbMotion;
+    const managedBoardCard = window.manifestBoardPresentation;
+    const managedCall = window.ManifestHeroCall ? new window.ManifestHeroCall({
+      getVoice: () => voiceSelect.value,
+      follow: isNearTranscriptBottom,
+      measure: () => measurePlayback,
+      changed: (turns, connected) => {
+        sessionTranscript = turns;
+        isConnected = connected;
+        quickPrompts.style.display = managedHero.getSnapshot().quickPrompts ? "flex" : "none";
+      },
+      completed: (completedCallId) => {
+        callCompleted = true;
+        editOnboardingBtn.hidden = false;
+        saveVisitState({ callCompleted: true, completedCallId });
+        renderManifestationBoard(completedCallId);
+      },
+    }) : null;
 
     function renderHeroControls(changes) {
       if (managedHero) {
@@ -1835,12 +1852,15 @@
     window.addEventListener("pagehide", () => {
       managedTransition?.cancel();
       managedBoard?.cancel();
+      managedCall?.stop(false);
       ++recordRequest;
       releaseRecording(true);
     });
 
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
+      managedCall?.reset();
+      managedBoardCard?.reset();
       managedBoard?.cancel();
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
@@ -2148,6 +2168,12 @@
       const follow = isNearTranscriptBottom();
       const card = targetCard || document.createElement("div");
       card.className = "board-card";
+      if (managedBoardCard) {
+        if (!targetCard) messagesEl.appendChild(card);
+        managedBoardCard.show(card, b || {}, miroUrl, miroStatus);
+        requestAnimationFrame(() => updateTranscriptScroll(follow));
+        return;
+      }
       if (b?.generation_mode === "privacy_hold") {
         card.textContent = "Your board is on hold because we could not safely apply a privacy request.";
         if (!targetCard) messagesEl.appendChild(card);
@@ -2200,6 +2226,10 @@
     }
 
     function addPrivateBoardPhotos(card, boardId, data) {
+      if (managedBoardCard) {
+        managedBoardCard.photos(card, boardId, data);
+        return;
+      }
       for (const kind of data.photos || []) {
         if (kind !== "scene" && kind !== "avatar") continue;
         const photo = document.createElement("img");
@@ -3014,6 +3044,10 @@
         openSetup();
         return;
       }
+      if (managedCall) {
+        await managedCall.start(mode, playbackContext);
+        return;
+      }
       if (pendingCallStart || ws) return;
       sessionMode = mode;
       sendDraftOnReady = sendDraft;
@@ -3081,6 +3115,10 @@
     document.querySelectorAll(".quick-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         if (sendBtn.disabled) return;
+        if (managedCall) {
+          managedCall.submit(chip.textContent);
+          return;
+        }
         textInput.value = chip.textContent;
         textForm.requestSubmit();
       });
@@ -3116,7 +3154,12 @@
       else if (!ws) startCall("text");
     }
 
-    if (managedHero) managedHero.bind({ call: toggleCall, mute: toggleMute, send: submitChat });
+    if (managedHero && managedCall) managedHero.bind({
+      call: () => { if (onboardingComplete && !callCompleted) managedCall.toggle(journeyVoiceMode()); },
+      mute: () => managedCall.mute(),
+      send: (text) => { if (onboardingComplete && !callCompleted) managedCall.submit(text); },
+    });
+    else if (managedHero) managedHero.bind({ call: toggleCall, mute: toggleMute, send: submitChat });
     else {
       callBtn.addEventListener("click", toggleCall);
       muteBtn.addEventListener("click", toggleMute);

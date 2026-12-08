@@ -14,6 +14,8 @@ import { VoiceTranscript } from "./voice/transcript";
 import { HeroChatForm, HeroStatus, HeroVoiceButtons, heroControls } from "./voice/controls";
 import { boardPreview } from "./board/preview";
 import { HeroOrb, orbMotion } from "./voice/orb";
+import { HeroCall } from "./voice/call";
+import { boardPresentation } from "./board/card";
 
 export function JourneyClient({ markup }: { markup: string }) {
   const [slots, setSlots] = useState<{
@@ -38,6 +40,8 @@ export function JourneyClient({ markup }: { markup: string }) {
       window.manifestHeroControls = heroControls;
       window.manifestBoardPreview = boardPreview;
       window.manifestOrbMotion = orbMotion;
+      window.ManifestHeroCall = HeroCall;
+      window.manifestBoardPresentation = boardPresentation;
       setSlots({ email, answer, calendar, stages, transcript, heroStatus, heroOrb, voiceButtons, chatForm });
     }
   }, []);

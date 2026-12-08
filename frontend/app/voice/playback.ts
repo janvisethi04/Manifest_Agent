@@ -1,4 +1,4 @@
-import { playerWorkletSource } from "../../generated/playback-worklet";
+import { playbackWorkletSource } from "./playback-worklet";
 
 export type PlaybackEvent = {
   playing?: boolean;
@@ -15,6 +15,13 @@ export class VoicePlayback {
 
   get ready() { return this.node !== null; }
 
+  outputTime(frame: number) {
+    const context = this.context;
+    const output = context?.getOutputTimestamp?.();
+    if (!context || !output?.performanceTime || output.contextTime === undefined) return null;
+    return output.performanceTime + (frame / context.sampleRate - output.contextTime) * 1000;
+  }
+
   async open(context: AudioContext, signal: AbortSignal, measurePlayback: boolean,
              receive: (event: PlaybackEvent) => void) {
     this.close();
@@ -22,7 +29,7 @@ export class VoicePlayback {
     try {
       if (context.state === "suspended") await context.resume();
       signal.throwIfAborted();
-      const url = URL.createObjectURL(new Blob([playerWorkletSource], { type: "application/javascript" }));
+      const url = URL.createObjectURL(new Blob([playbackWorkletSource], { type: "application/javascript" }));
       try {
         await context.audioWorklet.addModule(url);
       } finally {

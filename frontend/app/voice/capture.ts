@@ -1,4 +1,4 @@
-import { captureWorkletSource } from "../../generated/capture-worklet";
+import { captureWorkletSource } from "./capture-worklet";
 
 type CaptureFrame = { buffer: ArrayBuffer; rms: number };
 type Lease = {
