@@ -585,6 +585,8 @@ def _miro_post(session: requests.Session, path: str, **kwargs: Any) -> Any:
 
 
 def generate_board_photos(board_data: Dict[str, Any], api_key: str) -> tuple[dict, dict]:
+    if board_data.get("generation_mode") == "privacy_hold":
+        return {}, {}
     scene = _short_text(board_data.get("movie_scene"), "A welcoming place to work toward my goal.", 250)
     identity = _short_text(board_data.get("character_name"), "A confident future self", 70)
     meaning = _short_text((board_data.get("facets") or {}).get("meaning_and_horizon"), scene, 145)
@@ -683,6 +685,8 @@ def create_miro_board(
     miro_token: str, board_data: Dict[str, Any], api_key: str = "", *, illustration_fallback: bool = False
 ) -> BoardPublication:
     """Publish a frame whose text, goal cards, and artwork are separate Miro objects."""
+    if board_data.get("generation_mode") == "privacy_hold":
+        raise MiroRequestError("Board publication is withheld pending privacy clarification.")
     name = _short_text(board_data.get("user_name"), "Your", 30)
     title = f"{name}’s 2027 Vision Board"
     palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))

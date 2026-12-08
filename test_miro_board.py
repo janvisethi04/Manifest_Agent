@@ -202,6 +202,15 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_privacy_hold_withholds_direct_image_and_publication_operations(self):
+        board = {"generation_mode": "privacy_hold", "movie_scene": "Confidential detail."}
+        with patch.object(miro_board, "generate_asset") as generate, patch.object(miro_board.requests, "Session") as client:
+            self.assertEqual(miro_board.generate_board_photos(board, "test-key"), ({}, {}))
+            with self.assertRaises(miro_board.MiroRequestError):
+                miro_board.create_miro_board("fixture", board, "test-key")
+            generate.assert_not_called()
+            client.assert_not_called()
+
     def test_unresolved_spoken_share_exclusions_hold_before_synthesis(self):
         for request in (
             "Please don't share my old job on the board.",
