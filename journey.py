@@ -140,7 +140,7 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
         instruction += " Return only the name the speaker wants to be called."
 
     def _call(api_key: str, model: str) -> str:
-        client = genai.Client(api_key=api_key, http_options={"timeout": 12})
+        client = genai.Client(api_key=api_key, http_options={"timeout": 12000})
         result = client.models.generate_content(
             model=model,
             contents=[instruction, types.Part.from_bytes(data=audio, mime_type=mime)],
