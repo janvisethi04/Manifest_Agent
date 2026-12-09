@@ -229,3 +229,43 @@ def needs_spoken_context_refresh(text: str) -> bool:
     return any(pattern.search(text) for pattern in (
         _CORRECTION, _DECLINE, _PRIVACY, _PREFERENCE, _GOAL, SUPPORT_WITHDRAWAL, ONGOING_SUPPORT_REQUEST,
     ))
+
+
+def evaluate_objectives_semantically(notes: dict, transcript: list[dict], *, api_key: str | None = None) -> dict:
+    """Bounded semantic evaluation of the 7 objectives using Gemini Generate Content, with deterministic fallback."""
+    import json
+    import os
+    base = conversation_context(notes, transcript, completed=True)
+    fallback = base["roadmap_objectives"]
+    key = (api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")).strip()
+    if not key or not transcript:
+        return {"provider": "deterministic_fallback", "objectives": fallback}
+    model = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    dialogue = "\n".join(
+        f"{t.get('role', 'user').upper()}: {t.get('text', '')}"
+        for t in transcript[-40:]
+        if not t.get("interrupted") and t.get("text")
+    )
+    try:
+        from google import genai
+        from google.genai import types
+        with genai.Client(api_key=key, http_options={"api_version": "v1beta"}) as client:
+            resp = client.models.generate_content(
+                model=model,
+                contents=(
+                    "Evaluate these 7 Manifest 2027 objectives from the transcript only. "
+                    "Do not mark achieved from assistant-only mentions or hypothetical/negated actions. "
+                    "Return JSON mapping each key (understand_user_and_context, understand_2027_dream, "
+                    "recognize_possible_future_identity, time_compression, character_economics, "
+                    "builder_and_dreamer, personalized_support_and_action) to "
+                    "{status: not_addressed|introduced|explored|user_engaged|achieved, evidence: string}.\n\n"
+                    + dialogue
+                ),
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+        parsed = json.loads(resp.text or "{}")
+        if isinstance(parsed, dict) and parsed:
+            return {"provider": model, "objectives": parsed}
+    except Exception:
+        pass
+    return {"provider": "deterministic_fallback", "objectives": fallback}
