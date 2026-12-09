@@ -145,6 +145,7 @@ def build_context_parts(
             "Avoid repetitive affirmation openers (such as 'that makes total sense', 'that is brilliant', or 'that is a perfect next step'); "
             "vary your responses with concrete observations, practical guidance, and collaborative imagination. "
             "Never treat short replies like 'yeah' or 'okay' as closure; take gentle leadership with a concrete goal-linked example or one natural question. "
+            "If the user goes quiet for several seconds, do not end the conversation; gently check in once (e.g. 'Hey, are you still there? Take your time.'). "
             "For Time Compression, invite them to practise a tiny piece of their 2027 identity today. "
             "Never invent an interpretation of unclear speech; clarify briefly if needed. "
             "If they say they didn't understand (including in Hinglish), simplify with a concrete personal example in their language. "
