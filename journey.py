@@ -127,8 +127,9 @@ def skip_note(prompt: str, request: Request):
 
 
 async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    import gemini_fallback
+
+    if not gemini_fallback.get_gemini_api_keys():
         raise HTTPException(503, "Transcription is unavailable. Please try again later.")
     instruction = (
         "Transcribe the speaker's words as spoken, keeping their language and any Hindi-English mix. "
@@ -137,14 +138,23 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
     )
     if prompt == "name":
         instruction += " Return only the name the speaker wants to be called."
-    client = genai.Client(api_key=api_key)
-    try:
-        async with client.aio as async_client:
-            result = await async_client.models.generate_content(
-                model=os.getenv("GEMINI_TRANSCRIPTION_MODEL", "gemini-3.1-flash-lite"),
-                contents=[instruction, types.Part.from_bytes(data=audio, mime_type=mime)],
-            )
+
+    def _call(api_key: str, model: str) -> str:
+        client = genai.Client(api_key=api_key, http_options={"timeout": 12})
+        result = client.models.generate_content(
+            model=model,
+            contents=[instruction, types.Part.from_bytes(data=audio, mime_type=mime)],
+        )
         return (result.text or "").strip()
+
+    try:
+        text, _meta = await asyncio.to_thread(
+            gemini_fallback.run_with_gemini_fallback,
+            "text",
+            _call,
+            max_retries_per_model=0,
+        )
+        return text
     except Exception as exc:
         raise HTTPException(502, "Could not transcribe this note. Please try again.") from exc
 
