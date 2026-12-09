@@ -96,6 +96,7 @@ class GeminiFallbackTests(unittest.TestCase):
                 "GEMINI_API_KEY": "primary-key",
                 "GEMINI_IMAGE_MODELS": "gemini-2.5-flash-image,gemini-3.1-flash-image",
                 "MANIFEST_FAULT_INJECT_GEMINI": "image:gemini-2.5-flash-image:503",
+                "TESTING": "1",
             },
             clear=False,
         ):
