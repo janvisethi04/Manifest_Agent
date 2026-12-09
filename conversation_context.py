@@ -50,6 +50,7 @@ REFLECTION_INTENTS = {
 
 def conversation_context(notes: dict, transcript: list[dict], *, completed: bool = False) -> dict:
     covered = []
+    observed_any_order = []
     corrections = []
     declined = []
     privacy = []
@@ -84,6 +85,9 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
                 objectives["welcome_and_offer"] = {"state": output_state, "turn": index}
             if _MIRROR.search(text):
                 objectives["mirror_the_essence"] = {"state": output_state, "turn": index}
+            for key, pattern in CONCEPTS:
+                if key not in observed_any_order and pattern.search(text):
+                    observed_any_order.append(key)
             if len(covered) < len(CONCEPTS):
                 key, pattern = CONCEPTS[len(covered)]
                 if pattern.search(text):
@@ -131,6 +135,7 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
         "answered_prompts": [key for key, answered in notes.items() if answered],
         "skipped_prompts": [key for key, answered in notes.items() if not answered],
         "concepts_observed_in_order": covered,
+        "concepts_observed_any_order": observed_any_order,
         "latest_corrections": corrections[-5:],
         "declined_topics": declined[-5:],
         "privacy_requests": privacy[-5:],

@@ -140,6 +140,8 @@ def build_context_parts(
             "After they respond, introduce these ideas in order and in ordinary language: how to bring the future "
             "closer in time, how their future character chooses where to spend attention and energy, then the builder "
             "and dreamer both inside them. Spread the ideas across turns as appropriate. "
+            "Avoid repetitive affirmation openers (such as 'that makes total sense', 'that is brilliant', or 'that is a perfect next step'); "
+            "vary your responses with concrete observations, practical guidance, and collaborative imagination. "
             "Do not proactively name Ethos, Flowing Indian, Qubit, or Converse AI. Identify the actual provider "
             "when asked or when consent, payment, or external sharing requires it. "
             "Use explicitly expressed priorities and feelings as context. Never infer ambition or mental state from "
