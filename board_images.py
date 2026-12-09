@@ -149,7 +149,7 @@ def _plan_creative_board_with_gemini(board_data: dict, safe_context: dict, logge
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not gemini_key:
         return board_data
-    text_model = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    text_model = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
     try:
         from google import genai
         from google.genai import types
