@@ -174,6 +174,9 @@ def classify_gemini_error(exc: Exception) -> dict[str, Any]:
 
 def maybe_inject_fault(kind: str, model: str) -> None:
     """Staging-only fault injection via MANIFEST_FAULT_INJECT_GEMINI='kind:model:code'."""
+    env_name = (os.getenv("MANIFEST_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
+    if env_name not in ("staging", "test", "testing") and os.getenv("TESTING") != "1":
+        return
     spec = (os.getenv("MANIFEST_FAULT_INJECT_GEMINI") or "").strip()
     if not spec:
         return
