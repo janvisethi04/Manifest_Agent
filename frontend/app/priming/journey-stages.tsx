@@ -19,7 +19,6 @@ export function JourneyStages({ roarVisible, roarReady, onContinue, children }: 
         <div id="journeyQuote" className={view.step === "dissolve" ? "journey-dissolve" : undefined}
           hidden={view.step === "timeline"}>
           <blockquote className="journey-quote">“Whatever you can do, or dream you can do, begin it. Boldness has genius, power, magic in it. Begin it now.”</blockquote>
-          <p className="quote-credit">Adapted from John Anster’s rendering of Goethe’s <em>Faust</em></p>
         </div>
         <p id="journeyYear" className="journey-year" ref={year} hidden={view.step !== "timeline"}>{view.year}</p>
       </div>
