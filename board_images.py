@@ -113,8 +113,8 @@ def plan_creative_board_with_openai(
             timeout=25,
         )
         if resp.status_code == 429:
-            logger.warning("OpenAI Responses quota/billing limit reached (HTTP 429); keeping factual board")
-            return board_data
+            logger.warning("OpenAI Responses quota/billing limit reached (HTTP 429); trying Gemini fallback")
+            return _plan_creative_board_with_gemini(board_data, safe_context, logger)
         resp.raise_for_status()
         payload = resp.json()
         raw_text = payload.get("output_text") or ""
@@ -137,5 +137,43 @@ def plan_creative_board_with_openai(
         updated["creative_provider"] = "openai_responses"
         return updated
     except Exception as exc:
-        logger.warning("OpenAI Responses creative planning skipped: %s", type(exc).__name__)
+        logger.warning("OpenAI Responses creative planning skipped (%s); trying Gemini fallback", type(exc).__name__)
+        return _plan_creative_board_with_gemini(board_data, safe_context, logger)
+
+
+def _plan_creative_board_with_gemini(board_data: dict, safe_context: dict, logger) -> dict:
+    """Fallback creative board planning via Gemini Generate Content API when OpenAI is unavailable."""
+    import json
+    if os.getenv("BOARD_FALLBACK_ENABLED", "true").strip().lower() == "false":
+        return board_data
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        return board_data
+    text_model = os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    try:
+        from google import genai
+        from google.genai import types
+        with genai.Client(api_key=gemini_key, http_options={"api_version": "v1beta"}) as client:
+            resp = client.models.generate_content(
+                model=text_model,
+                contents=(
+                    "Create personalized, grounded 2027 vision board creative direction from the provided "
+                    "factual context only. Do not invent personal facts. Return JSON with keys: "
+                    "character_name, affirmation, movie_scene, grounding_story.\n"
+                    + json.dumps(safe_context, ensure_ascii=False)
+                ),
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+        creative = json.loads(resp.text or "{}")
+        if not isinstance(creative, dict):
+            return board_data
+        updated = dict(board_data)
+        for field in ("character_name", "affirmation", "movie_scene", "grounding_story"):
+            val = creative.get(field)
+            if isinstance(val, str) and val.strip():
+                updated[field] = val.strip()
+        updated["creative_provider"] = "gemini_fallback"
+        return updated
+    except Exception as exc:
+        logger.warning("Gemini creative board fallback skipped: %s", type(exc).__name__)
         return board_data
