@@ -79,7 +79,7 @@ def voice_timing() -> tuple[int, int]:
         except ValueError:
             return default
 
-    duration = max(1, min(setting("MANIFEST_VOICE_DURATION_SECONDS", 540), 3600))
+    duration = max(1, min(setting("MANIFEST_VOICE_DURATION_SECONDS", 3600), 3600))
     wrap_window = max(0, min(setting("MANIFEST_VOICE_WRAP_SECONDS", 35), duration))
     return duration, wrap_window
 
