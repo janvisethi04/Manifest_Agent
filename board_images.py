@@ -125,7 +125,7 @@ def plan_creative_board_with_openai(
                     }
                 },
             },
-            timeout=25,
+            timeout=12,
         )
         if resp.status_code == 429:
             logger.warning("OpenAI Responses quota/billing limit reached (HTTP 429); trying Gemini fallback")
