@@ -84,7 +84,7 @@ export function JourneyClient() {
     window.manifestVoiceSession = voiceSession;
     heroControls.bind({
       call: () => {
-        if (inHero.current) call.toggle(activeProfile.current?.typed_answers?.roar_2027 ? "listen" : "voice");
+        if (inHero.current) call.toggle("voice");
       },
       mute: () => { if (inHero.current) call.mute(); },
       send: (text) => { if (inHero.current) call.submit(text); },
