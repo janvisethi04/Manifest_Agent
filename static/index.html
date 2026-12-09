@@ -1625,7 +1625,7 @@
       notePlayback.hidden = busy || !draft;
       if (!busy) {
         const saved = Object.hasOwn(typedAnswers, activeNote) ? "Answer saved" : "Voice note saved";
-        setRecordStatus(typedAnswerChanged() ? "Unsaved changes" : (hasNote ? (journeyNotes[activeNote] ? saved : "Skipped") : ""));
+        setRecordStatus("");
       }
     }
 
