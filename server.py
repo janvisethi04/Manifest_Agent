@@ -619,23 +619,50 @@ def _to_english_sync(api_key: str, text: str) -> str:
 
 
 async def open_live_session(client: genai.Client, config: types.LiveConnectConfig, models=None):
-    """Try configured live models in order until one connects cleanly."""
-    seen = set()
+    """Try configured live models (and authorized secondary key if needed) until one connects cleanly."""
+    import gemini_fallback
+
+    model_list = list(models) if models is not None else gemini_fallback.get_model_chain("live")
+    healthy = [m for m in model_list if gemini_fallback.is_healthy("live", m)] or model_list
+    keys = gemini_fallback.get_gemini_api_keys()
+    clients = [(0, client)]
+    if len(keys) > 1:
+        clients.append((1, genai.Client(api_key=keys[1], http_options={"api_version": "v1alpha"})))
+
     last_err = None
-    for model in (models if models is not None else FALLBACK_LIVE_MODELS):
-        if not model or model in seen:
-            continue
-        seen.add(model)
-        try:
-            ctx = client.aio.live.connect(model=model, config=config)
-            session = await ctx.__aenter__()
-            logger.info("Connected to Gemini Live API using model: %s", model)
-            return ctx, session, model
-        except Exception as exc:
-            status = getattr(exc, "code", None)
-            logger.warning("Model %s failed to connect type=%s status=%s",
-                           model, type(exc).__name__, status if isinstance(status, int) else None)
-            last_err = exc
+    for key_idx, active_client in clients:
+        seen = set()
+        for model in healthy:
+            if not model or model in seen:
+                continue
+            seen.add(model)
+            try:
+                gemini_fallback.maybe_inject_fault("live", model)
+                ctx = active_client.aio.live.connect(model=model, config=config)
+                session = await ctx.__aenter__()
+                logger.info(
+                    "Connected to Gemini Live API using model=%s key_slot=%s",
+                    model,
+                    "primary" if key_idx == 0 else "secondary",
+                )
+                return ctx, session, model
+            except Exception as exc:
+                policy = gemini_fallback.classify_gemini_error(exc)
+                status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                logger.warning(
+                    "Model %s failed to connect key_slot=%s category=%s type=%s status=%s",
+                    model,
+                    "primary" if key_idx == 0 else "secondary",
+                    policy["category"],
+                    type(exc).__name__,
+                    status if isinstance(status, int) else None,
+                )
+                gemini_fallback.mark_unhealthy("live", model, policy["cooldown"])
+                last_err = exc
+                if policy["category"] in ("billing_exhausted", "project_quota"):
+                    raise RuntimeError(f"Gemini Live quota/billing exhausted: {exc}") from exc
+                if policy["category"] == "auth":
+                    break
     raise RuntimeError(f"Could not connect to any Gemini Live model: {last_err}")
 
 
