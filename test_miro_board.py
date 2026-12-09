@@ -645,7 +645,7 @@ class OpenAIResponsesBoardTests(unittest.TestCase):
         self.assertEqual(post_mock.call_args.kwargs["json"]["model"], "gpt-4.1-mini")
 
         mock_429 = MagicMock(status_code=429)
-        with patch.object(board_images.requests, "post", return_value=mock_429):
+        with patch.dict(os.environ, {"BOARD_FALLBACK_ENABLED": "false"}), patch.object(board_images.requests, "post", return_value=mock_429):
             fallback = board_images.plan_creative_board_with_openai(factual, api_key="sk-test")
         self.assertEqual(fallback, factual)
 
