@@ -621,6 +621,7 @@ if __name__ == "__main__":
 class OpenAIResponsesBoardTests(unittest.TestCase):
     def test_plan_creative_board_with_openai_merges_structured_output_and_handles_429(self):
         from unittest.mock import MagicMock, patch
+        import os
         import board_images
 
         factual = {
