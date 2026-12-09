@@ -239,3 +239,7 @@ For release measurements, record model/revision, device/browser, connection, col
 - **Browser parity & same-origin:** `verify-parity.cjs next` (`52 ms`), `verify-parity.cjs legacy` (`54 ms`), and `verify-same-origin.cjs` (port `8769`) **PASSED**.
 - **Real-provider status:** Gemini Live (`LIVE_CONNECT_OK: gemini-3.8-live`), Miro (`POST /v2/boards` `201`), Resend (`POST /emails` `200`); OpenAI blocked on billing (`HTTP 429` no credits).
 - **Remaining external gates:** OpenAI billing credits, 20+ live Gemini spoken scenarios & acoustic/human metrics, Miro multi-account viewer-only check, Resend verified domain/webhook check, hosted staging cutover (`MANIFEST_FRONTEND_PREVIEW_ONLY="1"` preserved), and unresolved owner decisions.
+
+### Genuine Curiosity & Adaptive Discovery Checkpoint (`manifest-2027-pre-curiosity`)
+- Updated `prompts.py` (`AFTER THE ROAR`) to support warm, open discovery when both questionnaire and Roar are empty/skipped without replaying the questionnaire, and to encourage genuine friend-like curiosity (one natural follow-up question when the user shares a big step, without stacking questions or turning into an interview).
+- Isolated Python regression suite (`OPENAI_API_KEY=""`, `GEMINI_API_KEY=""`, `BOARD_FALLBACK_ENABLED="false"`): **64/64 passed** in `38.009s`.
