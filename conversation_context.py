@@ -4,7 +4,7 @@ import re
 
 CONCEPTS = (
     ("time_compression", re.compile(r"\b(?:time compression|compress(?:ing)? time|shorten the distance|bring(?:ing)? .{0,40}closer in time|future .{0,30}closer)\b", re.I)),
-    ("character_economics", re.compile(r"\b(?:character economics|invest\w* in that version of yourself)\b", re.I)),
+    ("character_economics", re.compile(r"\b(?:character economics|invest\w* (?:in that version of yourself|your (?:time|energy|attention|habits))|present choices)\b", re.I)),
     ("builder_and_dreamer", re.compile(r"\b(?:builder.{0,100}dreamer|dreamer.{0,100}builder)\b", re.I)),
 )
 _CORRECTION = re.compile(r"\b(?:actually[,\s]+(?:i|we|my|our)\b|correction(?=[: ,])|i meant\b|what i really want is\b)", re.I)
