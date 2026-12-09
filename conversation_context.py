@@ -193,6 +193,16 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
     context = conversation_context(notes, transcript)
     support_decision = next((item for item in reversed(context["turn_evidence"])
                              if item["kind"] in {"support_withdrawn", "ongoing_support_requested"}), None)
+    roadmap = context["roadmap_objectives"]
+    unexplored = [
+        key for key in (
+            "recognize_possible_future_identity",
+            "time_compression",
+            "builder_and_dreamer",
+            "personalized_support_and_action",
+        )
+        if roadmap.get(key, {}).get("status") in {"not_addressed", "introduced"}
+    ]
     return {
         "covered_reflections": [*context["answered_prompts"], *context["skipped_prompts"]],
         "latest_corrections": context["latest_corrections"][-2:],
@@ -204,6 +214,7 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
         "offers_already_made": [item["quote"] for item in context["turn_evidence"]
                                 if item["kind"] == "suggestion_offered"
                                 and item["delivery"] == "browser_output_drained"][-2:],
+        "unexplored_objectives": unexplored,
     }
 
 
