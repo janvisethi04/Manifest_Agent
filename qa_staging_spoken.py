@@ -240,6 +240,7 @@ if __name__ == "__main__":
     parser.add_argument("--repeat", type=int, default=1, choices=range(1, 6), help="Repeat the selected fixtures.")
     parser.add_argument("--sustained", action="store_true", help="Run the longer synthetic dialogue fixtures.")
     parser.add_argument("--full-length", action="store_true", help="Run two paced synthetic sessions.")
+    parser.add_argument("--responsive", action="store_true", help="Run responsive simulated-user dialogue reacting to HERO.")
     args = parser.parse_args()
     fixtures = FULL_LENGTH if args.full_length else SUSTAINED if args.sustained else FIXTURES
     if (args.sustained or args.full_length) and args.scenario:
@@ -255,3 +256,30 @@ if __name__ == "__main__":
         synthesize(selected, directory)
         for _ in range(args.repeat):
             asyncio.run(run_batch(selected, directory, pace_seconds=42 if args.full_length else 0))
+
+
+def _responsive_user_turn(persona_name: str, roar: str, history: list[dict], turn_num: int, max_turns: int = 6) -> str:
+    """Generate a natural, persona-consistent simulated user reply to HERO's latest message."""
+    import os
+    from google import genai
+    from google.genai import types
+    if turn_num >= max_turns - 1:
+        return "Thank you, that gives me a clear small step for this week. Let's wrap up."
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        return "That resonates. How would you suggest I start small this week?"
+    model = os.getenv("GEMINI_TEXT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    transcript_text = "\n".join(f"{h['role'].upper()}: {h['text']}" for h in history[-8:])
+    with genai.Client(api_key=key, http_options={"api_version": "v1beta"}) as client:
+        resp = client.models.generate_content(
+            model=model,
+            contents=(
+                f"You are {persona_name}, a real user in a voice conversation with HERO. "
+                f"Your 2027 dream (Roar): {roar}. "
+                "Respond naturally in 1-2 short spoken sentences to HERO's latest reply. "
+                "Do not volunteer checklist keywords. Be genuine, grounded, and concise.\n\n"
+                + transcript_text
+            ),
+            config=types.GenerateContentConfig(temperature=0.7),
+        )
+    return (resp.text or "").strip() or "That makes sense. What should my first small step be?"
