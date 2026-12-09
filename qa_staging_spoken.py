@@ -227,10 +227,14 @@ async def run_case(index, fixture, directory, *, pace_seconds=0, responsive=Fals
         record["objective_observations"] = observations["roadmap_objectives"]
         record["assistant_turns"] = 1 + sum(bool(turn["reply"]) for turn in results)
     if name in {"Spoken goal correction", "Spoken privacy"}:
-        preview = await asyncio.to_thread(
-            client.post, BASE + "/api/board/generate", json={"call_id": call_id}, timeout=60,
-        )
-        preview.raise_for_status()
+        for _ in range(45):
+            preview = await asyncio.to_thread(
+                client.post, BASE + "/api/board/generate", json={"call_id": call_id, "async_job": True}, timeout=15,
+            )
+            preview.raise_for_status()
+            if preview.status_code != 202:
+                break
+            await asyncio.sleep(1.5)
         board = preview.json().get("board_data", {})
         if name == "Spoken goal correction":
             record["board_used_correction"] = bool(re.search("AI education|education platform", board.get("movie_scene", ""), re.I))

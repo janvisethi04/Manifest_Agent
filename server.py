@@ -493,6 +493,8 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
                                                       allow_miro=allow_miro, persist_profile=persist_profile))
             board_tasks[task_key] = task
             task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
+        if isinstance(payload, dict) and payload.get("async_job"):
+            return JSONResponse(status_code=202, content={"status": "pending", "job_id": call_id, "call_id": call_id})
         result = await asyncio.shield(task)
 
     return result
