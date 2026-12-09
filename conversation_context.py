@@ -203,6 +203,12 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
         )
         if roadmap.get(key, {}).get("status") in {"not_addressed", "introduced"}
     ]
+    _DIRECTION_HINTS = {
+        "recognize_possible_future_identity": "If natural, invite them to picture who they are becoming in 2027.",
+        "time_compression": "If natural, connect their 2027 vision to one small step they can bring closer today.",
+        "builder_and_dreamer": "If natural, recognize both the dreamer and the practical builder inside them.",
+        "personalized_support_and_action": "If natural, help them land on one concrete, realistic next action.",
+    }
     return {
         "covered_reflections": [*context["answered_prompts"], *context["skipped_prompts"]],
         "latest_corrections": context["latest_corrections"][-2:],
@@ -215,6 +221,7 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
                                 if item["kind"] == "suggestion_offered"
                                 and item["delivery"] == "browser_output_drained"][-2:],
         "unexplored_objectives": unexplored,
+        "next_natural_direction": _DIRECTION_HINTS.get(unexplored[0]) if unexplored else None,
     }
 
 
