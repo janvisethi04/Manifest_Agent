@@ -3,7 +3,7 @@
 import re
 
 CONCEPTS = (
-    ("time_compression", re.compile(r"\b(?:time compression|compress(?:ing)? time|shorten the distance)\b", re.I)),
+    ("time_compression", re.compile(r"\b(?:time compression|compress(?:ing)? time|shorten the distance|bring(?:ing)? .{0,40}closer in time|future .{0,30}closer)\b", re.I)),
     ("character_economics", re.compile(r"\b(?:character economics|invest\w* in that version of yourself)\b", re.I)),
     ("builder_and_dreamer", re.compile(r"\b(?:builder.{0,100}dreamer|dreamer.{0,100}builder)\b", re.I)),
 )
@@ -28,7 +28,7 @@ SUPPORT_WITHDRAWAL = re.compile(
 _SUGGESTION = re.compile(r"\b(?:you could|you might try|one step would be|we could start)\b", re.I)
 _PRIDE = re.compile(r"\b(?:i(?:'m| am| was) proud|meant a lot to me|i was glad i)\b", re.I)
 _MEANING = re.compile(r"\b(?:it matters(?: to me)? because|i care about|because i (?:want|hope))\b", re.I)
-_SCENE = re.compile(r"\b(?:i see myself|i can picture|a day in 2027|my future self)\b", re.I)
+_SCENE = re.compile(r"\b(?:i see myself|i can picture|a day in 2027|my future self|who i(?:'m| am) becoming|version of myself)\b", re.I)
 _GROUNDING = re.compile(
     r"\b(?:in 2026 i|last year i|i already (?:built|started|helped|tried|made|taught)|"
     r"on (?:saturday|sunday|monday|tuesday|wednesday|thursday|friday)|this weekend|"
@@ -177,9 +177,14 @@ def roadmap_observations(objectives: dict, covered: list[str], evidence: list[di
             if response.get("role") == "user" and pattern.search(response.get("text", "")):
                 roadmap[key].update(status="engaged", user_turn=index)
                 break
-    help_request = next((item for item in reversed(evidence) if item["kind"] == "help_requested"), None)
+    help_request = next((item for item in reversed(evidence) if item["kind"] in {"help_requested", "ongoing_support_requested"}), None)
     if help_request:
         roadmap["personalized_support_and_action"] = {"status": "engaged", "turn": help_request["turn"]}
+    elif objectives["grounding_action"].get("state") == "user_evidence":
+        roadmap["personalized_support_and_action"] = {
+            "status": "engaged",
+            **{k: v for k, v in objectives["grounding_action"].items() if k != "state"},
+        }
     return roadmap
 
 
