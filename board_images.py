@@ -77,12 +77,26 @@ def plan_creative_board_with_openai(
         },
         "required": ["character_name", "affirmation", "movie_scene", "grounding_story"],
     }
+    editorial = board_data.get("editorial") or {}
+    rejected = list(editorial.get("rejected_preferences") or [])
+    ritual = editorial.get("ritual")
+    if isinstance(ritual, str) and any(
+        term in ritual.lower() and any(term in r.lower() for r in rejected)
+        for term in ("writ", "journal")
+    ):
+        ritual = ""
     safe_context = {
         "user_name": board_data.get("user_name", ""),
         "facets": board_data.get("facets") or {},
         "editorial": {
-            k: v for k, v in (board_data.get("editorial") or {}).items()
-            if k in {"ritual", "gift", "strengths", "builder_dreamer", "first_step"}
+            k: v for k, v in {
+                "ritual": ritual,
+                "gift": editorial.get("gift"),
+                "strengths": editorial.get("strengths"),
+                "builder_dreamer": editorial.get("builder_dreamer"),
+                "first_step": editorial.get("first_step"),
+                "rejected_preferences": rejected,
+            }.items() if v
         },
     }
     try:
@@ -96,7 +110,8 @@ def plan_creative_board_with_openai(
                         "role": "system",
                         "content": (
                             "Create personalized, grounded 2027 vision board creative direction from the provided "
-                            "factual context only. Do not invent personal facts."
+                            "factual context only. Do not invent personal facts. Never present rejected_preferences "
+                            "as current or future preferred practices."
                         ),
                     },
                     {"role": "user", "content": json.dumps(safe_context, ensure_ascii=False)},
