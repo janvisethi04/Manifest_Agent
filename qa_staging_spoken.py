@@ -149,7 +149,7 @@ async def spoken_reply(socket, file, call_id, turn):
         await asyncio.gather(sending, return_exceptions=True)
 
 
-async def run_case(index, fixture, directory, *, pace_seconds=0):
+async def run_case(index, fixture, directory, *, pace_seconds=0, responsive=False):
     name, dream, *turns = fixture
     call_id = str(uuid4())
     try:
@@ -177,16 +177,42 @@ async def run_case(index, fixture, directory, *, pace_seconds=0):
         except TimeoutError as exc:
             raise SpokenProbeError("opening", call_id) from exc
         next_at = time.monotonic()
-        for turn, original in enumerate(turns, start=1):
-            await asyncio.sleep(max(0, next_at - time.monotonic()))
-            next_at = time.monotonic() + pace_seconds
-            try:
-                result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
-            except SpokenProbeError as exc:
-                return {"scenario": name, "call_id": call_id, "error": "TimeoutError", "phase": exc.phase,
-                        "signals": exc.observations, "turns": results,
-                        "active_seconds": round(time.monotonic() - started, 1)}
-            results.append({"fixture": original, **result})
+        if responsive:
+            history = [{"role": "hero", "text": opened["hero"]}]
+            max_turns = 6
+            for turn in range(1, max_turns + 1):
+                await asyncio.sleep(max(0, next_at - time.monotonic()))
+                next_at = time.monotonic() + pace_seconds
+                user_text = await asyncio.to_thread(_responsive_user_turn, name, dream, history, turn - 1, max_turns)
+                wav_path = directory / f"resp-{index}-{turn}.wav"
+                await asyncio.to_thread(synthesize, [(f"resp-{index}-{turn}", user_text, (user_text,))], directory)
+                src_wav = directory / "0-1.wav"
+                if src_wav.exists():
+                    wav_path.write_bytes(src_wav.read_bytes())
+                try:
+                    result = await spoken_reply(socket, wav_path, call_id, turn)
+                except SpokenProbeError as exc:
+                    return {"scenario": name, "call_id": call_id, "responsive": True, "error": "TimeoutError",
+                            "phase": exc.phase, "signals": exc.observations, "turns": results,
+                            "active_seconds": round(time.monotonic() - started, 1)}
+                results.append({"responsive_prompt": user_text, **result})
+                history.extend((
+                    {"role": "user", "text": result["recognized"] or user_text},
+                    {"role": "hero", "text": result["reply"]},
+                ))
+                if "wrap up" in user_text.lower():
+                    break
+        else:
+            for turn, original in enumerate(turns, start=1):
+                await asyncio.sleep(max(0, next_at - time.monotonic()))
+                next_at = time.monotonic() + pace_seconds
+                try:
+                    result = await spoken_reply(socket, directory / f"{index}-{turn}.wav", call_id, turn)
+                except SpokenProbeError as exc:
+                    return {"scenario": name, "call_id": call_id, "error": "TimeoutError", "phase": exc.phase,
+                            "signals": exc.observations, "turns": results,
+                            "active_seconds": round(time.monotonic() - started, 1)}
+                results.append({"fixture": original, **result})
         await socket.send(json.dumps({"type": "end"}))
     record = {"scenario": name, "call_id": call_id, "recorded_roar": record_roar, "opening": opened["hero"],
               "active_seconds": round(time.monotonic() - started, 1), "turns": results}
@@ -215,13 +241,13 @@ async def run_case(index, fixture, directory, *, pace_seconds=0):
     return record
 
 
-async def run_batch(fixtures, directory, *, pace_seconds=0):
+async def run_batch(fixtures, directory, *, pace_seconds=0, responsive=False):
     cap = asyncio.Semaphore(2)
 
     async def one(index, fixture):
         async with cap:
             try:
-                record = await run_case(index, fixture, directory, pace_seconds=pace_seconds)
+                record = await run_case(index, fixture, directory, pace_seconds=pace_seconds, responsive=responsive)
             except SpokenProbeError as exc:
                 record = {"scenario": fixture[0], "error": "TimeoutError", "phase": exc.phase,
                           "call_id": exc.call_id, "signals": exc.observations}
@@ -255,7 +281,7 @@ if __name__ == "__main__":
         directory = Path(temporary)
         synthesize(selected, directory)
         for _ in range(args.repeat):
-            asyncio.run(run_batch(selected, directory, pace_seconds=42 if args.full_length else 0))
+            asyncio.run(run_batch(selected, directory, pace_seconds=42 if args.full_length else 0, responsive=args.responsive))
 
 
 def _responsive_user_turn(persona_name: str, roar: str, history: list[dict], turn_num: int, max_turns: int = 6) -> str:
