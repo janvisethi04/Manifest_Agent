@@ -29,7 +29,12 @@ _SUGGESTION = re.compile(r"\b(?:you could|you might try|one step would be|we cou
 _PRIDE = re.compile(r"\b(?:i(?:'m| am| was) proud|meant a lot to me|i was glad i)\b", re.I)
 _MEANING = re.compile(r"\b(?:it matters(?: to me)? because|i care about|because i (?:want|hope))\b", re.I)
 _SCENE = re.compile(r"\b(?:i see myself|i can picture|a day in 2027|my future self)\b", re.I)
-_GROUNDING = re.compile(r"\b(?:in 2026 i|last year i|i already (?:built|started|helped|tried|made|taught))\b", re.I)
+_GROUNDING = re.compile(
+    r"\b(?:in 2026 i|last year i|i already (?:built|started|helped|tried|made|taught)|"
+    r"on (?:saturday|sunday|monday|tuesday|wednesday|thursday|friday)|this weekend|"
+    r"i will (?:write|ask|try|build|start|share)|small next action)\b",
+    re.I,
+)
 _MIRROR = re.compile(r"\b(?:what i heard (?:you say|is)|what i hear is|the thread i heard|let me reflect)\b", re.I)
 _CLOSURE = re.compile(r"\b(?:i(?:'m| am) done|i(?:'d| would) like to (?:stop|end)|let's (?:wrap up|end here))\b", re.I)
 
