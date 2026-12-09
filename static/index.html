@@ -1614,7 +1614,8 @@
       if (managedPriming) managedPriming.setAvailability(busy, roarCanContinue());
       else {
         qBackBtn.disabled = busy || reflectionPage === 0;
-        startCallFromModalBtn.disabled = busy;
+        const missingRequiredName = activeNote === "name" && !journeyNotes.name && !typedReply.value.trim();
+        startCallFromModalBtn.disabled = busy || missingRequiredName;
         roarContinueBtn.disabled = !roarCanContinue();
       }
       journalFlip.hidden = isRoar;
