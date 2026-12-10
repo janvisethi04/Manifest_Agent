@@ -2,6 +2,7 @@
 import asyncio
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 from struct import unpack
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ import requests
 import board_artwork
 import memory
 import miro_board
+import recommendations
 import server
 
 
@@ -38,6 +40,7 @@ class MiroPublicationTests(unittest.TestCase):
         self.http = Mock()
         self.post = self.http.post
         self.post.side_effect = self.respond
+        self.http.get.return_value.json.return_value = {"policy": {"sharingPolicy": miro_board.PRIVATE_SHARING_POLICY}}
         session_patch = patch.object(miro_board.requests, "Session")
         self.addCleanup(session_patch.stop)
         session_patch.start().return_value.__enter__.return_value = self.http
@@ -59,6 +62,8 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertEqual(publication.url, "https://miro.com/app/board/board=/")
         self.assertEqual(publication.images_added, ("scene", "avatar"))
         self.assertEqual(generate.call_count, 2)
+        self.assertEqual(self.post.call_args_list[0].kwargs["json"]["policy"]["sharingPolicy"],
+                         miro_board.PRIVATE_SHARING_POLICY)
         for call in generate.call_args_list:
             self.assertIn("Saturday pottery classes", call.args[1])
 
@@ -81,6 +86,13 @@ class MiroPublicationTests(unittest.TestCase):
             self.assertEqual(set(metadata["position"]), {"x", "y"})
             self.assertTrue(metadata["data"]["altText"])
 
+    def test_board_contents_are_not_published_when_privacy_cannot_be_verified(self):
+        self.http.get.return_value.json.return_value = {"policy": {"sharingPolicy": {"access": "view"}}}
+        with self.assertRaisesRegex(miro_board.MiroRequestError, "confirm that the board is private"):
+            miro_board.create_miro_board("test-token", self.board_data)
+        self.assertEqual(self.post.call_count, 1)
+        self.http.delete.assert_called_once()
+
     def test_failed_image_keeps_the_other_image_and_the_editable_board(self):
         def generate(_, __, aspect_ratio):
             if aspect_ratio == "3:2":
@@ -100,7 +112,7 @@ class MiroPublicationTests(unittest.TestCase):
             code = 429
 
         with patch.object(miro_board, "_generate_image", side_effect=QuotaError()):
-            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key")
+            publication = miro_board.create_miro_board("test-token", self.board_data, "test-key", illustration_fallback=True)
 
         self.assertEqual(publication.images_added, ("scene", "avatar"))
         self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
@@ -116,6 +128,16 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertNotEqual(pottery["scene"], music["scene"])
         self.assertNotEqual(pottery["avatar"], green["avatar"])
 
+    def test_explicit_need_prioritizes_verified_resource_alongside_goal(self):
+        board = miro_board.extract_manifestation_board("", {"questionnaire": {
+            "roar_2027": "Build an AI company where people feel heard.",
+        }}, [{"role": "user", "text": "Can you help me get better at expressing my ideas?"}])
+        with patch.object(recommendations, "datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 8, tzinfo=timezone.utc)
+            items = recommendations.recommend(board["movie_scene"], board["editorial"]["support_requests"])
+        self.assertEqual(items[0]["id"], "public-speaking")
+        self.assertIn("agents-sdk-python", {item["id"] for item in items})
+
     def test_two_profiles_have_distinct_palettes_quotes_and_artwork_without_gemini(self):
         first = miro_board.extract_manifestation_board("", PROFILE, [
             {"role": "user", "text": "I want a purple board and a blue apron. My board quote is Keep making room for beginners."},
@@ -128,7 +150,7 @@ class MiroPublicationTests(unittest.TestCase):
         boards = []
         for board in (first, second):
             self.post.reset_mock()
-            publication = miro_board.create_miro_board("test-token", board)
+            publication = miro_board.create_miro_board("test-token", board, illustration_fallback=True)
             self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
             calls = self.post.call_args_list
             boards.append((
@@ -145,15 +167,16 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertNotEqual(boards[0][2][1], boards[1][2][1])
 
     def test_gemini_image_bytes_are_returned_without_a_temporary_file(self):
+        png = board_artwork.generate_illustrations("A pottery studio", ("scene",))["scene"]
         response = SimpleNamespace(parts=[
             SimpleNamespace(inline_data=None),
-            SimpleNamespace(inline_data=SimpleNamespace(mime_type="image/png", data=b"vision")),
+            SimpleNamespace(inline_data=SimpleNamespace(mime_type="image/png", data=png)),
         ])
         with patch.object(miro_board.genai, "Client") as factory:
             sdk = factory.return_value.__enter__.return_value
             sdk.models.generate_content.return_value = response
             image = miro_board._generate_image("test-key", "A pottery studio", "3:2")
-        self.assertEqual(image, (b"vision", "image/png"))
+        self.assertEqual(image, (png, "image/png"))
         config = sdk.models.generate_content.call_args.kwargs["config"]
         self.assertEqual(config.image_config.aspect_ratio, "3:2")
 
@@ -179,13 +202,60 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
-    def test_roar_answer_supplies_the_vision_when_earlier_pages_are_skipped(self):
-        dream = "Host a rooftop concert for my neighbors."
-        profile = {"user_name": "Maya", "questionnaire": {"roar_2027": dream}}
-        board = miro_board.extract_manifestation_board("", profile)
-        self.assertEqual(board["movie_scene"], dream)
-        self.assertEqual(board["facets"]["meaning_and_horizon"], dream)
-        self.assertEqual(board["reflection"]["future_pride"], dream)
+    def test_privacy_hold_withholds_direct_image_and_publication_operations(self):
+        board = {"generation_mode": "privacy_hold", "movie_scene": "Confidential detail."}
+        with patch.object(miro_board, "generate_asset") as generate, patch.object(miro_board.requests, "Session") as client:
+            self.assertEqual(miro_board.generate_board_photos(board, "test-key"), ({}, {}))
+            with self.assertRaises(miro_board.MiroRequestError):
+                miro_board.create_miro_board("fixture", board, "test-key")
+            generate.assert_not_called()
+            client.assert_not_called()
+
+    def test_unresolved_spoken_share_exclusions_hold_before_synthesis(self):
+        for request in (
+            "Please don't share my old job on the board.",
+            "Do not publish my old address on the board.",
+            "Meri purani job board par mat likhna.",
+        ):
+            with self.subTest(request=request), patch.object(miro_board.genai, "Client") as model:
+                board = miro_board.extract_manifestation_board("test-key", PROFILE, [{"role": "user", "text": request}])
+                self.assertEqual(board["generation_mode"], "privacy_hold")
+                model.assert_not_called()
+
+    def test_editorial_evidence_uses_corrected_user_turns_and_clean_calendar_sources(self):
+        profile = {"questionnaire": {
+            "pride_before_july": "I completed a course.",
+            "pride_after_july": "I helped three beginners.",
+            "roar_2027": "I want to create a painting studio.",
+        }}
+        transcript = [
+            {"role": "hero", "text": "You were a famous painter."},
+            {"role": "user", "text": "Actually, I want to teach pottery. I need a mentor."},
+            {"role": "user", "text": "My board quote is Make room to learn."},
+        ]
+        evidence = miro_board.extract_manifestation_board("", profile, transcript)["evidence"]
+        self.assertEqual(evidence["sections"]["proud_before_july"]["sources"],
+                         [{"kind": "calendar", "prompt": "pride_before_july"}])
+        self.assertEqual(evidence["sections"]["2027_goal"],
+                         {"text": "teach pottery", "sources": [{"kind": "user_turn", "turn": 1}]})
+        self.assertEqual(evidence["sections"]["user_quote"]["text"], "Make room to learn")
+        self.assertEqual(evidence["support_assessment"]["pathway"], "additional_support_requested")
+        self.assertNotIn("famous painter", str(evidence))
+
+    def test_support_assessment_respects_a_later_withdrawal_and_records_constraints(self):
+        transcript = [
+            {"role": "user", "text": "I need a mentor. I've worked with Python."},
+            {"role": "user", "text": "I no longer need a mentor. I only have one hour each week."},
+        ]
+        evidence = miro_board.extract_manifestation_board("", {"questionnaire": {
+            "roar_2027": "Teach coding to beginners.", "july_2026": "I helped at the library.",
+        }}, transcript)["evidence"]
+        assessment = evidence["support_assessment"]
+        self.assertEqual(assessment["pathway"], "baseline")
+        self.assertEqual(assessment["signals"]["practical_constraints"], [{"kind": "user_turn", "turn": 1}])
+        self.assertEqual(assessment["signals"]["additional_support_declined"], [{"kind": "user_turn", "turn": 1}])
+        self.assertIn("july_reflection", evidence["sections"])
+        self.assertEqual(evidence["copy"]["affirmation"]["kind"], "generated_affirmation")
 
     def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
         profile = {"user_name": "Maya", "questionnaire": {
@@ -371,13 +441,14 @@ class BoardConversationTests(unittest.TestCase):
 
     def test_call_prompt_asks_for_missing_details_without_repeating_questionnaire_answers(self):
         prompt = server.build_system_instruction(questionnaire=PROFILE["questionnaire"])
-        self.assertIn("If you have a goal but no concrete scene", prompt)
-        self.assertIn("Follow a tangent for a turn", prompt)
+        self.assertIn("Make their future more vivid when they want to explore it", prompt)
+        self.assertIn("Do not append a question or bridge", prompt)
         self.assertIn("without asking the user to repeat them", prompt)
         self.assertIn("only after the user explicitly says they're done or the app signals the call deadline", prompt)
-        self.assertIn("What did you ask?", prompt)
-        self.assertIn("Skip instructions, scripts, exercises, prescriptions", prompt)
-        self.assertIn("ask one different, concrete, relevant question in that same reply", prompt)
+        self.assertIn("A single relevant follow-up can help when they want to explore the story", prompt)
+        self.assertIn("give one concrete next step", prompt)
+        self.assertIn("Their latest explicit correction", prompt)
+        self.assertIn("make the imagined viewpoint explicit in the same turn", prompt)
 
     def test_confirmed_name_preserves_title_connectors_and_written_support_spelling(self):
         profile = {"user_name": "Maya", "questionnaire": {"people_support": "My sister Lena would be first."}}
@@ -491,7 +562,7 @@ class BoardConversationTests(unittest.TestCase):
                         board = miro_board.extract_manifestation_board(api_key, PROFILE, transcript)
                         self.assertEqual(board["generation_mode"], mode)
                         card = next(item for item in miro_board._board_items(board, "frame")
-                                    if "Proof I Can Do It" in item["data"]["content"])
+                                    if "My 2026 Courage" in item["data"]["content"])
                         self.assertIn("played from memory", card["data"]["content"])
                         self.assertIn("first three notes", card["data"]["content"])
 
@@ -545,3 +616,41 @@ class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenAIResponsesBoardTests(unittest.TestCase):
+    def test_plan_creative_board_with_openai_merges_structured_output_and_handles_429(self):
+        from unittest.mock import MagicMock, patch
+        import os
+        import board_images
+
+        factual = {
+            "user_name": "Janvi",
+            "generation_mode": "factual",
+            "facets": {"meaning_and_horizon": "AI education platform"},
+            "editorial": {"ritual": "Morning walk"},
+        }
+        mock_ok = MagicMock(status_code=200)
+        mock_ok.json.return_value = {
+            "output_text": json.dumps({
+                "character_name": "The Calm Educator",
+                "affirmation": "I teach with clarity.",
+                "movie_scene": "Warm studio light over notebooks.",
+                "grounding_story": "Anchored in morning walks.",
+            })
+        }
+        with patch.object(board_images.requests, "post", return_value=mock_ok) as post_mock:
+            planned = board_images.plan_creative_board_with_openai(factual, api_key="sk-test", model="gpt-4.1-mini")
+        self.assertEqual(planned["creative_provider"], "openai_responses")
+        self.assertEqual(planned["character_name"], "The Calm Educator")
+        self.assertEqual(post_mock.call_args.kwargs["json"]["model"], "gpt-4.1-mini")
+
+        mock_429 = MagicMock(status_code=429)
+        with patch.dict(os.environ, {"BOARD_FALLBACK_ENABLED": "false"}), patch.object(board_images.requests, "post", return_value=mock_429):
+            fallback = board_images.plan_creative_board_with_openai(factual, api_key="sk-test")
+        self.assertEqual(fallback, factual)
+
+        held = {**factual, "generation_mode": "privacy_hold"}
+        with patch.object(board_images.requests, "post") as no_call:
+            self.assertEqual(board_images.plan_creative_board_with_openai(held, api_key="sk-test"), held)
+            no_call.assert_not_called()

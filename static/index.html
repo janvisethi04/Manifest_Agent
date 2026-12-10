@@ -191,7 +191,7 @@
       transition: transform 0.11s ease-out, box-shadow 0.2s ease-out;
     }
 
-    .orb.speaking {
+    .orb.speaking, .assistant-speaking .orb {
       box-shadow: 0 24px 36px -9px #3facdc8f, 0 0 34px #67d0f4a1;
     }
 
@@ -210,7 +210,14 @@
       transition: height 0.12s ease-out;
     }
 
-    .orb.speaking .wave span { background: #12345e; }
+    .orb.speaking .wave span, .assistant-speaking .wave span { background: #12345e; }
+
+    .react-orb-stage .orb { transform: scale(var(--orb-scale, 1)); }
+    .react-orb-stage .orb-glow { transform: scale(var(--glow-scale, 1)); }
+    .react-orb-stage .orb-ring-inner { transform: scale(var(--inner-scale, 1)); }
+    .react-orb-stage .orb-ring-outer { transform: scale(var(--outer-scale, 1)); }
+    .react-orb-stage .wave span:nth-child(odd) { --bar-boost: var(--bright-boost, 0px); }
+    .react-orb-stage .wave span:nth-child(even) { --bar-boost: var(--dim-boost, 0px); }
 
     .memory-badge {
       display: none;
@@ -521,17 +528,6 @@
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
     }
 
-    .modal-close {
-      position: absolute;
-      right: 12px;
-      top: 12px;
-      width: 34px;
-      height: 34px;
-      background: var(--surface-soft);
-      color: var(--text);
-      font-size: 1.3rem;
-    }
-
     .journal-heading {
       text-align: center;
       margin: 4px 23px 16px;
@@ -807,7 +803,6 @@
       border-color: #526188;
     }
     .priming-stage .journal-heading .modal-sub { color: #d9e6ff; }
-    .priming-stage .modal-close { z-index: 6; }
     .priming-stage .journal-calendar { color: var(--text); }
     .roar-stage {
       position: relative;
@@ -1013,7 +1008,7 @@
     </symbol>
   </svg>
 
-  <main class="container">
+  <main id="heroExperience" class="container" hidden inert>
     <section class="card voice-panel" aria-labelledby="voiceTitle">
       <header class="voice-intro">
         <h1 id="voiceTitle"><span class="brand-orb" aria-hidden="true"></span>Speak It Into Being</h1>
@@ -1094,14 +1089,15 @@
     </section>
   </main>
 
-  <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle">
-      <button id="closeOnboardingBtn" type="button" class="modal-close" aria-label="Close setup">×</button>
+  <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle" closedby="none">
       <header id="journalHeading" class="journal-heading" hidden>
         <h2 id="journalTitle">Your 2027 vision</h2>
+        <button id="verifyEmailBtn" class="btn-ghost" type="button" hidden style="display:none !important">Send email verification link</button>
+        <p id="emailVerificationStatus" role="status" hidden></p>
       </header>
 
       <div id="journalCalendar" class="journal-calendar">
-        <button id="journalFlip" class="journal-flip" type="submit" form="emailForm" aria-label="Flip to the next page">Flip me ↷</button>
+        <button id="journalFlip" class="journal-flip" type="submit" form="emailForm" aria-label="Flip to the next page" style="display:none !important">Flip me ↷</button>
         <div class="journal-rings" aria-hidden="true"></div>
         <div class="journal-stack">
           <div id="journalSheet" class="journal-sheet">
@@ -1173,9 +1169,8 @@
       <div id="journeyTransition" class="roar-stage journey-transition" hidden>
         <div id="journeyQuote">
           <blockquote class="journey-quote">“Whatever you can do, or dream you can do, begin it. Boldness has genius, power, magic in it. Begin it now.”</blockquote>
-          <p class="quote-credit">Adapted from John Anster’s rendering of Goethe’s <em>Faust</em></p>
         </div>
-        <p id="journeyYear" class="journey-year" hidden></p>
+        <p id="journeyYear" class="journey-year" hidden style="display:none !important"></p>
       </div>
       <section id="roarStage" class="roar-stage" aria-labelledby="roarTitle" hidden>
         <div class="roar-figures" aria-hidden="true"><span></span><span></span></div>
@@ -1228,6 +1223,8 @@
     let userEndedCall = false;
     let reconnectAttempts = 0;
     let reconnectTimer = null;
+    let responseTimer = null;
+    let pendingCallStart = null;
     const CALL_DURATION_MS = 9 * 60 * 1000;
     const WRAP_UP_MS = 35 * 1000;
     let callDeadline = 0;
@@ -1238,6 +1235,7 @@
     let voiceWasReady = false;
     let awaitingReply = false;
     let receivedReplyAudio = false;
+    let receivedReplyText = false;
 
     let captureCtx = null;
     let micStream = null;
@@ -1249,6 +1247,12 @@
     let heroTurnInProgress = false;
     let heroPlaybackPending = false;
     let playbackRevision = 0;
+    let playbackReceipt = null;
+    const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
+    let pendingVoiceInput = null;
+    let playbackAudible = false;
+    let bargeInputAt = null;
+    let interruptionSignalAt = null;
     let awaitingGreeting = false;
     let voiceReconnecting = false;
 
@@ -1258,14 +1262,58 @@
     let onboardingComplete = false;
     let callTurnCount = 0;
     let sessionTranscript = [];
+    const managedVoice = window.manifestVoiceSession;
+    const managedTransition = window.manifestPrimingTransition;
+    const managedPriming = window.manifestPrimingControls;
+    const managedHero = window.manifestHeroControls;
+    const managedBoard = window.manifestBoardPreview;
+    const managedOrb = window.manifestOrbMotion;
+    const managedBoardCard = window.manifestBoardPresentation;
+    const managedCall = window.ManifestHeroCall ? new window.ManifestHeroCall({
+      getVoice: () => voiceSelect.value,
+      follow: isNearTranscriptBottom,
+      measure: () => measurePlayback,
+      changed: (turns, connected) => {
+        sessionTranscript = turns;
+        isConnected = connected;
+        quickPrompts.style.display = managedHero.getSnapshot().quickPrompts ? "flex" : "none";
+      },
+      completed: (completedCallId) => {
+        callCompleted = true;
+        editOnboardingBtn.hidden = false;
+        saveVisitState({ callCompleted: true, completedCallId });
+        renderManifestationBoard(completedCallId);
+      },
+    }) : null;
+
+    function renderHeroControls(changes) {
+      if (managedHero) {
+        managedHero.update(changes);
+        return;
+      }
+      const { status, live, callText, callDisabled, canEnd, muteText,
+        muteDisabled, voiceDisabled, draftDisabled, sendDisabled } = changes;
+      if (status !== undefined) statusText.textContent = status;
+      if (live !== undefined) statusPill.classList.toggle("live", live);
+      if (callText !== undefined) callLabel.textContent = callText;
+      if (callDisabled !== undefined) callBtn.disabled = callDisabled;
+      if (canEnd !== undefined) callBtn.className = canEnd ? "btn-end" : "btn-call";
+      if (muteText !== undefined) muteLabel.textContent = muteText;
+      if (muteDisabled !== undefined) muteBtn.disabled = muteDisabled;
+      if (voiceDisabled !== undefined) voiceSelect.disabled = voiceDisabled;
+      if (draftDisabled !== undefined) textInput.disabled = draftDisabled;
+      if (sendDisabled !== undefined) sendBtn.disabled = sendDisabled;
+    }
 
     const onboardingModal = document.getElementById("onboardingModal");
-    const closeOnboardingBtn = document.getElementById("closeOnboardingBtn");
+    const heroExperience = document.getElementById("heroExperience");
     const journalSheet = document.getElementById("journalSheet");
     const journalStack = journalSheet.parentElement;
     const journalFlip = document.getElementById("journalFlip");
     const journalCalendar = document.getElementById("journalCalendar");
     const journalHeading = document.getElementById("journalHeading");
+    const verifyEmailBtn = document.getElementById("verifyEmailBtn");
+    const emailVerificationStatus = document.getElementById("emailVerificationStatus");
     const stepEmail = document.getElementById("stepEmail");
     const stepQuestions = document.getElementById("stepQuestions");
     const emailForm = document.getElementById("emailForm");
@@ -1414,16 +1462,19 @@
     }
 
     function showReflectionPage(index) {
-      reflectionPage = index;
-      reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-      journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+      if (managedPriming) managedPriming.showCalendarPage(index);
+      else {
+        reflectionPage = index;
+        reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
+        journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+        startCallFromModalBtn.textContent = index < reflectionPages.length - 1
+          ? "Next page ↷" : "Continue →";
+      }
       activeNote = reflectionPages[index].dataset.reflectionPage;
       prepareNoteEditor();
       noteRecorder.hidden = false;
       primingRecorder.append(noteRecorder);
       renderRecorder();
-      startCallFromModalBtn.textContent = index < reflectionPages.length - 1
-        ? "Next page ↷" : "Continue →";
       return showJournalStep(stepQuestions, recordNoteBtn);
     }
 
@@ -1434,9 +1485,19 @@
       else if (!stepEmail.hidden && journeyTransition.hidden) emailInput.focus();
     }
 
+    function setOnboardingComplete(complete) {
+      onboardingComplete = complete;
+      heroExperience.hidden = !complete;
+      heroExperience.inert = !complete;
+    }
+
     function saveVisitState(extra = {}) {
       try {
         const prev = JSON.parse(sessionStorage.getItem(VISIT_KEY) || "{}");
+        delete prev.boardData;
+        delete prev.photos;
+        delete prev.photo_errors;
+        delete prev.miroStatus;
         sessionStorage.setItem(VISIT_KEY, JSON.stringify({
           ...prev,
           email: currentEmail,
@@ -1457,12 +1518,13 @@
 
         currentEmail = st.email;
         currentName = st.userName || "";
-        onboardingComplete = true;
+        setOnboardingComplete(true);
 
         if (Array.isArray(st.transcript) && st.transcript.length > 0) {
           hideEmpty();
           sessionTranscript = st.transcript;
-          st.transcript.forEach((t) => {
+          if (managedVoice) managedVoice.transcript.reset(st.transcript);
+          else st.transcript.forEach((t) => {
             const div = document.createElement("div");
             div.className = `msg ${t.role}`;
             div.textContent = t.text;
@@ -1473,18 +1535,11 @@
 
         if (st.callCompleted) {
           callCompleted = true;
-          callBtn.disabled = true;
-          textInput.disabled = true;
-          sendBtn.disabled = true;
-          callLabel.textContent = "Session complete";
-          callBtn.className = "btn-call";
-          statusText.textContent = "Session Complete";
+          renderHeroControls({ callDisabled: true, draftDisabled: true, sendDisabled: true,
+            callText: "Session complete", canEnd: false, status: "Session Complete" });
           editOnboardingBtn.hidden = false;
-          if (st.boardData) {
-            renderBoardCardFromData(st.boardData, st.miroBoardUrl, null, st.miroStatus);
-          } else {
-            renderManifestationBoard();
-          }
+          if (Object.hasOwn(st, "boardData")) saveVisitState();
+          renderManifestationBoard(st.completedCallId);
         }
       } catch (_) {}
     }
@@ -1498,15 +1553,29 @@
       currentName = data.name;
       journeyNotes = data.notes;
       typedAnswers = data.typed_answers || {};
-      recordedAnswers = data.recorded_answers || {};
+      if (Object.hasOwn(data, "email_verification_available")) {
+        verifyEmailBtn.hidden = !data.email_verification_available || data.email_verified;
+        emailVerificationStatus.hidden = !data.email_verified;
+        emailVerificationStatus.textContent = data.email_verified ? "Email verified" : "";
+      }
     }
 
-    function savedAnswer(key) {
-      return typedAnswers[key] ?? recordedAnswers[key] ?? "";
-    }
+    verifyEmailBtn.addEventListener("click", async () => {
+      verifyEmailBtn.disabled = true;
+      emailVerificationStatus.hidden = false;
+      try {
+        const res = await fetch("/api/journey/email-verification", { method: "POST" });
+        if (!res.ok) throw new Error();
+        emailVerificationStatus.textContent = "Check your inbox for the link and open it in this browser.";
+      } catch (_) {
+        emailVerificationStatus.textContent = "Could not request a verification link. Try again.";
+      } finally {
+        verifyEmailBtn.disabled = false;
+      }
+    });
 
     function prepareNoteEditor() {
-      typedReply.value = typedDrafts.get(activeNote) ?? savedAnswer(activeNote);
+      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? journeyNotes[activeNote] ?? "";
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
@@ -1525,6 +1594,15 @@
       recordStatus.toggleAttribute("data-error", error);
     }
 
+    function captureMicrophone(constraints, signal) {
+      return managedVoice ? managedVoice.capture(constraints, signal) : navigator.mediaDevices.getUserMedia(constraints);
+    }
+
+    function releaseMicrophone(stream) {
+      if (managedVoice) managedVoice.release(stream);
+      else stream?.getTracks().forEach((track) => track.stop());
+    }
+
     function renderRecorder() {
       const hasNote = Object.hasOwn(journeyNotes, activeNote);
       const draft = noteDrafts.get(activeNote);
@@ -1535,17 +1613,21 @@
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
       typedReply.disabled = busy && !transcribingNote;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
-      qBackBtn.disabled = busy || reflectionPage === 0;
-      startCallFromModalBtn.disabled = busy;
+      if (managedPriming) managedPriming.setAvailability(busy, roarCanContinue());
+      else {
+        qBackBtn.disabled = busy || reflectionPage === 0;
+        const missingRequiredName = activeNote === "name" && !journeyNotes.name && !typedReply.value.trim();
+        startCallFromModalBtn.disabled = busy || missingRequiredName;
+        roarContinueBtn.disabled = !roarCanContinue();
+      }
       journalFlip.hidden = isRoar;
       journalFlip.disabled = busy || journalSheet.inert;
-      roarContinueBtn.disabled = !roarCanContinue();
       if (!draft) notePlayback.removeAttribute("src");
       else if (notePlayback.getAttribute("src") !== draft.url) notePlayback.src = draft.url;
       notePlayback.hidden = busy || !draft;
       if (!busy) {
         const saved = Object.hasOwn(typedAnswers, activeNote) ? "Answer saved" : "Voice note saved";
-        setRecordStatus(typedAnswerChanged() ? "Unsaved changes" : (hasNote ? (journeyNotes[activeNote] ? saved : "Skipped") : ""));
+        setRecordStatus("");
       }
     }
 
@@ -1587,6 +1669,13 @@
     function releaseRecording(discard = false) {
       if (!recording) return;
       const current = recording;
+      if (current.handle) {
+        if (!current.stopping) current.discard = discard;
+        current.stopping = true;
+        clearTimeout(current.timer);
+        current.handle.stop(discard);
+        return;
+      }
       current.discard = discard;
       current.stopRequested = !discard;
       clearTimeout(current.timer);
@@ -1599,6 +1688,7 @@
         }
       }
       if (current.media.state !== "inactive") current.media.stop();
+      releaseMicrophone(current.stream);
     }
 
     async function saveNoteDraft(key) {
@@ -1630,10 +1720,8 @@
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
-        if (activeNote === key && typedReply.value === answerAtStart) {
-          typedDrafts.delete(key);
-          typedReply.value = savedAnswer(key);
-        }
+        typedDrafts.delete(key);
+        typedReply.value = journeyNotes[key] || "";
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {
@@ -1646,6 +1734,21 @@
         renderRecorder();
       }
       if (errorMessage) setRecordStatus(errorMessage, true);
+    }
+
+    function finalizeVoiceNote(key, current, blob) {
+      clearTimeout(current.timer);
+      if (recording !== current) return;
+      recording = null;
+      if (current.discard || !blob?.size) {
+        renderRecorder();
+        if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
+        return;
+      }
+      const previous = noteDrafts.get(key);
+      if (previous) URL.revokeObjectURL(previous.url);
+      noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
+      saveNoteDraft(key);
     }
 
     recordNoteBtn.addEventListener("click", async () => {
@@ -1667,9 +1770,21 @@
       let stream;
       let recordingStatus = "";
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+        if (managedVoice) {
+          const handle = await managedVoice.recordNote();
+          if (!onboardingModal.open || request !== recordRequest) {
+            handle.stop(true);
+            return;
+          }
+          const current = { handle, discard: false, timer: null };
+          recording = current;
+          current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
+          handle.finished.then((blob) => finalizeVoiceNote(key, current, blob));
+          return;
+        }
+        stream = await captureMicrophone({ audio: { channelCount: 1 }, video: false });
         if (!onboardingModal.open || request !== recordRequest) {
-          stream.getTracks().forEach((track) => track.stop());
+          releaseMicrophone(stream);
           return;
         }
         const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
@@ -1679,34 +1794,16 @@
           previousAnswer: typedReply.value, liveText: "", recognition: null };
         media.ondataavailable = ({ data }) => { if (data.size) current.chunks.push(data); };
         media.onerror = () => releaseRecording();
-        media.onstop = async () => {
-          clearTimeout(current.timer);
-          const completed = !current.discard && current.recognition && await Promise.race([
-            current.recognitionDone,
-            new Promise(resolve => setTimeout(() => resolve(false), 800)),
-          ]);
-          stream.getTracks().forEach((track) => track.stop());
-          recording = null;
-          const blob = new Blob(current.chunks, { type: media.mimeType || mimeType || "" });
-          if (current.discard || !blob.size) {
-            if (current.discard && activeNote === key) typedReply.value = current.previousAnswer;
-            renderRecorder();
-            if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
-            return;
-          }
-          const previous = noteDrafts.get(key);
-          if (previous) URL.revokeObjectURL(previous.url);
-          const transcript = completed && current.liveIsFinal ? current.liveText : "";
-          noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false, transcript });
-          if (current.liveText && activeNote === key) typedDrafts.set(key, current.liveText);
-          saveNoteDraft(key);
+        media.onstop = () => {
+          releaseMicrophone(stream);
+          finalizeVoiceNote(key, current, new Blob(current.chunks, { type: media.mimeType || mimeType || "" }));
         };
         media.start();
         recording = current;
         recordingStatus = startLiveNoteTranscript(current, key);
         current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
       } catch (_) {
-        stream?.getTracks().forEach((track) => track.stop());
+        releaseMicrophone(stream);
         setRecordStatus("Microphone unavailable. Allow access to record a voice note.", true);
       } finally {
         noteBusy = false;
@@ -1719,7 +1816,7 @@
 
     retryNoteBtn.addEventListener("click", () => saveNoteDraft(activeNote));
 
-    typedReply.addEventListener("input", () => {
+    typedReply.addEventListener(typedReply.dataset.owner === "react" ? "manifest:answer-draft" : "input", () => {
       typedDrafts.set(activeNote, typedReply.value);
       renderRecorder();
     });
@@ -1755,10 +1852,14 @@
     }
 
     function showRoar() {
+      managedTransition?.cancel();
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
-      journeyTransition.hidden = true;
-      roarStage.hidden = false;
+      if (managedPriming) managedPriming.showRoar(true);
+      else {
+        journeyTransition.hidden = true;
+        roarStage.hidden = false;
+      }
       activeNote = "roar_2027";
       prepareNoteEditor();
       noteRecorder.hidden = false;
@@ -1771,6 +1872,11 @@
     async function showJourneyTransition() {
       journalCalendar.hidden = true;
       journalHeading.hidden = true;
+      if (managedTransition) {
+        onboardingModal.scrollTop = 0;
+        if (await managedTransition.run(matchMedia("(prefers-reduced-motion: reduce)").matches)) showRoar();
+        return;
+      }
       journeyTransition.hidden = false;
       journeyQuote.hidden = false;
       journeyYear.hidden = true;
@@ -1794,33 +1900,38 @@
 
     function nextReflection() {
       notePlayback.pause();
-      if (reflectionPage < reflectionPages.length - 1) {
-        return flipJournalPage(() => showReflectionPage(reflectionPage + 1));
+      const index = managedPriming?.getSnapshot().index ?? reflectionPage;
+      if (index < reflectionPages.length - 1) {
+        return flipJournalPage(() => showReflectionPage(index + 1));
       }
       return showJourneyTransition();
     }
 
-    closeOnboardingBtn.addEventListener("click", () => {
-      if (!journalSheet.inert) onboardingModal.close();
-    });
     onboardingModal.addEventListener("cancel", (event) => {
-      if (journalSheet.inert) event.preventDefault();
+      if (!onboardingComplete) event.preventDefault();
     });
     onboardingModal.addEventListener("close", () => {
       ++recordRequest;
       releaseRecording(true);
       notePlayback.pause();
+      if (!onboardingComplete) openSetup();
     });
     window.addEventListener("pagehide", () => {
+      managedTransition?.cancel();
+      managedBoard?.cancel();
+      managedCall?.stop(false);
       ++recordRequest;
       releaseRecording(true);
     });
 
     editOnboardingBtn.addEventListener("click", () => {
       if (isConnected) return;
+      managedCall?.reset();
+      managedBoardCard?.reset();
+      managedBoard?.cancel();
       sessionStorage.removeItem(VISIT_KEY);
       callCompleted = false;
-      onboardingComplete = false;
+      setOnboardingComplete(false);
       voiceCallId = null;
       currentEmail = "";
       currentName = "";
@@ -1832,32 +1943,37 @@
       noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));
       noteDrafts.clear();
       sessionTranscript = [];
-      messagesEl.replaceChildren(emptyState);
+      if (managedVoice) {
+        managedVoice.transcript.reset();
+        messagesEl.replaceChildren(document.getElementById("reactVoiceTranscriptSlot"), emptyState);
+      } else messagesEl.replaceChildren(emptyState);
       emptyState.style.display = "block";
       updateTranscriptScroll(false);
       textInput.value = "";
-      textInput.disabled = true;
-      sendBtn.disabled = true;
       memoryBadge.style.display = "none";
-      callBtn.disabled = false;
-      callLabel.textContent = "Start voice session";
-      callBtn.className = "btn-call";
-      statusText.textContent = "Ready to set an intention";
+      renderHeroControls({ draftDisabled: true, sendDisabled: true, callDisabled: false,
+        callText: "Start voice session", canEnd: false, status: "Ready to set an intention" });
       editOnboardingBtn.hidden = true;
       journalCalendar.hidden = false;
       journalHeading.hidden = true;
-      roarStage.hidden = true;
-      journeyTransition.hidden = true;
+      if (managedPriming) {
+        managedPriming.showRoar(false);
+        managedTransition.cancel();
+      } else {
+        roarStage.hidden = true;
+        journeyTransition.hidden = true;
+      }
       onboardingModal.classList.remove("priming-stage");
       showJournalStep(stepEmail, emailInput);
       openSetup();
     });
 
-    qBackBtn.addEventListener("click", () => {
-      if (noteIsLocked() || journalSheet.inert || reflectionPage === 0) return;
+    function previousReflection() {
+      const index = managedPriming?.getSnapshot().index ?? reflectionPage;
+      if (noteIsLocked() || journalSheet.inert || index === 0) return;
       notePlayback.pause();
-      flipJournalPage(() => showReflectionPage(reflectionPage - 1), true);
-    });
+      flipJournalPage(() => showReflectionPage(index - 1), true);
+    }
 
     function enterPriming() {
       onboardingModal.classList.add("priming-stage");
@@ -1870,7 +1986,21 @@
       }
     }
 
-    emailForm.addEventListener("submit", async (event) => {
+    async function advanceAfterEmail(data) {
+      applyJourneyState(data);
+      await flipJournalPage(() => {
+        onboardingModal.classList.add("priming-stage");
+        journalHeading.hidden = false;
+        return showReflectionPage(0);
+      });
+    }
+
+    if (emailForm.dataset.owner === "react") {
+      emailForm.addEventListener("manifest:journey-started", (event) => {
+        if (!stepEmail.hidden && !journalSheet.inert) advanceAfterEmail(event.detail);
+      });
+      emailForm.dataset.journeyReady = "true";
+    } else emailForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (emailNextBtn.disabled || journalSheet.inert) return;
       const email = emailInput.value.trim().toLowerCase();
@@ -1883,13 +2013,7 @@
           body: JSON.stringify({ email }),
         });
         if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
-        const data = await res.json();
-        applyJourneyState(data);
-        await flipJournalPage(() => {
-          onboardingModal.classList.add("priming-stage");
-          journalHeading.hidden = false;
-          return showReflectionPage(0);
-        });
+        await advanceAfterEmail(await res.json());
       } catch (error) {
         emailError.textContent = error.message;
         emailError.style.display = "block";
@@ -1899,14 +2023,13 @@
       }
     });
 
-    questionnaireForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
+    async function submitReflection() {
       if (journalSheet.inert || noteIsLocked()) return;
       const blank = !typedReply.value.trim();
       const skip = blank && (!Object.hasOwn(journeyNotes, activeNote) || typedAnswerChanged());
       const saved = skip ? await skipCurrentNote() : await saveTypedDraft();
       if (saved && onboardingModal.open) nextReflection();
-    });
+    }
 
     async function skipCurrentNote() {
       const key = activeNote;
@@ -1933,10 +2056,10 @@
     }
 
     function journeyVoiceMode() {
-      return Object.hasOwn(typedAnswers, "roar_2027") ? "listen" : "voice";
+      return "voice";
     }
 
-    roarContinueBtn.addEventListener("click", async () => {
+    async function continueToHero() {
       if (!roarCanContinue()) return;
       let playbackContext;
       if (typedAnswerChanged()) {
@@ -1954,20 +2077,51 @@
         playbackContext?.close().catch(() => {});
         return;
       }
-      onboardingComplete = true;
-      saveVisitState({ callCompleted: false, transcript: [], boardData: null, miroBoardUrl: null, miroStatus: null });
+      setOnboardingComplete(true);
+      saveVisitState({ callCompleted: false, transcript: [], completedCallId: null });
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
-    });
+    }
+
+    if (managedPriming) managedPriming.bind({ back: previousReflection, next: submitReflection, continueToHero });
+    else {
+      qBackBtn.addEventListener("click", previousReflection);
+      questionnaireForm.addEventListener("submit", event => {
+        event.preventDefault();
+        submitReflection();
+      });
+      roarContinueBtn.addEventListener("click", continueToHero);
+    }
 
     async function initializeJourney() {
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const verificationToken = fragment.get("verify");
+      let verificationFailed = false;
+      if (verificationToken) {
+        history.replaceState(null, "", location.pathname + location.search);
+        try {
+          const confirmed = await fetch("/api/journey/email-verification/confirm", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: verificationToken }),
+          });
+          verificationFailed = !confirmed.ok;
+        } catch (_) {
+          verificationFailed = true;
+        }
+      }
       try {
         const res = await fetch("/api/journey", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           applyJourneyState(data);
+          if (verificationFailed) {
+            emailVerificationStatus.hidden = false;
+            emailVerificationStatus.textContent = "This link could not be verified. Request a new one.";
+          }
           if (journeyNotes.roar_2027) restoreVisitState();
           if (!onboardingComplete) enterPriming();
+          const boardId = new URLSearchParams(location.search).get("board");
+          if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
         }
       } catch (_) {
         // Keep the single email entry available when the status check is offline.
@@ -1997,6 +2151,11 @@
     function addSystemMsg(text) {
       const follow = isNearTranscriptBottom();
       hideEmpty();
+      if (managedVoice) {
+        managedVoice.transcript.append("system", text, false, follow);
+        activeBubble = { role: null, el: null };
+        return;
+      }
       const div = document.createElement("div");
       div.className = "msg system";
       div.textContent = text;
@@ -2012,6 +2171,11 @@
       } else {
         sessionTranscript.push({ role, text });
         callTurnCount++;
+      }
+      if (managedVoice) {
+        managedVoice.transcript.append(role, text, activeBubble.role === role, follow);
+        activeBubble = { role, el: null };
+        return;
       }
       if (activeBubble.role === role && activeBubble.el) {
         activeBubble.el.textContent += text;
@@ -2040,10 +2204,50 @@
       return hasContent && !placeholder.test(detail) && !legacyOpenDetail.test(detail) ? detail : "";
     }
 
+    function renderBoardTakeaways(board) {
+      const title = visibleBoardDetail(board.character_name);
+      const vision = visibleBoardDetail(board.movie_scene);
+      const firstStep = visibleBoardDetail(board.facets?.unknowns_and_edges);
+      const recommendations = (board.recommendations || []).flatMap((resource) => {
+        try {
+          if (new URL(resource.url).protocol !== "https:") return [];
+          return [`<li><a href="${escapeBoardText(resource.url)}" target="_blank" rel="noopener noreferrer">${escapeBoardText(resource.title)}</a>
+            <p>${escapeBoardText(resource.start)} ${escapeBoardText(resource.access)}</p></li>`];
+        } catch (_) {
+          return [];
+        }
+      });
+      return `<section class="board-mirror" aria-label="Your 2027 reflection">
+        <h3>${escapeBoardText(title || "Your 2027 reflection")}</h3>
+        ${title && !board.editorial?.identity_confirmed ? '<p>Suggested future identity</p>' : ""}
+        ${vision ? `<p>${escapeBoardText(vision)}</p>` : ""}
+        ${firstStep ? `<p><strong>My first step</strong> ${escapeBoardText(firstStep)}</p>` : ""}
+        <div class="board-grid">
+          <details class="board-facet"><summary>Voice Coach</summary><p>Currently unavailable.</p></details>
+          <details class="board-facet"><summary>Recommendations</summary>
+            ${recommendations.length ? `<ul>${recommendations.join("")}</ul>` : '<p>No verified resources match this vision yet.</p>'}
+          </details>
+          <details class="board-facet"><summary>Daily Practice</summary><p>Currently unavailable.</p></details>
+        </div>
+      </section>`;
+    }
+
     function renderBoardCardFromData(b, miroUrl, targetCard = null, miroStatus = null) {
       const follow = isNearTranscriptBottom();
       const card = targetCard || document.createElement("div");
       card.className = "board-card";
+      if (managedBoardCard) {
+        if (!targetCard) messagesEl.appendChild(card);
+        managedBoardCard.show(card, b || {}, miroUrl, miroStatus);
+        requestAnimationFrame(() => updateTranscriptScroll(follow));
+        return;
+      }
+      if (b?.generation_mode === "privacy_hold") {
+        card.textContent = "Your board is on hold because we could not safely apply a privacy request.";
+        if (!targetCard) messagesEl.appendChild(card);
+        updateTranscriptScroll(follow);
+        return;
+      }
       const f = (b && b.facets) || {};
       const scene = visibleBoardDetail(b?.movie_scene);
       const grounding = visibleBoardDetail(b?.grounding_story);
@@ -2068,15 +2272,18 @@
       } else {
         const message = miroStatus?.error
           ? "Miro publishing failed. Your board preview is still available."
-          : "Board preview ready. Miro publishing requires a server connection.";
+          : "Your private board preview is ready.";
         linkHtml = `<p style="font-size:0.78rem;color:var(--muted);margin:6px 0;">${message}</p>`;
       }
       card.innerHTML = `
+        ${renderBoardTakeaways(b || {})}
         <h3>✨ ${escapeBoardText(b?.user_name || "Your")}'s 2027 Vision Board</h3>
         ${b?.character_name ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Future Self</strong> ${escapeBoardText(b.character_name)}</p>` : ""}
         ${b?.affirmation ? `<p style="font-size:0.87rem;"><em>${escapeBoardText(b.affirmation)}</em></p>` : ""}
         ${scene ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Scene:</strong> ${escapeBoardText(scene)}</p>` : ""}
         ${grounding ? `<p style="font-size:0.82rem;color:#334155;margin-top:4px;"><strong>Grounding:</strong> ${escapeBoardText(grounding)}</p>` : ""}
+        ${b?.editorial?.ritual ? `<p><strong>My daily ritual</strong> ${escapeBoardText(b.editorial.ritual)}</p>` : ""}
+        ${b?.editorial?.gift ? `<p><strong>The gift of 2026</strong> ${escapeBoardText(b.editorial.gift)}</p>` : ""}
         ${linkHtml}
         ${facetsHtml ? `<div class="board-grid">${facetsHtml}</div>` : ""}
       `;
@@ -2086,6 +2293,62 @@
       updateTranscriptScroll(follow);
     }
 
+    function addPrivateBoardPhotos(card, boardId, data) {
+      if (managedBoardCard) {
+        managedBoardCard.photos(card, boardId, data);
+        return;
+      }
+      for (const kind of data.photos || []) {
+        if (kind !== "scene" && kind !== "avatar") continue;
+        const photo = document.createElement("img");
+        photo.src = "/api/board/jobs/" + encodeURIComponent(boardId) + "/photos/" + kind;
+        photo.alt = kind === "scene" ? "An imagined setting for your vision" : "An imagined, non-identifiable future self";
+        photo.loading = "lazy";
+        photo.style.cssText = "display:block;width:100%;height:auto;margin-top:12px;border-radius:12px";
+        card.appendChild(photo);
+      }
+      if (data.photo_errors?.length) {
+        const status = document.createElement("p");
+        status.textContent = "Some photographs are currently unavailable.";
+        card.appendChild(status);
+      }
+    }
+
+    async function openPrivateBoard(boardId) {
+      const res = await fetch("/api/board/jobs/" + encodeURIComponent(boardId), { cache: "no-store" });
+      if (!res.ok) {
+        addSystemMsg("Open this link in the browser where you started your reflection.");
+        return;
+      }
+      const data = await res.json();
+      if (data.status !== "ready") {
+        addSystemMsg(data.status === "failed" ? "The board could not be prepared." : "Your vision board is still being prepared.");
+        return;
+      }
+      const card = document.createElement("div");
+      card.className = "board-card";
+      messagesEl.appendChild(card);
+      renderBoardCardFromData(data.board_data, null, card);
+      addPrivateBoardPhotos(card, boardId, data);
+      if (["failed", "bounced"].includes(data.delivery_status)) {
+        const resend = document.createElement("button");
+        resend.type = "button";
+        resend.textContent = "Retry email delivery";
+        resend.addEventListener("click", async () => {
+          resend.disabled = true;
+          try {
+            const sent = await fetch("/api/board/jobs/" + encodeURIComponent(boardId) + "/resend", { method: "POST" });
+            resend.textContent = sent.ok ? "Email retry requested" : "Email retry is unavailable";
+          } catch (_) {
+            resend.disabled = false;
+          }
+        });
+        card.appendChild(resend);
+      }
+      hideEmpty();
+      updateTranscriptScroll(true);
+    }
+
     async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || currentName;
       if (!userId) return;
@@ -2093,30 +2356,48 @@
 
       const card = document.createElement("div");
       card.className = "board-card";
-      card.innerHTML = `<h3>✨ Creating your 2027 Vision Board...</h3><p style="font-size:0.83rem;color:var(--muted);">Personalizing the colors, goal cards, scene, and avatar from what you shared.</p>`;
+      card.innerHTML = `<h3>Creating your 2027 Vision Board…</h3><p style="font-size:0.83rem;color:var(--muted);">Preparing your private preview from what you shared.</p>`;
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
 
       try {
-        const res = await fetch("/api/board/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: currentEmail || null,
-            user_name: currentName || null,
-            transcript,
-            call_id: completedCallId || null,
-          }),
-        });
-        if (!res.ok) throw new Error("Board generation failed");
-        const data = await res.json();
+        let data;
+        if (managedBoard) data = await managedBoard.generate(completedCallId || null);
+        else {
+          const res = await fetch("/api/board/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ call_id: completedCallId || null }),
+          });
+          if (!res.ok) throw new Error("Board generation failed");
+          data = await res.json();
+          if (res.status === 202) {
+            const statusUrl = "/api/board/jobs/" + encodeURIComponent(completedCallId);
+            for (let check = 0; check < 90 && !["ready", "failed"].includes(data.status); check++) {
+              if (sessionTranscript !== transcript || !callCompleted) return;
+              await new Promise(resolve => setTimeout(resolve, 2000));
+              const status = await fetch(statusUrl, { cache: "no-store" });
+              if (status.ok) data = await status.json();
+            }
+            if (data.status === "failed") throw new Error("Board generation failed");
+            if (data.status !== "ready") data = null;
+          }
+        }
         if (sessionTranscript !== transcript || !callCompleted) return;
+        if (!data) {
+          const link = document.createElement("a");
+          link.href = "/?board=" + encodeURIComponent(completedCallId);
+          link.textContent = "Check your private board";
+          card.replaceChildren(link);
+          return;
+        }
         const b = data.board_data || {};
         const miroStatus = { images: data.miro_images_added, error: data.miro_error };
         renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
-        saveVisitState({ boardData: b, miroBoardUrl: data.miro_board_url || null, miroStatus });
+        if (completedCallId) addPrivateBoardPhotos(card, completedCallId, data);
       } catch (err) {
+        if (err?.name === "AbortError" || sessionTranscript !== transcript || !callCompleted) return;
         const follow = isNearTranscriptBottom();
         card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
         updateTranscriptScroll(follow);
@@ -2133,21 +2414,25 @@
     function setOrbSpeaking(speaking, level = 0) {
       if (speaking) {
         awaitingGreeting = false;
-        orb.classList.add("speaking");
-        statusText.textContent = "Hero is Speaking";
+        if (!managedOrb) orb.classList.add("speaking");
+        renderHeroControls({ status: "Hero is Speaking" });
       } else {
-        orb.classList.remove("speaking");
+        if (!managedOrb) orb.classList.remove("speaking");
         if (voiceReconnecting) {
-          statusText.textContent = "Reconnecting Hero…";
+          renderHeroControls({ status: "Reconnecting Hero…" });
         } else if (awaitingGreeting) {
-          statusText.textContent = "Hero is greeting…";
+          renderHeroControls({ status: "Hero is greeting…" });
         } else if (heroTurnInProgress || heroPlaybackPending) {
-          statusText.textContent = sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking";
+          renderHeroControls({ status: sessionMode === "text" ? "Hero is replying…" : "Hero is Speaking" });
         } else {
-          statusText.textContent = isConnected
+          renderHeroControls({ status: isConnected
             ? (sessionMode !== "voice" ? "Chat is live" : (isMuted ? "Mic Muted" : "Listening"))
-            : "Ready to set an intention";
+            : "Ready to set an intention" });
         }
+      }
+      if (managedOrb) {
+        managedOrb.render(speaking, level);
+        return;
       }
       const scale = 1 + Math.min(level * 0.28, 0.2);
       orb.style.transform = `scale(${scale.toFixed(3)})`;
@@ -2157,25 +2442,54 @@
       updateWave(level);
     }
 
-    function stopPlayback() {
+    function stopPlayback(measureBargeIn = false) {
       isHeroSpeaking = false;
       heroTurnInProgress = false;
       heroPlaybackPending = false;
       playbackRevision++;
-      if (playerNode) {
-        playerNode.port.postMessage({ type: "clear" });
+      playbackReceipt = null;
+      if (managedVoice) managedVoice.playback.clear(measureBargeIn);
+      else if (playerNode) {
+        playerNode.port.postMessage({ type: "clear", measureBargeIn });
       }
       setOrbSpeaking(false, 0);
     }
 
-    async function initPlayer(playbackContext) {
+    function reportPlaybackMetric(metric, frame, input) {
+      if (!playCtx || !input || typeof playCtx.getOutputTimestamp !== "function") return;
+      const output = playCtx.getOutputTimestamp();
+      if (!output.performanceTime) return;
+      const outputAt = output.performanceTime + (frame / playCtx.sampleRate - output.contextTime) * 1000;
+      if (outputAt < input.at) return;
+      const reference = input.firstFrameAt ?? input.signalAt;
+      window.dispatchEvent(new CustomEvent("manifest:voice-metric", {
+        detail: {
+          metric,
+          duration_ms: Math.round(outputAt - input.at),
+          input: input.kind,
+          clock: "audio_output_timestamp",
+          ...(reference === undefined ? {} : {
+            input_to_reference_ms: Math.round(reference - input.at),
+            reference_to_output_ms: Math.round(outputAt - reference),
+            reference: input.firstFrameAt === undefined ? "server_interruption_received" : "first_audio_frame_received",
+          }),
+        },
+      }));
+    }
+
+    async function initPlayer(playbackContext, signal) {
       playCtx = playbackContext || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      if (managedVoice) {
+        await managedVoice.playback.open(playCtx, signal, measurePlayback, receivePlaybackMessage);
+        return;
+      }
       if (playCtx.state === "suspended") {
         await playCtx.resume();
       }
+      signal.throwIfAborted();
       const playerCode = `
         class PcmPlayer extends AudioWorkletProcessor {
-          constructor() {
+          constructor(options) {
             super();
             this._cap = 24000 * 30; // 30s ring buffer at 24kHz
             this._ring = new Float32Array(this._cap);
@@ -2190,6 +2504,8 @@
             this._drainRevision = null;
             this._ratio = 24000 / sampleRate;
             this._phase = 0;
+            this._measure = Boolean(options.processorOptions?.measurePlayback);
+            this._lastAudibleFrame = null;
 
             this.port.onmessage = (e) => {
               if (e.data && e.data.type === "flush") {
@@ -2198,6 +2514,10 @@
                 return;
               }
               if (e.data && e.data.type === "clear") {
+                if (this._measure && this._lastAudibleFrame !== null) {
+                  this.port.postMessage({ quiet: true, cutFrame: e.data.measureBargeIn ? this._lastAudibleFrame : null });
+                  this._lastAudibleFrame = null;
+                }
                 this._r = 0;
                 this._w = 0;
                 this._count = 0;
@@ -2242,6 +2562,10 @@
             }
 
             if (this._count === 0) {
+              if (this._measure && this._lastAudibleFrame !== null) {
+                this.port.postMessage({ quiet: true });
+                this._lastAudibleFrame = null;
+              }
               out.fill(0);
               this._prebufWait = 0;
               if (this._wasPlaying) {
@@ -2271,6 +2595,12 @@
                 const s = this._ring[this._r];
                 out[i] = s;
                 sumSq += s * s;
+                if (this._measure && Math.abs(s) >= 0.001) {
+                  if (this._lastAudibleFrame === null) {
+                    this.port.postMessage({ firstAudibleFrame: currentFrame + i });
+                  }
+                  this._lastAudibleFrame = currentFrame + i + 1;
+                }
                 if (Math.abs(this._ratio - 1) < 0.01) {
                   this._r = (this._r + 1) % this._cap;
                   this._count--;
@@ -2298,20 +2628,54 @@
         registerProcessor("pcm-player", PcmPlayer);
       `;
       const blobUrl = URL.createObjectURL(new Blob([playerCode], { type: "application/javascript" }));
-      await playCtx.audioWorklet.addModule(blobUrl);
-      URL.revokeObjectURL(blobUrl);
+      try {
+        await playCtx.audioWorklet.addModule(blobUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+      signal.throwIfAborted();
 
-      playerNode = new AudioWorkletNode(playCtx, "pcm-player");
-      playerNode.port.onmessage = (e) => {
-        const { playing, rms, drained } = e.data;
-        if (drained === playbackRevision) heroPlaybackPending = false;
-        isHeroSpeaking = playing;
-        setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
-      };
+      playerNode = new AudioWorkletNode(playCtx, "pcm-player", { processorOptions: { measurePlayback } });
+      playerNode.port.onmessage = (e) => receivePlaybackMessage(e.data);
       playerNode.connect(playCtx.destination);
     }
 
+    function receivePlaybackMessage(data) {
+        const { playing, rms, drained, firstAudibleFrame, quiet, cutFrame } = data;
+        if (firstAudibleFrame !== undefined) {
+          reportPlaybackMetric("first_audible_response", firstAudibleFrame, pendingVoiceInput);
+          pendingVoiceInput = null;
+          playbackAudible = true;
+          return;
+        }
+        if (quiet) {
+          if (cutFrame !== null && cutFrame !== undefined && bargeInputAt !== null) {
+            reportPlaybackMetric("audible_barge_in", cutFrame, {
+              kind: "mic_activity", at: bargeInputAt, signalAt: interruptionSignalAt ?? undefined,
+            });
+          }
+          playbackAudible = false;
+          bargeInputAt = null;
+          interruptionSignalAt = null;
+          return;
+        }
+        if (drained === playbackRevision) {
+          heroPlaybackPending = false;
+          if (playbackReceipt?.revision === drained && ws === playbackReceipt.socket
+              && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "playback_drained", turn_id: playbackReceipt.turnId }));
+            playbackReceipt = null;
+          }
+        }
+        isHeroSpeaking = playing;
+        setOrbSpeaking(playing, playing ? rms * 3.2 : 0);
+    }
+
     function playPcm24k(arrayBuffer) {
+      if (managedVoice) {
+        managedVoice.playback.enqueue(arrayBuffer);
+        return;
+      }
       if (!playerNode) return;
       if (playCtx && playCtx.state === "suspended") {
         playCtx.resume();
@@ -2326,15 +2690,75 @@
       playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
     }
 
-    async function startMicCapture(isCurrent = () => true) {
-      const stream = await navigator.mediaDevices.getUserMedia({
+    function sendMicFrame({ buffer, rms }) {
+      if (!isConnected || isMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
+      // Gemini needs mic audio during playback to detect natural interruptions.
+      if (ws.bufferedAmount > 64000) return;
+      if (!isHeroSpeaking && rms >= 0.012) setOrbSpeaking(false, rms * 4.0);
+      if (measurePlayback && rms >= 0.012) {
+        const at = performance.now();
+        pendingVoiceInput = { kind: "last_voiced_mic_block", at };
+        if (playbackAudible) bargeInputAt ??= at;
+      }
+      ws.send(buffer);
+    }
+
+    function microphoneDisconnected() {
+      isMuted = true;
+      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "audio_stream_end" }));
+      sessionMode = "listen";
+      renderHeroControls({ muteDisabled: true, muteText: "Mute" });
+      setOrbSpeaking(isHeroSpeaking);
+      addSystemMsg("Microphone disconnected. You can continue typing.");
+    }
+
+    async function startMicCapture(signal) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (managedVoice) {
+        await managedVoice.callCapture.open(Audio, signal, sendMicFrame, microphoneDisconnected);
+        return;
+      }
+      const stream = await captureMicrophone({
         audio: {
           channelCount: 1,
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
-      });
+      }, signal);
+      if (signal.aborted) {
+        releaseMicrophone(stream);
+        signal.throwIfAborted();
+      }
+      micStream = stream;
+
+      captureCtx = new Audio({ sampleRate: 16000 });
+      if (captureCtx.state === "suspended") {
+        await captureCtx.resume();
+      }
+      signal.throwIfAborted();
+      for (const track of stream.getAudioTracks()) {
+        track.addEventListener("ended", () => {
+          if (micStream !== stream || !isConnected) return;
+          releaseMicrophone(stream);
+          micStream = null;
+          if (workletNode) {
+            workletNode.disconnect();
+            workletNode = null;
+          }
+          if (captureCtx) {
+            captureCtx.close().catch(() => {});
+            captureCtx = null;
+          }
+          microphoneDisconnected();
+        }, { once: true });
+      }
+      const source = captureCtx.createMediaStreamSource(micStream);
+
+      const highPass = captureCtx.createBiquadFilter();
+      highPass.type = "highpass";
+      highPass.frequency.value = 80;
+      highPass.Q.value = 0.7;
 
       const workletCode = `
         class PcmProcessor extends AudioWorkletProcessor {
@@ -2390,53 +2814,28 @@
         registerProcessor("pcm-processor", PcmProcessor);
       `;
 
-      let context;
+      const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
       try {
-        if (!isCurrent()) return false;
-        context = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-        if (context.state === "suspended") await context.resume();
-        const blobUrl = URL.createObjectURL(new Blob([workletCode], { type: "application/javascript" }));
-        try {
-          await context.audioWorklet.addModule(blobUrl);
-        } finally {
-          URL.revokeObjectURL(blobUrl);
-        }
-        if (!isCurrent()) return false;
-        const source = context.createMediaStreamSource(stream);
-        const highPass = context.createBiquadFilter();
-        highPass.type = "highpass";
-        highPass.frequency.value = 80;
-        highPass.Q.value = 0.7;
-        const node = new AudioWorkletNode(context, "pcm-processor");
-        source.connect(highPass);
-        highPass.connect(node);
-        node.connect(context.destination);
-        micStream = stream;
-        captureCtx = context;
-        workletNode = node;
+        await captureCtx.audioWorklet.addModule(blobUrl);
       } finally {
-        if (micStream !== stream) {
-          stream.getTracks().forEach(track => track.stop());
-          context?.close().catch(() => {});
-        }
+        URL.revokeObjectURL(blobUrl);
       }
-      workletNode.port.onmessage = (event) => {
-        if (!isConnected || isMuted || awaitingGreeting || !ws || ws.readyState !== WebSocket.OPEN) return;
-        const { buffer, rms } = event.data;
+      signal.throwIfAborted();
 
-        // Keep mic echo, overlap, and ambient silence out so phantom transcriptions don't trigger.
-        if (heroTurnInProgress || heroPlaybackPending || rms < 0.012) return;
-
-        setOrbSpeaking(false, rms * 4.0);
-        ws.send(buffer);
-      };
+      workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
+      workletNode.port.onmessage = (event) => sendMicFrame(event.data);
 
       return true;
     }
 
     function stopCall(fromUser = true) {
       const completedCallId = voiceCallId;
+      pendingCallStart?.abort();
+      pendingCallStart = null;
+      managedVoice?.recovery.cancel();
       clearTimeout(reconnectTimer);
+      clearTimeout(responseTimer);
+      responseTimer = null;
       clearTimeout(wrapUpTimer);
       clearTimeout(callEndTimer);
       reconnectTimer = null;
@@ -2450,6 +2849,9 @@
       awaitingGreeting = false;
       voiceReconnecting = false;
       stopPlayback();
+      pendingVoiceInput = null;
+      bargeInputAt = null;
+      interruptionSignalAt = null;
 
       if (workletNode) {
         try { workletNode.disconnect(); } catch (_) {}
@@ -2463,12 +2865,16 @@
         try { playerNode.disconnect(); } catch (_) {}
         playerNode = null;
       }
-      if (playCtx) {
+      if (managedVoice) {
+        managedVoice.callCapture.close();
+        managedVoice.playback.close();
+        playCtx = null;
+      } else if (playCtx) {
         try { playCtx.close(); } catch (_) {}
         playCtx = null;
       }
       if (micStream) {
-        micStream.getTracks().forEach((t) => t.stop());
+        releaseMicrophone(micStream);
         micStream = null;
       }
       if (ws) {
@@ -2479,27 +2885,18 @@
         ws = null;
       }
 
-      callBtn.disabled = false;
-      callLabel.textContent = voiceCallId && voiceWasReady ? "Resume session" : "Start voice session";
-      callBtn.className = "btn-call";
-      muteBtn.disabled = true;
       isMuted = false;
-      muteLabel.textContent = "Mute";
       quickPrompts.style.display = "none";
-      textInput.disabled = callCompleted;
-      sendBtn.disabled = callCompleted;
-      voiceSelect.disabled = Boolean(voiceCallId && voiceWasReady);
-      statusPill.classList.remove("live");
+      renderHeroControls({ callDisabled: false, callText: voiceCallId && voiceWasReady ? "Resume session" : "Start voice session",
+        canEnd: false, muteDisabled: true, muteText: "Mute", draftDisabled: callCompleted,
+        sendDisabled: callCompleted, voiceDisabled: Boolean(voiceCallId && voiceWasReady), live: false });
       setOrbSpeaking(false, 0);
       if (fromUser && !callCompleted && (sessionTranscript.length >= 2 || (voiceWasReady && onboardingComplete))) {
         callCompleted = true;
-        callBtn.disabled = true;
-        textInput.disabled = true;
-        sendBtn.disabled = true;
-        callLabel.textContent = "Session complete";
-        statusText.textContent = "Session Complete";
+        renderHeroControls({ callDisabled: true, draftDisabled: true, sendDisabled: true,
+          callText: "Session complete", status: "Session Complete" });
         editOnboardingBtn.hidden = false;
-        saveVisitState({ callCompleted: true });
+        saveVisitState({ callCompleted: true, completedCallId });
         renderManifestationBoard(completedCallId);
       }
     }
@@ -2517,21 +2914,44 @@
       callEndTimer = setTimeout(() => stopCall(), Math.max(0, remaining));
     }
 
-    function voiceHistorySnapshot() {
-      let remaining = 64000;
-      const snapshot = [];
-      for (let i = sessionTranscript.length - 1; i >= 0 && snapshot.length < 200 && remaining; i--) {
-        const turn = sessionTranscript[i];
-        const text = turn.text.slice(-remaining);
-        snapshot.push({ role: turn.role, text });
-        remaining -= text.length;
+    function expectVoiceResponse(socket) {
+      const onMissing = () => {
+        if (ws !== socket) return;
+        stopCall(false);
+        addSystemMsg("HERO hasn't replied yet. Resume the session to try again.");
+      };
+      if (managedVoice) managedVoice.recovery.expectReply(onMissing);
+      else {
+        clearTimeout(responseTimer);
+        responseTimer = setTimeout(onMissing, 20000);
       }
-      return snapshot.reverse();
+    }
+
+    function receivedVoiceResponse() {
+      managedVoice?.recovery.responseReceived();
+      clearTimeout(responseTimer);
+      responseTimer = null;
+    }
+
+    function retryVoiceConnection(socket) {
+      if (userEndedCall) return false;
+      const reopen = () => {
+        if (ws === socket && !userEndedCall) connectWebSocket();
+      };
+      if (managedVoice) return managedVoice.recovery.reconnect(reopen);
+      if (reconnectAttempts >= 5) return false;
+      const delay = 1000 * 2 ** reconnectAttempts++ + Math.random() * 500;
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        reopen();
+      }, delay);
+      return true;
     }
 
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      const socket = new WebSocket(`${proto}//${location.host}/ws/voice`);
+      const endpoint = `${proto}//${location.host}/ws/voice`;
+      const socket = managedVoice ? managedVoice.openSocket(endpoint) : new WebSocket(endpoint);
       const attempt = ++voiceSocketAttempt;
       const resuming = voiceWasReady;
       ws = socket;
@@ -2546,7 +2966,6 @@
           ...(resuming ? {
             resume: true,
             awaiting_reply: awaitingReply,
-            transcript: voiceHistorySnapshot(),
           } : {}),
         }));
       };
@@ -2555,9 +2974,13 @@
         if (ws !== socket) return;
         if (event.data instanceof ArrayBuffer) {
           if (event.data.byteLength) {
+            receivedVoiceResponse();
+            if (measurePlayback && pendingVoiceInput && pendingVoiceInput.firstFrameAt === undefined) {
+              pendingVoiceInput.firstFrameAt = performance.now();
+            }
             receivedReplyAudio = true;
             heroTurnInProgress = true;
-            heroPlaybackPending = Boolean(playerNode);
+            heroPlaybackPending = managedVoice ? managedVoice.playback.ready : Boolean(playerNode);
             playbackRevision++;
           }
           playPcm24k(event.data);
@@ -2570,37 +2993,45 @@
           awaitingGreeting = !msg.resumed;
           voiceReconnecting = false;
           reconnectAttempts = 0;
-          callBtn.disabled = false;
-          callLabel.textContent = "End session";
-          callBtn.className = "btn-end";
-          muteBtn.disabled = false;
-          muteLabel.textContent = sessionMode === "voice" ? (isMuted ? "Unmute" : "Mute") : "Enable mic";
-          textInput.disabled = false;
-          sendBtn.disabled = sendDraftOnReady && awaitingGreeting;
+          managedVoice?.recovery.connected();
+          renderHeroControls({ callDisabled: false, callText: "End session", canEnd: true,
+            muteDisabled: sessionMode !== "voice", draftDisabled: false, sendDisabled: sendDraftOnReady && awaitingGreeting,
+            voiceDisabled: true, live: true });
           if (!sendDraftOnReady && sessionTranscript.length <= 1) {
             const follow = isNearTranscriptBottom();
             quickPrompts.style.display = "flex";
             updateTranscriptScroll(follow);
           }
-          voiceSelect.disabled = true;
-          statusPill.classList.add("live");
           setOrbSpeaking(false);
-          scheduleCallClose(socket);
+          if (!msg.server_timed) scheduleCallClose(socket);
+          if (!msg.resumed || awaitingReply) expectVoiceResponse(socket);
           if (sendDraftOnReady && !awaitingGreeting) sendInitialDraft();
+        } else if (msg.type === "call_expired") {
+          if (msg.completed) {
+            voiceCallId = null;
+            voiceWasReady = false;
+            stopCall(false);
+          } else {
+            stopCall(true);
+          }
         } else if (msg.type === "transcript") {
-          if (msg.role === "user") {
+          if (msg.role === "user" && !msg.translated) {
             awaitingReply = true;
             receivedReplyAudio = false;
+            receivedReplyText = false;
           } else if (msg.role === "hero") {
+            receivedVoiceResponse();
+            receivedReplyText ||= Boolean(msg.text?.trim());
             heroTurnInProgress = true;
             if (sessionMode === "text") setOrbSpeaking(false);
           }
           appendTranscript(msg.role, msg.text);
         } else if (msg.type === "replace_user_transcript") {
           const follow = isNearTranscriptBottom();
-          const userMsgs = messagesEl.querySelectorAll(".msg.user");
-          if (userMsgs.length > 0) {
-            userMsgs[userMsgs.length - 1].textContent = msg.text;
+          if (managedVoice) managedVoice.transcript.replaceLastUser(msg.text, follow);
+          else {
+            const userMsgs = messagesEl.querySelectorAll(".msg.user");
+            if (userMsgs.length > 0) userMsgs[userMsgs.length - 1].textContent = msg.text;
           }
           for (let i = sessionTranscript.length - 1; i >= 0; i--) {
             if (sessionTranscript[i].role === "user") {
@@ -2608,18 +3039,25 @@
               break;
             }
           }
-          updateTranscriptScroll(follow);
+          if (!managedVoice) updateTranscriptScroll(follow);
         } else if (msg.type === "interrupted") {
           receivedReplyAudio = false;
-          stopPlayback();
+          receivedReplyText = false;
+          if (measurePlayback && bargeInputAt !== null) interruptionSignalAt = performance.now();
+          stopPlayback(true);
           activeBubble = { role: null, el: null };
         } else if (msg.type === "turn_complete") {
-          if (receivedReplyAudio || heroPlaybackPending) awaitingReply = false;
+          if (receivedReplyAudio || receivedReplyText || heroPlaybackPending) awaitingReply = false;
           receivedReplyAudio = false;
+          receivedReplyText = false;
           heroTurnInProgress = false;
           activeBubble = { role: null, el: null };
-          if (playerNode && heroPlaybackPending) {
-            playerNode.port.postMessage({ type: "flush", revision: playbackRevision });
+          if (heroPlaybackPending) {
+            if (typeof msg.playback_turn_id === "string") {
+              playbackReceipt = { revision: playbackRevision, turnId: msg.playback_turn_id, socket };
+            }
+            if (managedVoice) managedVoice.playback.flush(playbackRevision);
+            else playerNode?.port.postMessage({ type: "flush", revision: playbackRevision });
           }
           awaitingGreeting = false;
           setOrbSpeaking(isHeroSpeaking);
@@ -2642,21 +3080,16 @@
 
       socket.onclose = () => {
         if (ws !== socket) return;
-        if (!userEndedCall && reconnectAttempts < 5) {
-          reconnectAttempts++;
+        receivedVoiceResponse();
+        if (retryVoiceConnection(socket)) {
           isConnected = false;
           awaitingGreeting = false;
           receivedReplyAudio = false;
+          receivedReplyText = false;
           voiceReconnecting = true;
           activeBubble = { role: null, el: null };
-          textInput.disabled = true;
-          sendBtn.disabled = true;
+          renderHeroControls({ draftDisabled: true, sendDisabled: true });
           stopPlayback();
-          const delay = 1000 * 2 ** (reconnectAttempts - 1) + Math.random() * 500;
-          reconnectTimer = setTimeout(() => {
-            reconnectTimer = null;
-            if (ws === socket && !userEndedCall) connectWebSocket();
-          }, delay);
           return;
         }
         if (!userEndedCall) {
@@ -2673,10 +3106,20 @@
     }
 
     async function startCall(mode = "voice", sendDraft = mode === "text", playbackContext) {
+      if (!onboardingComplete) {
+        openSetup();
+        return;
+      }
+      if (managedCall) {
+        await managedCall.start(mode, playbackContext);
+        return;
+      }
+      if (pendingCallStart || ws) return;
       sessionMode = mode;
       sendDraftOnReady = sendDraft;
       userEndedCall = false;
       reconnectAttempts = 0;
+      managedVoice?.recovery.reset();
       if (!voiceCallId || !voiceWasReady) {
         voiceCallId = crypto.randomUUID();
         callDeadline = 0;
@@ -2684,23 +3127,26 @@
         voiceWasReady = false;
         awaitingReply = false;
         receivedReplyAudio = false;
+        receivedReplyText = false;
         sessionTranscript = [];
         activeBubble = { role: null, el: null };
         callTurnCount = 0;
       }
-      callBtn.disabled = true;
-      sendBtn.disabled = true;
-      statusText.textContent = "Connecting…";
+      renderHeroControls({ callDisabled: true, sendDisabled: true, status: "Connecting…" });
 
       if (mode === "text") {
         connectWebSocket();
         return;
       }
 
+      const startup = new AbortController();
+      pendingCallStart = startup;
       try {
-        await initPlayer(playbackContext);
-        if (mode === "voice") await startMicCapture();
+        await initPlayer(playbackContext, startup.signal);
+        if (mode === "voice") await startMicCapture(startup.signal);
+        startup.signal.throwIfAborted();
       } catch (err) {
+        if (startup.signal.aborted) return;
         if (mode === "listen") {
           addSystemMsg("Audio playback is unavailable. You can continue in chat.");
           connectWebSocket();
@@ -2708,51 +3154,37 @@
         }
         stopCall(false);
         addSystemMsg("Microphone unavailable. You can still type a message to start a chat.");
-        callBtn.disabled = false;
-        statusText.textContent = "Mic Error";
+        renderHeroControls({ callDisabled: false, status: "Mic Error" });
         return;
+      } finally {
+        if (pendingCallStart === startup) pendingCallStart = null;
       }
 
       connectWebSocket();
     }
 
-    callBtn.addEventListener("click", () => {
+    function toggleCall() {
       if (ws) stopCall();
       else if (!onboardingComplete) openSetup();
       else if (!callCompleted) startCall(voiceCallId && voiceWasReady ? sessionMode : journeyVoiceMode(), false);
-    });
+    }
 
-    initializeJourney();
-
-    muteBtn.addEventListener("click", async () => {
-      if (sessionMode !== "voice") {
-        const call = voiceCallId;
-        const isCurrent = () => voiceCallId === call && isConnected;
-        muteBtn.disabled = true;
-        try {
-          if (await startMicCapture(isCurrent)) {
-            sessionMode = "voice";
-            muteLabel.textContent = "Mute";
-            setOrbSpeaking(isHeroSpeaking);
-          }
-        } catch (_) {
-          if (isCurrent()) addSystemMsg("Microphone unavailable. You can still type a message.");
-        } finally {
-          if (isCurrent()) muteBtn.disabled = false;
-        }
-        return;
-      }
+    function toggleMute() {
       isMuted = !isMuted;
       if (isMuted && ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "audio_stream_end" }));
       }
-      muteLabel.textContent = isMuted ? "Unmute" : "Mute";
+      renderHeroControls({ muteText: isMuted ? "Unmute" : "Mute" });
       setOrbSpeaking(isHeroSpeaking, 0);
-    });
+    }
 
     document.querySelectorAll(".quick-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         if (sendBtn.disabled) return;
+        if (managedCall) {
+          managedCall.submit(chip.textContent);
+          return;
+        }
         textInput.value = chip.textContent;
         textForm.requestSubmit();
       });
@@ -2767,24 +3199,42 @@
       appendTranscript("user", text, true);
       awaitingReply = true;
       receivedReplyAudio = false;
+      receivedReplyText = false;
       activeBubble = { role: null, el: null };
+      if (measurePlayback) pendingVoiceInput = { kind: "text_submit", at: performance.now() };
       ws.send(JSON.stringify({ type: "text", text }));
+      expectVoiceResponse(ws);
       textInput.value = "";
     }
 
     function sendInitialDraft() {
       sendDraftOnReady = false;
-      sendBtn.disabled = false;
+      renderHeroControls({ sendDisabled: false });
       sendTextDraft();
       textInput.focus({ preventScroll: true });
     }
 
-    textForm.addEventListener("submit", (event) => {
-      event.preventDefault();
+    function submitChat() {
       if (!textInput.value.trim() || sendBtn.disabled || callCompleted) return;
       if (isConnected) sendTextDraft();
       else if (!ws) startCall("text");
+    }
+
+    if (managedHero && managedCall) managedHero.bind({
+      call: () => { if (onboardingComplete && !callCompleted) managedCall.toggle(journeyVoiceMode()); },
+      mute: () => managedCall.mute(),
+      send: (text) => { if (onboardingComplete && !callCompleted) managedCall.submit(text); },
     });
+    else if (managedHero) managedHero.bind({ call: toggleCall, mute: toggleMute, send: submitChat });
+    else {
+      callBtn.addEventListener("click", toggleCall);
+      muteBtn.addEventListener("click", toggleMute);
+      textForm.addEventListener("submit", event => {
+        event.preventDefault();
+        submitChat();
+      });
+    }
+    initializeJourney();
   </script>
 </body>
 </html>

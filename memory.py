@@ -4,7 +4,9 @@ for Hero (Manifest 2027). Keyed by email (with fallback to user_name) so every
 user's context, memory, and Manifestation Board stay isolated.
 """
 import json
+import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -14,9 +16,8 @@ from typing import Any, Dict, List, Optional
 from google import genai
 
 from questionnaire import usable_questionnaire
+from conversation_context import conversation_context
 
-SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
-SESSIONS_DIR.mkdir(exist_ok=True)
 profile_lock = RLock()
 
 
@@ -27,11 +28,16 @@ def _safe_user_key(user_id: Optional[str]) -> str:
 
 
 def _profile_path(user_id: Optional[str]) -> Path:
-    return SESSIONS_DIR / f"{_safe_user_key(user_id)}.json"
+    directory = Path(os.getenv("MANIFEST_PROFILE_DIR") or SESSIONS_DIR)
+    return directory / f"{_safe_user_key(user_id)}.json"
+
+
+SESSIONS_DIR = Path(__file__).resolve().parent / "sessions"
 
 
 def _write_profile(user_id: Optional[str], data: Dict[str, Any]) -> None:
     path = _profile_path(user_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as temp:
         temp_path = Path(temp.name)
         try:
@@ -142,6 +148,52 @@ def save_board_result(
     return data
 
 
+def save_voice_progress(profile_id: str, call_id: str, attempt: int, transcript: list[dict], *, completed: bool = False) -> None:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        progress = profile.setdefault("voice_progress", {})
+        previous = progress.get(call_id, {})
+        if previous.get("completed") or previous.get("attempt", 0) > attempt:
+            return
+        progress[call_id] = {
+            "attempt": attempt,
+            "completed": completed,
+            "transcript": transcript if completed else transcript[-60:],
+            "context": conversation_context(profile.get("journey_notes", {}), transcript, completed=completed),
+        }
+        profile["voice_progress"] = dict(list(progress.items())[-5:])
+        _write_profile(profile_id, profile)
+
+
+def get_or_start_voice_clock(profile_id: str, call_id: str, duration: int, wrap_window: int) -> dict:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        clocks = profile.setdefault("voice_clocks", {})
+        if call_id in clocks:
+            return clocks[call_id]
+        deadline = time.time() + duration
+        clock = {"deadline": deadline, "wrap_at": deadline - wrap_window, "wrap_claimed": False}
+        clocks[call_id] = clock
+        # Retain every unexpired clock so starting another call cannot extend an existing deadline.
+        recent = sorted(clocks, key=lambda key: clocks[key]["deadline"], reverse=True)
+        keep = set(recent[:32])
+        profile["voice_clocks"] = {key: value for key, value in clocks.items()
+                                   if key in keep or value["deadline"] >= time.time() - 86400}
+        _write_profile(profile_id, profile)
+        return clock
+
+
+def claim_voice_wrap(profile_id: str, call_id: str) -> bool:
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        clock = profile.get("voice_clocks", {}).get(call_id)
+        if not clock or clock["wrap_claimed"] or not clock["wrap_at"] <= time.time() < clock["deadline"]:
+            return False
+        clock["wrap_claimed"] = True
+        _write_profile(profile_id, profile)
+        return True
+
+
 def save_session_and_summarize(
     api_key: str,
     user_id: Optional[str],
@@ -180,7 +232,7 @@ def save_session_and_summarize(
     convo_text = "\n".join(
         f"{'User' if t.get('role') == 'user' else 'Hero'}: {t.get('text', '')}"
         for t in transcript
-        if t.get("text")
+        if t.get("text") and not t.get("interrupted")
     )
 
     summary = data.get("summary", "")

@@ -11,8 +11,10 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
+import requests
 
 from dashboard_capture import valid_email
+import email_verification
 from memory import load_user_memory, save_journey_note, save_onboarding_profile
 from questionnaire import usable_questionnaire
 
@@ -36,6 +38,10 @@ class JourneyStart(BaseModel):
 class TypedAnswer(BaseModel):
     text: str = Field(max_length=6000)
     from_recording: bool = False
+
+
+class VerificationToken(BaseModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
 
 def profile_id_for_token(token: str) -> str:
@@ -85,14 +91,39 @@ def start_journey(payload: JourneyStart, request: Request, response: Response):
     response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
                         secure=request.url.scheme == "https")
     response.headers["Cache-Control"] = "no-store"
-    return journey_state(profile)
+    return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
 
 
 @router.get("")
 def get_journey(request: Request, response: Response):
-    _, profile = require_browser_profile(request)
+    profile_id, profile = require_browser_profile(request)
     response.headers["Cache-Control"] = "no-store"
-    return journey_state(profile)
+    return {
+        **journey_state(profile),
+        "email_verification_available": email_verification.configured(),
+        "email_verified": email_verification.verified(profile_id, profile["email"]),
+    }
+
+
+@router.post("/email-verification", status_code=202)
+def request_verification(request: Request):
+    profile_id, profile = require_browser_profile(request)
+    if not email_verification.configured():
+        raise HTTPException(503, "Email verification is unavailable.")
+    if not email_verification.verified(profile_id, profile["email"]):
+        try:
+            email_verification.issue_challenge(profile_id, profile["email"], request.client.host if request.client else "")
+        except requests.RequestException as exc:
+            raise HTTPException(502, "Could not send a verification link. Please try again.") from exc
+    return {"status": "requested"}
+
+
+@router.post("/email-verification/confirm")
+def confirm_verification(payload: VerificationToken, request: Request):
+    profile_id, profile = require_browser_profile(request)
+    if not email_verification.configured() or not email_verification.accept_challenge(profile_id, profile["email"], payload.token):
+        raise HTTPException(422, "This link is invalid or expired for this browser.")
+    return {"email_verified": True}
 
 
 @router.delete("/notes/{prompt}")
@@ -104,8 +135,9 @@ def skip_note(prompt: str, request: Request):
 
 
 async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    import gemini_fallback
+
+    if not gemini_fallback.get_gemini_api_keys():
         raise HTTPException(503, "Transcription is unavailable. Please try again later.")
     instruction = (
         "Transcribe the speaker's words as spoken, keeping their language and any Hindi-English mix. "
@@ -113,36 +145,26 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
         "If there is no intelligible speech, output an empty string."
     )
     if prompt == "name":
-        instruction += " Return only the name, for example Maya for 'My name is Maya'."
-    primary = os.getenv("GEMINI_TRANSCRIPTION_MODEL", "").strip() or "gemini-3.1-flash-lite"
-    backup = "gemini-3.1-flash-lite" if primary == "gemini-3.5-flash-lite" else "gemini-3.5-flash-lite"
-    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
-        retry_options=types.HttpRetryOptions(attempts=1),
-    ))
-    contents = [instruction, types.Part.from_bytes(data=audio, mime_type=mime)]
-    timed_out = False
-    async with client.aio as async_client:
-        for model, timeout in ((primary, 19), (backup, 12)):
-            try:
-                result = await asyncio.wait_for(async_client.models.generate_content(
-                    model=model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(max_output_tokens=256 if prompt == "name" else 2048),
-                ), timeout=timeout)
-                return (result.text or "").strip()
-            except asyncio.TimeoutError:
-                timed_out = True
-                logger.warning("Journey transcription timed out model=%s", model)
-            except Exception as exc:
-                code = getattr(exc, "code", None)
-                timed_out |= code in (408, 504)
-                logger.warning("Journey transcription failed model=%s status=%s error=%s",
-                               model, code, type(exc).__name__)
-                if code in (401, 403):
-                    break
-    if timed_out:
-        raise HTTPException(504, "Transcription timed out. Type your answer or retry the recording.")
-    raise HTTPException(502, "Could not transcribe this note. Type your answer or retry the recording.")
+        instruction += " Return only the name the speaker wants to be called."
+
+    def _call(api_key: str, model: str) -> str:
+        client = genai.Client(api_key=api_key, http_options={"timeout": 12000})
+        result = client.models.generate_content(
+            model=model,
+            contents=[instruction, types.Part.from_bytes(data=audio, mime_type=mime)],
+        )
+        return (result.text or "").strip()
+
+    try:
+        text, _meta = await asyncio.to_thread(
+            gemini_fallback.run_with_gemini_fallback,
+            "text",
+            _call,
+            max_retries_per_model=0,
+        )
+        return text
+    except Exception as exc:
+        raise HTTPException(502, "Could not transcribe this note. Please try again.") from exc
 
 
 def require_answer_prompt(prompt: str, request: Request) -> str:

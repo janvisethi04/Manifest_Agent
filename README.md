@@ -4,8 +4,8 @@ A real-time, human-like Speech-to-Speech manifestation companion powered by **Ge
 
 ## Features
 
-- **Editable Miro vision board:** After the call, Hero turns the questionnaire and conversation into a lavender Miro frame with an affirmation, editable goal cards, a generated vision-scene image, and an illustrated future-self avatar.
-- **Native Speech-to-Speech:** Low-latency bidirectional audio (16kHz PCM mic -> Gemini Live -> 24kHz PCM voice) with instant barge-in interruption.
+- **Private vision preview:** The browser that completed the reflection can see a vision board based on the calendar and conversation. Protected photos and verified-email preview delivery are separately configurable.
+- **Native Speech-to-Speech:** Bidirectional audio (16kHz PCM mic -> Gemini Live -> 24kHz PCM voice) with interruption support.
 - **Voice + Text Hybrid:** Speak naturally or type in **English or Hinglish** anytime during the call.
 - **Voice or typed entry:** Enter an email, record, type, or skip calendar reflections, then share the Roar before Hero joins. A typed Roar starts with the microphone off. The journey belongs to the browser that started it, and audio replays stay in the current tab.
 - **2026 -> 2027 Bridge:** Connects real past moments and a future you can picture. Hero follows your pace, and you can wrap up whenever you like.
@@ -18,8 +18,12 @@ A real-time, human-like Speech-to-Speech manifestation companion powered by **Ge
    ```
 3. Open `http://127.0.0.1:8000` and enter an email to begin. If needed, configure `GEMINI_TRANSCRIPTION_MODEL` separately from `GEMINI_LIVE_MODEL`.
 
-### Miro publishing
+### Staging integrations
 
-Set `MIRO_ACCESS_TOKEN` with the Miro `boards:write` scope in the server environment. Hero uses the existing `GEMINI_API_KEY` for the two images. The Gemini project must have access to the image model, which defaults to `gemini-3.1-flash-image`. Set `GEMINI_IMAGE_MODEL` to override it with a compatible Gemini image model.
+The user journey serves a browser-owned preview. The editable Miro integration requires a private board and confirms the sharing policy before posting content and again before returning its link. Recipient access verification is a release gate for connecting Miro publishing to the journey.
 
-If the image model has no available quota or fails, Hero draws the scene and fictional avatar locally as PNGs, using the goal theme and explicitly mentioned outfit colors. This fallback uses no image-generation quota. The editable cards remain available if an image still cannot be published. The app shows a preview if Miro publishing fails.
+For an isolated staging environment, configure `MANIFEST_PROFILE_DIR` and `MANIFEST_STATE_DB` on a protected persistent disk before enabling `MANIFEST_BOARD_WORKER`. Use one app process. Enable `MANIFEST_BOARD_PHOTOS` to exercise separate photographic assets. GPT Image is the initial primary with `OPENAI_API_KEY`, and Gemini Image can serve as fallback. Individual photo failures are surfaced with the other content intact.
+
+Verified email delivery requires an HTTPS `MANIFEST_PUBLIC_ORIGIN`, a verified `MANIFEST_EMAIL_FROM`, a scoped `RESEND_API_KEY`, and `RESEND_WEBHOOK_SECRET` for `/api/delivery/resend-webhook`. Set `MANIFEST_DELIVER_PRIVATE_PREVIEW=1` only in a controlled environment after provisioning and checking these dependencies. The recipient opens the preview in the originating browser.
+
+See [production readiness](PRODUCTION_READINESS.md) for remaining release gates, tests, and threat modelling.

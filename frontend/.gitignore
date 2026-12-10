@@ -1,0 +1,8 @@
+/.next/
+/out/
+/.parity/
+/node_modules/
+/next-env.d.ts
+/*.tsbuildinfo
+/generated/
+/public/journey-runtime.js
