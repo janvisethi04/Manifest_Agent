@@ -445,7 +445,7 @@ def process_board_delivery(job: dict):
         if not email:
             board_jobs.withhold_delivery(job)
             return
-        if not email_verification.verified(job["profile_id"], email):
+        if os.getenv("MANIFEST_REQUIRE_EMAIL_VERIFICATION") == "1" and not email_verification.verified(job["profile_id"], email):
             board_jobs.wait_for_verification(job)
             return
         result = board_jobs.read(job["profile_id"], job["call_id"])
