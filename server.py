@@ -422,6 +422,7 @@ async def process_board_job(job: dict):
             await asyncio.to_thread(board_jobs.withhold_stale_context, job)
             return
         vps_url = (os.getenv("VPS_BOARD_WEBHOOK_URL") or "").strip()
+        vps_ok = False
         if vps_url and board.get("generation_mode") != "privacy_hold":
             try:
                 vps_headers = {"Content-Type": "application/json"}
@@ -429,11 +430,22 @@ async def process_board_job(job: dict):
                 if vps_secret:
                     vps_headers["X-Webhook-Secret"] = vps_secret
                 import requests
-                await asyncio.to_thread(
+                vps_resp = await asyncio.to_thread(
                     requests.post, vps_url, json=board, headers=vps_headers, timeout=10,
                 )
+                vps_ok = vps_resp.ok
+                if not vps_ok:
+                    logger.warning("VPS board webhook returned HTTP %s", vps_resp.status_code)
             except Exception as vps_exc:
                 logger.warning("VPS board webhook failed: %s", type(vps_exc).__name__)
+        if not vps_ok and board.get("generation_mode") != "privacy_hold":
+            try:
+                from miro_board import create_miro_board
+                miro_res = await asyncio.to_thread(create_miro_board, board)
+                if isinstance(miro_res, dict) and miro_res.get("board_url"):
+                    board["board_url"] = miro_res["board_url"]
+            except Exception as miro_exc:
+                logger.warning("Fallback Miro board creation failed: %s", type(miro_exc).__name__)
         await asyncio.to_thread(board_jobs.finish_board, job, {
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
