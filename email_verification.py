@@ -27,9 +27,10 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, text_body: str 
     user = os.environ["SMTP_USER"].strip()
     password = os.environ["SMTP_PASSWORD"]
     sender = (os.environ.get("SMTP_FROM") or os.environ.get("MANIFEST_EMAIL_FROM") or user).strip()
+    display_from = sender if "<" in sender else f"The Converse Ai <{sender}>"
 
     msg = EmailMessage()
-    msg["From"] = sender
+    msg["From"] = display_from
     msg["To"] = to_email
     msg["Reply-To"] = (os.environ.get("SMTP_REPLY_TO") or sender).strip()
     msg["Subject"] = subject
