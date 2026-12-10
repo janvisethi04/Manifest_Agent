@@ -67,8 +67,8 @@ VOICE_CONNECT_TIMEOUT_SECONDS = 20
 VOICE_WRAP_UP_PROMPT = (
     "We're nearing the end of this call. Please close with a short spoken mirror now. "
     "Connect the future I described and who I'm becoming to one concrete thing I already did, "
-    "if I shared one. Use my words and let it land. Mention my board will be prepared when the "
-    "call ends. Leave any missing parts open and finish without a new question."
+    "if I shared one. Use my words and let it land. Mention that I will get my surprise after 7 days. "
+    "Leave any missing parts open and finish without a new question."
 )
 
 

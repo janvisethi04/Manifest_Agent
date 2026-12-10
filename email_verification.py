@@ -13,15 +13,51 @@ from urllib.parse import urlsplit
 import requests
 
 
+def smtp_configured() -> bool:
+    return all(os.environ.get(key) for key in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MANIFEST_STATE_DB"))
+
+
+def send_smtp_email(to_email: str, subject: str, html_body: str, text_body: str = "") -> str:
+    """Send an email via SMTP (STARTTLS or SSL) and return a message-id."""
+    import smtplib
+    from email.message import EmailMessage
+
+    host = os.environ["SMTP_HOST"].strip()
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    user = os.environ["SMTP_USER"].strip()
+    password = os.environ["SMTP_PASSWORD"]
+    sender = (os.environ.get("SMTP_FROM") or os.environ.get("MANIFEST_EMAIL_FROM") or user).strip()
+
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    msg.set_content(text_body or html_body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
+
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+            server.login(user, password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls()
+            server.login(user, password)
+            server.send_message(msg)
+    return msg["Message-ID"] or f"smtp-{secrets.token_hex(8)}"
+
+
 def configured() -> bool:
     try:
         origin = urlsplit(os.environ.get("MANIFEST_PUBLIC_ORIGIN", ""))
     except ValueError:
         return False
+    resend_ok = all(os.environ.get(key) for key in ("RESEND_API_KEY", "MANIFEST_EMAIL_FROM", "MANIFEST_STATE_DB"))
     return bool(
         origin.scheme == "https" and origin.hostname and not origin.username and
         origin.path in ("", "/") and not origin.query and not origin.fragment and
-        all(os.environ.get(key) for key in ("RESEND_API_KEY", "MANIFEST_EMAIL_FROM", "MANIFEST_STATE_DB"))
+        (resend_ok or smtp_configured())
     )
 
 
