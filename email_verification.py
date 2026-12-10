@@ -31,6 +31,7 @@ def send_smtp_email(to_email: str, subject: str, html_body: str, text_body: str 
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = to_email
+    msg["Reply-To"] = (os.environ.get("SMTP_REPLY_TO") or sender).strip()
     msg["Subject"] = subject
     msg.set_content(text_body or html_body)
     if html_body:
