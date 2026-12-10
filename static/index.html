@@ -1581,7 +1581,7 @@
     }
 
     function typedAnswerChanged() {
-      return typedReply.value.trim() !== savedAnswer(activeNote);
+      return typedReply.value.trim() !== (typedAnswers[activeNote] || journeyNotes[activeNote] || "").trim();
     }
 
     function roarCanContinue() {
