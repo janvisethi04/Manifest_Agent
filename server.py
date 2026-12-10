@@ -456,7 +456,9 @@ def process_board_delivery(job: dict):
         if revision and not context_is_current(job, revision):
             board_jobs.withhold_stale_context(job, mail=True)
             return
-        link = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/?board=" + job["call_id"]
+        link = (result.get("board_data") or {}).get("board_url") or (
+            os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/?board=" + job["call_id"]
+        )
         key = hashlib.sha256(f"{job['profile_id']}:{job['call_id']}:{job['mail_sequence']}".encode()).hexdigest()
         html_body = f"""
         <div style="background:#F9FAFB;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
