@@ -1189,6 +1189,7 @@
         <button id="recordNoteBtn" class="btn-call" type="button">Record</button>
         <audio id="notePlayback" controls preload="none" aria-label="Replay voice note" hidden></audio>
         <button id="retryNoteBtn" class="btn-ghost" type="button" hidden>Retry saving</button>
+        <button id="deleteNoteBtn" class="btn-ghost" type="button" hidden>Delete recording</button>
         <p id="recordStatus" class="record-status" role="status"></p>
       </div>
   </dialog>
@@ -1613,6 +1614,8 @@
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
       typedReply.disabled = busy && !transcribingNote;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
+      const deleteBtn = document.getElementById("deleteNoteBtn");
+      if (deleteBtn) deleteBtn.hidden = busy || (!draft && !journeyNotes[activeNote]);
       if (managedPriming) managedPriming.setAvailability(busy, roarCanContinue());
       else {
         qBackBtn.disabled = busy || reflectionPage === 0;
@@ -1814,6 +1817,23 @@
       }
     });
 
+    document.getElementById("deleteNoteBtn")?.addEventListener("click", async () => {
+      if (!activeNote || noteBusy) return;
+      noteBusy = true;
+      renderRecorder();
+      try {
+        const response = await fetch(`/api/journey/notes/${activeNote}`, { method: "DELETE" });
+        if (response.ok) applyJourneyState(await response.json());
+        const old = noteDrafts.get(activeNote);
+        if (old?.url) URL.revokeObjectURL(old.url);
+        noteDrafts.delete(activeNote);
+        typedDrafts.delete(activeNote);
+        typedReply.value = "";
+      } finally {
+        noteBusy = false;
+        renderRecorder();
+      }
+    });
     retryNoteBtn.addEventListener("click", () => saveNoteDraft(activeNote));
 
     typedReply.addEventListener(typedReply.dataset.owner === "react" ? "manifest:answer-draft" : "input", () => {
@@ -1888,7 +1908,7 @@
       await pause(550);
       journeyQuote.hidden = true;
       journeyQuote.classList.remove("journey-dissolve");
-      const stages = ["Manifesting 2027 now", "December 2026", "September 2026", "July 2026", "January 2026", "2027"];
+      const stages = ["Manifesting 2027 now"];
       journeyYear.hidden = false;
       for (const stage of stages) {
         journeyYear.textContent = stage;
