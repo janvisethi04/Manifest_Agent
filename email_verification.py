@@ -106,9 +106,9 @@ def issue_challenge(profile_id: str, email: str, remote: str) -> bool:
     return True
 
 
-def send_email(email: str, subject: str, message: str, idempotency_key: str) -> str:
+def send_email(email: str, subject: str, message: str, idempotency_key: str, html_body: str = "") -> str:
     if smtp_configured():
-        return send_smtp_email(email, subject, "", message)
+        return send_smtp_email(email, subject, html_body, message)
     response = requests.post(
         "https://api.resend.com/emails",
         headers={"Authorization": "Bearer " + os.environ["RESEND_API_KEY"], "Idempotency-Key": idempotency_key},

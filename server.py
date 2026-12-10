@@ -455,12 +455,33 @@ def process_board_delivery(job: dict):
             return
         link = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/?board=" + job["call_id"]
         key = hashlib.sha256(f"{job['profile_id']}:{job['call_id']}:{job['mail_sequence']}".encode()).hexdigest()
+        html_body = f"""
+        <div style="background:#F9FAFB;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+          <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;padding:32px;border:1px solid #E5E7EB;">
+            <div style="font-size:18px;font-weight:700;margin-bottom:20px;color:#111827;">
+              Converse <span style="background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff;padding:2px 8px;border-radius:6px;font-size:14px;">AI</span>
+            </div>
+            <h2 style="margin:0 0 12px;font-size:22px;color:#111827;">Your 2027 Vision Board is ready</h2>
+            <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4B5563;">
+              Open your private 2027 Vision Board, built around your own words and your next step.
+            </p>
+            <a href="{link}" style="display:inline-block;background:#111827;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:15px;">Open Your Vision Board</a>
+            <hr style="border:none;border-top:1px solid #E5E7EB;margin:28px 0;" />
+            <p style="margin:0 0 14px;font-size:14px;color:#4B5563;">Ready to keep building momentum?</p>
+            <a href="https://theconverseai.com/" style="display:inline-block;background:linear-gradient(135deg,#7C3AED,#DB2777);color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;letter-spacing:0.4px;">VOICE COACH</a>
+            <p style="margin:28px 0 0;font-size:12px;color:#9CA3AF;">
+              <a href="https://theconverseai.com/" style="color:#7C3AED;text-decoration:none;">https://theconverseai.com/</a>
+            </p>
+          </div>
+        </div>
+        """
         provider_id = email_verification.send_email(
-            email, "Your Manifest 2027 vision is ready",
+            email, "Your 2027 Manifestation Surprise",
             "Open the private preview in the browser where you started your reflection.\n\n"
             + link
-            + "\n\nReady to keep building momentum?\nVOICE COACH: https://theconverseai.com",
+            + "\n\nReady to keep building momentum?\nVOICE COACH: https://theconverseai.com/",
             "board-" + key,
+            html_body=html_body,
         )
         board_jobs.finish_mail(job, provider_id)
     except Exception:
