@@ -425,8 +425,8 @@ async def process_board_job(job: dict):
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
         }, photos)
-    except Exception:
-        logger.warning("Private board job failed")
+    except Exception as exc:
+        logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
         await asyncio.to_thread(board_jobs.fail_job, job)
 
 
