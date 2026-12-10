@@ -196,7 +196,7 @@ class OnboardingPayload(BaseModel):
 class BoardGeneratePayload(BaseModel):
     email: Optional[str] = Field(default=None, max_length=254)
     user_name: Optional[str] = Field(default=None, max_length=200)
-    transcript: Optional[List[Dict[str, str]]] = Field(default=None, max_length=250)
+    transcript: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=250)
     call_id: Optional[str] = Field(default=None, max_length=36)
 
 
