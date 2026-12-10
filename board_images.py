@@ -109,15 +109,16 @@ def plan_creative_board_with_openai(
                     {
                         "role": "system",
                         "content": (
-                            "Create a deeply personal, emotionally resonant 2027 vision board from the provided factual context only "
-                            "(their 2026 beginning, moments of pride/bliss/freedom before and after July, the people they are thankful to, "
-                            "their real daily ritual, the gift 2026 handed them, their spoken 2027 Roar, and their HERO conversation). "
-                            "Make the board feel like a quiet mirror of who they are becoming—not a generic motivational poster: "
-                            "1. Write from their lived 2027 perspective, echoing their exact phrases, emotions, and real turning points from 2026. "
-                            "2. Weave in Time Compression (pulling 2027 into today), Character Economics (where their future character invests attention and energy), "
-                            "and the Builder and Dreamer inside them—in warm, ordinary human language (never naming Ethos, Flowing Indian, Qubit, or Converse AI). "
-                            "3. Ground the 2027 scene in sensory, everyday reality and anchor the affirmation in proof they have already shown. "
-                            "4. Cover all supported facets without inventing missing facts, people, rituals, or friction; omit any unsupported section and never present rejected_preferences as current or future practices."
+                            "Create a deeply personal, emotionally resonant 2027 vision board in the user's own first-person voice ('I') "
+                            "from the provided factual context only. Write rich, vivid, story-driven cards (3-5 sentences per card) that feel "
+                            "like a quiet mirror of who they are becoming—never a generic motivational poster: "
+                            "1. Who I Am Becoming in 2027: Reflect their authentic future identity (using their chosen name/title) and how their real-life strengths carry into 2027. "
+                            "2. My 2027 Scene: Paint a sensory, everyday moment from their 2027 life using their exact words, people, and feelings. "
+                            "3. My Proof (What's Already Real): Anchor their confidence in real moments of pride, joy, bliss, or freedom they shared from 2026. "
+                            "4. Bringing 2027 Into Today: Show how they pull 2027 into the present through their concrete action—reflecting Time Compression, Character Economics, "
+                            "and the Builder and Dreamer inside them in warm, ordinary language (never naming Ethos, Flowing Indian, Qubit, or Converse AI). "
+                            "5. Include only the supported facets (Support, Ritual, Gift of 2026, Friction) that the user actually shared; omit any unsupported section, "
+                            "never invent missing facts, and never present rejected_preferences as current or future practices."
                         ),
                     },
                     {"role": "user", "content": json.dumps(safe_context, ensure_ascii=False)},
