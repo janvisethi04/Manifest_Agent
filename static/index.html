@@ -1632,7 +1632,7 @@
         qBackBtn.disabled = busy || reflectionPage === 0;
         const missingRequiredName = activeNote === "name" && !journeyNotes.name && !typedReply.value.trim();
         startCallFromModalBtn.disabled = busy || missingRequiredName;
-        roarContinueBtn.disabled = !roarCanContinue();
+        roarContinueBtn.disabled = busy;
       }
       journalFlip.hidden = isRoar;
       journalFlip.disabled = busy || journalSheet.inert;
@@ -2417,10 +2417,7 @@
         }
         if (sessionTranscript !== transcript || !callCompleted) return;
         if (!data) {
-          const link = document.createElement("a");
-          link.href = "/?board=" + encodeURIComponent(completedCallId);
-          link.textContent = "Check your private board";
-          card.replaceChildren(link);
+          card.innerHTML = `<h3>You will get your surprise after 7 days.</h3>`;
           return;
         }
         const b = data.board_data || {};
