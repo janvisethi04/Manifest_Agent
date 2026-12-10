@@ -109,9 +109,15 @@ def plan_creative_board_with_openai(
                     {
                         "role": "system",
                         "content": (
-                            "Create personalized, grounded 2027 vision board creative direction from the provided "
-                            "factual context only. Do not invent personal facts. Never present rejected_preferences "
-                            "as current or future preferred practices."
+                            "Create a deeply personal, emotionally resonant 2027 vision board from the provided factual context only "
+                            "(their 2026 beginning, moments of pride/bliss/freedom before and after July, the people they are thankful to, "
+                            "their real daily ritual, the gift 2026 handed them, their spoken 2027 Roar, and their HERO conversation). "
+                            "Make the board feel like a quiet mirror of who they are becoming—not a generic motivational poster: "
+                            "1. Write from their lived 2027 perspective, echoing their exact phrases, emotions, and real turning points from 2026. "
+                            "2. Weave in Time Compression (pulling 2027 into today), Character Economics (where their future character invests attention and energy), "
+                            "and the Builder and Dreamer inside them—in warm, ordinary human language (never naming Ethos, Flowing Indian, Qubit, or Converse AI). "
+                            "3. Ground the 2027 scene in sensory, everyday reality and anchor the affirmation in proof they have already shown. "
+                            "4. Cover all supported facets without inventing missing facts, people, rituals, or friction; omit any unsupported section and never present rejected_preferences as current or future practices."
                         ),
                     },
                     {"role": "user", "content": json.dumps(safe_context, ensure_ascii=False)},
