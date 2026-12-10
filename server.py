@@ -487,8 +487,8 @@ def process_board_delivery(job: dict):
             html_body=html_body,
         )
         board_jobs.finish_mail(job, provider_id)
-    except Exception:
-        logger.warning("Private board delivery request failed")
+    except Exception as exc:
+        logger.warning("Private board delivery request failed: %s: %s", type(exc).__name__, str(exc)[:180])
         board_jobs.fail_job(job, mail=True)
 
 
