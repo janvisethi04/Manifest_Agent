@@ -148,16 +148,16 @@ class VoiceRecoveryTests(unittest.TestCase):
     def test_journey_transcription_uses_backup_after_timeout(self):
         client = MagicMock()
         response = MagicMock(text="My name is Maya.")
-        transcription = AsyncMock(side_effect=[asyncio.TimeoutError(), response])
-        client.aio.__aenter__.return_value.models.generate_content = transcription
-        with patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_TRANSCRIPTION_MODEL": "gemini-3.1-flash-lite"}), \
+        transcription = MagicMock(side_effect=[TimeoutError(), response])
+        client.models.generate_content = transcription
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test", "GEMINI_TEXT_MODELS": "gemini-3.1-flash-lite,gemini-3.5-flash-lite"}), \
                 patch.object(journey.genai, "Client", return_value=client), TestClient(server.app) as browser:
             browser.post("/api/journey", json={"email": "backup@example.test"}).raise_for_status()
             recorded = browser.put("/api/journey/notes/name", content=b"x" * 64,
                                    headers={"Content-Type": "audio/webm"})
         self.assertEqual(recorded.status_code, 200)
         self.assertEqual(recorded.json()["recorded_answers"], {"name": "Maya"})
-        self.assertEqual([call.kwargs["model"] for call in transcription.await_args_list],
+        self.assertEqual([call.kwargs["model"] for call in transcription.call_args_list],
                          ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"])
 
     def test_call_wrap_up_sends_one_mirror_prompt_without_recording_it_as_user_speech(self):

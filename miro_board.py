@@ -293,7 +293,6 @@ def extract_manifestation_board(
     ][-3:]
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
-    future_vision = questionnaire.get("roar_2027") or questionnaire.get("meaning_2027")
     past_pride = [questionnaire[key] for key in (
         "pride_after_july", "pride_before_july", "pride_2026"
     ) if questionnaire.get(key)]
