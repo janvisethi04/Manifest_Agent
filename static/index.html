@@ -2732,7 +2732,7 @@
       }
       micStream = stream;
 
-      captureCtx = new Audio({ sampleRate: 16000 });
+      captureCtx = new Audio();
       if (captureCtx.state === "suspended") {
         await captureCtx.resume();
       }
