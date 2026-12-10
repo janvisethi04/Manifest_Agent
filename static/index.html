@@ -2824,6 +2824,12 @@
 
       workletNode = new AudioWorkletNode(captureCtx, "pcm-processor");
       workletNode.port.onmessage = (event) => sendMicFrame(event.data);
+      const silentSink = captureCtx.createGain();
+      silentSink.gain.value = 0;
+      source.connect(highPass);
+      highPass.connect(workletNode);
+      workletNode.connect(silentSink);
+      silentSink.connect(captureCtx.destination);
 
       return true;
     }
