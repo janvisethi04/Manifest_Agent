@@ -1018,6 +1018,7 @@
       <div id="statusPill" class="status-pill" role="status">
         <span class="status-dot" aria-hidden="true"></span>
         <span id="statusText">Ready to set an intention</span>
+        <span id="voiceTimer" style="margin-left:8px;font-variant-numeric:tabular-nums;opacity:0.8"></span>
       </div>
 
       <div class="orb-stage" aria-hidden="true">
@@ -1201,6 +1202,15 @@
     const muteLabel = muteBtn.querySelector("span");
     const voiceSelect = document.getElementById("voiceSelect");
     const statusPill = document.getElementById("statusPill");
+    const voiceTimerEl = document.getElementById("voiceTimer");
+    setInterval(() => {
+      if (!voiceTimerEl) return;
+      if (!isConnected || !callDeadline) { voiceTimerEl.textContent = ""; return; }
+      const rem = Math.max(0, Math.ceil((callDeadline - Date.now()) / 1000));
+      const m = String(Math.floor(rem / 60)).padStart(2, "0");
+      const s = String(rem % 60).padStart(2, "0");
+      voiceTimerEl.textContent = `${m}:${s}`;
+    }, 1000);
     const statusText = document.getElementById("statusText");
     const orb = document.getElementById("orb");
     const orbGlow = document.getElementById("orbGlow");
