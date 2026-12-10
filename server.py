@@ -421,6 +421,15 @@ async def process_board_job(job: dict):
         if not await asyncio.to_thread(context_is_current, job, revision):
             await asyncio.to_thread(board_jobs.withhold_stale_context, job)
             return
+        vps_url = (os.getenv("VPS_BOARD_WEBHOOK_URL") or "").strip()
+        if vps_url and board.get("generation_mode") != "privacy_hold":
+            vps_headers = {"Content-Type": "application/json"}
+            vps_secret = (os.getenv("VPS_WEBHOOK_SECRET") or "").strip()
+            if vps_secret:
+                vps_headers["X-Webhook-Secret"] = vps_secret
+            await asyncio.to_thread(
+                requests.post, vps_url, json=board, headers=vps_headers, timeout=10,
+            )
         await asyncio.to_thread(board_jobs.finish_board, job, {
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
