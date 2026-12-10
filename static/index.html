@@ -1575,7 +1575,7 @@
     });
 
     function prepareNoteEditor() {
-      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? journeyNotes[activeNote] ?? "";
+      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
@@ -1721,7 +1721,7 @@
         if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
         typedDrafts.delete(key);
-        typedReply.value = journeyNotes[key] || "";
+        typedReply.value = typeof journeyNotes[key] === "string" ? journeyNotes[key] : (typedAnswers[key] || "");
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {
