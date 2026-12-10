@@ -428,6 +428,7 @@ async def process_board_job(job: dict):
                 vps_secret = (os.getenv("VPS_WEBHOOK_SECRET") or "").strip()
                 if vps_secret:
                     vps_headers["X-Webhook-Secret"] = vps_secret
+                import requests
                 await asyncio.to_thread(
                     requests.post, vps_url, json=board, headers=vps_headers, timeout=10,
                 )
