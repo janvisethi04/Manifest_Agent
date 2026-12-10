@@ -457,7 +457,10 @@ def process_board_delivery(job: dict):
         key = hashlib.sha256(f"{job['profile_id']}:{job['call_id']}:{job['mail_sequence']}".encode()).hexdigest()
         provider_id = email_verification.send_email(
             email, "Your Manifest 2027 vision is ready",
-            "Open the private preview in the browser where you started your reflection.\n\n" + link, "board-" + key,
+            "Open the private preview in the browser where you started your reflection.\n\n"
+            + link
+            + "\n\nReady to keep building momentum?\nVOICE COACH: https://theconverseai.com",
+            "board-" + key,
         )
         board_jobs.finish_mail(job, provider_id)
     except Exception:
