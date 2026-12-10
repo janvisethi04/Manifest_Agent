@@ -1205,7 +1205,8 @@
     const voiceTimerEl = document.getElementById("voiceTimer");
     setInterval(() => {
       if (!voiceTimerEl) return;
-      if (!isConnected || !callDeadline) { voiceTimerEl.textContent = ""; return; }
+      if (!isConnected) { voiceTimerEl.textContent = ""; return; }
+      if (!callDeadline) callDeadline = Date.now() + 720 * 1000;
       const rem = Math.max(0, Math.ceil((callDeadline - Date.now()) / 1000));
       const m = String(Math.floor(rem / 60)).padStart(2, "0");
       const s = String(rem % 60).padStart(2, "0");
