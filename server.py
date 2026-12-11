@@ -396,6 +396,25 @@ def context_is_current(job: dict, revision: str) -> bool:
     return board_jobs.context_revision(board_context(profile, job["call_id"])) == revision
 
 
+async def report_board_to_dashboard(call_id: str, board: dict):
+    """Mirrors the real Miro board outcome to the dashboard's agent_sessions row.
+
+    Previously nothing told the dashboard when a board was created — board_status
+    stayed 'pending' forever for every speech-to-speech session, so the dashboard
+    had no way to show a board link even once one existed in Miro.
+    """
+    board_url = board.get("board_url")
+    if board_url:
+        match = re.search(r"/board/([^/]+?)/?(?:$|\?)", board_url)
+        await capture("speech-to-speech", call_id, "board",
+                      boardId=(match.group(1) if match else call_id),
+                      url=board_url, status="public")
+    elif board.get("generation_mode") == "privacy_hold":
+        await capture("speech-to-speech", call_id, "board", status="blocked")
+    else:
+        await capture("speech-to-speech", call_id, "board", status="failed")
+
+
 async def process_board_job(job: dict):
     try:
         profile = load_user_memory(job["profile_id"])
@@ -452,9 +471,11 @@ async def process_board_job(job: dict):
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
         }, photos)
+        await report_board_to_dashboard(job["call_id"], board)
     except Exception as exc:
         logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
         await asyncio.to_thread(board_jobs.fail_job, job)
+        await capture("speech-to-speech", job["call_id"], "board", status="failed")
 
 
 def process_board_delivery(job: dict):
