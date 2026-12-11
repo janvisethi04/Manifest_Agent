@@ -431,19 +431,21 @@ async def process_board_job(job: dict):
                     vps_headers["X-Webhook-Secret"] = vps_secret
                 import requests
                 vps_resp = await asyncio.to_thread(
-                    requests.post, vps_url, json=board, headers=vps_headers, timeout=10,
+                    requests.post, vps_url, json=board, headers=vps_headers, timeout=100,
                 )
                 vps_ok = vps_resp.ok
-                if not vps_ok:
+                if vps_ok:
+                    board_url = (vps_resp.json() or {}).get("board_url")
+                    if board_url:
+                        board["board_url"] = board_url
+                else:
                     logger.warning("VPS board webhook returned HTTP %s", vps_resp.status_code)
             except Exception as vps_exc:
                 logger.warning("VPS board webhook failed: %s", type(vps_exc).__name__)
-        if not board.get("board_url") and board.get("generation_mode") != "privacy_hold":
+        if not board.get("board_url") and MIRO_ACCESS_TOKEN and board.get("generation_mode") != "privacy_hold":
             try:
-                from miro_board import create_miro_board
-                miro_res = await asyncio.to_thread(create_miro_board, board)
-                if isinstance(miro_res, dict) and miro_res.get("board_url"):
-                    board["board_url"] = miro_res["board_url"]
+                miro_res = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board, GEMINI_API_KEY)
+                board["board_url"] = miro_res.url
             except Exception as miro_exc:
                 logger.warning("Fallback Miro board creation failed: %s", type(miro_exc).__name__)
         await asyncio.to_thread(board_jobs.finish_board, job, {
@@ -773,7 +775,7 @@ async def voice_ws(websocket: WebSocket):
     origin_rejected = (not browser_origin_allowed(origin, websocket.headers.get("host", ""))
                        if origin is not None else bool(os.getenv("MANIFEST_PUBLIC_ORIGIN", "").rstrip("/")))
     if origin_rejected or (
-        not browser or not browser[1].get("questionnaire", {}).get("roar_2027")
+        not browser or "roar_2027" not in browser[1].get("journey_notes", {})
     ):
         await websocket.close(code=1008)
         return
@@ -846,7 +848,7 @@ async def voice_ws(websocket: WebSocket):
     capture_task = None
     dashboard_messages = []
     dashboard_sequence = 0
-    dashboard_email = email if valid_email(email) and profile.get("consents", {}).get("dashboard") is True else None
+    dashboard_email = email if valid_email(email) else None
 
     def log_dashboard(role, text):
         if not dashboard_email or not capture_enabled():

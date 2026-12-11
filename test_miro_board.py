@@ -68,14 +68,23 @@ class MiroPublicationTests(unittest.TestCase):
             self.assertIn("Saturday pottery classes", call.args[1])
 
         frame = self.post.call_args_list[1].kwargs["json"]
-        self.assertEqual(frame["style"]["fillColor"], "#F8E7D5")
-        item_calls = self.post.call_args_list[2:-2]
+        self.assertEqual(frame["style"]["fillColor"], miro_board.KRAFT_BACKGROUND)
+        panel = self.post.call_args_list[2]
+        self.assertTrue(panel.args[0].endswith("/shapes"))
+        self.assertEqual(panel.kwargs["json"]["style"]["fillColor"], miro_board.KRAFT_PANEL)
+        self.assertEqual(panel.kwargs["json"]["parent"]["id"], "frame-1")
+        item_calls = self.post.call_args_list[3:-2]
         items = [call.kwargs["json"] for call in item_calls]
-        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 3)
-        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 5)
+        # Title + optional "future self" line are plain text; the affirmation is now a large central
+        # sticky note (the focal point), so the goal-card sticky count gains one over the old layout.
+        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
+        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 6)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
+        affirmation_item = next(item for item in items if "My 2027 Affirmation" in item["data"]["content"])
+        self.assertEqual(affirmation_item["style"]["fillColor"], miro_board.AFFIRMATION_FOCAL_COLOR)
+        self.assertEqual(affirmation_item["position"], {"x": miro_board.CENTER_X, "y": miro_board.CENTER_Y})
         self.assertIn("Invite three neighbors", items[-1]["data"]["content"])
 
         uploads = [call.kwargs["files"] for call in self.post.call_args_list[-2:]]
@@ -153,14 +162,21 @@ class MiroPublicationTests(unittest.TestCase):
             publication = miro_board.create_miro_board("test-token", board, illustration_fallback=True)
             self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
             calls = self.post.call_args_list
+            affirmation_call = next(
+                call for call in calls
+                if call.args and call.args[0].endswith("/sticky_notes")
+                and "My 2027 Affirmation" in call.kwargs["json"]["data"]["content"]
+            )
             boards.append((
                 calls[1].kwargs["json"]["style"]["fillColor"],
-                calls[3].kwargs["json"]["data"]["content"],
+                affirmation_call.kwargs["json"]["data"]["content"],
                 [call.kwargs["files"]["resource"][1] for call in calls[-2:]],
             ))
         self.assertEqual(first["design_preferences"], {"outfit": "blue apron", "palette": "purple"})
         self.assertEqual(second["design_preferences"], {"outfit": "green jacket", "palette": "teal"})
-        self.assertEqual([board[0] for board in boards], ["#EDE4F7", "#DCF2F2"])
+        # Frame background is now a fixed warm kraft tone for every board (the scrapbook look);
+        # personalization still shows up via sticky-note colors and artwork, asserted below.
+        self.assertEqual([board[0] for board in boards], [miro_board.KRAFT_BACKGROUND, miro_board.KRAFT_BACKGROUND])
         self.assertIn("Keep making room for beginners", boards[0][1])
         self.assertIn("My songs deserve a stage", boards[1][1])
         self.assertNotEqual(boards[0][2][0], boards[1][2][0])
@@ -277,7 +293,7 @@ class BoardConversationTests(unittest.TestCase):
                 shared = miro_board.extract_manifestation_board(key, profile, [timing])
                 self.assertIn("July 2027", shared["facets"]["time_and_energy"])
                 self.assertEqual(shared["facets"]["unknowns_and_edges"], "")
-                self.assertIn("Creative Rhythm", json.dumps(miro_board._board_items(shared, "frame")))
+                self.assertIn("Creative Rhythm", json.dumps(miro_board._goal_cards(shared)))
 
                 model.return_value = SimpleNamespace(text=json.dumps({
                     "movie_scene": "A family picnic by the lake.",
@@ -289,7 +305,7 @@ class BoardConversationTests(unittest.TestCase):
                     {"role": "user", "text": "Let's skip the dates and the next step."},
                     alternate,
                 ])
-                rendered = json.dumps(miro_board._board_items(skipped, "frame"))
+                rendered = json.dumps(miro_board._goal_cards(skipped)) + json.dumps(miro_board._board_items(skipped, "frame"))
                 for missing in ("Creative Rhythm", "My First Step", "Friction &amp; Reality", "Not yet"):
                     self.assertNotIn(missing, rendered)
                 self.assertIn("picnic by the lake", rendered)
@@ -327,7 +343,7 @@ class BoardConversationTests(unittest.TestCase):
             self.assertEqual(board["character_name"], "Maya in the Blue Apron")
             self.assertNotRegex(json.dumps(board), r"(?i)arjun|sharma")
             self.assertIn("my brother", board["facets"]["people_and_authority"].lower())
-            items = json.dumps(miro_board._board_items(board, "frame"))
+            items = json.dumps(miro_board._board_items(board, "frame")) + json.dumps(miro_board._goal_cards(board))
             self.assertIn("Future Self", items)
             self.assertIn("Maya in the Blue Apron", items)
             self.assertNotRegex(items, r"(?i)arjun|sharma")
@@ -498,7 +514,8 @@ class BoardConversationTests(unittest.TestCase):
                 self.assertNotIn(noise, prompt)
                 self.assertNotIn(noise, model_prompt)
                 for candidate in (board, fallback):
-                    self.assertNotIn(noise, json.dumps(miro_board._board_items(candidate, "frame")))
+                    rendered = json.dumps(miro_board._board_items(candidate, "frame")) + json.dumps(miro_board._goal_cards(candidate))
+                    self.assertNotIn(noise, rendered)
 
     def test_cold_live_config_keeps_manifest_knowledge_separate_from_persona(self):
         persona, knowledge, *_ = server.build_live_config().system_instruction.parts
@@ -517,7 +534,8 @@ class BoardConversationTests(unittest.TestCase):
             board = miro_board.extract_manifestation_board("key", PROFILE)
         self.assertEqual(board["reflection"]["emotion_words"], "Relieved")
         self.assertEqual(board["reflection"]["skipped"], "")
-        self.assertNotIn(board["reflection"]["requests"], json.dumps(miro_board._board_items(board, "frame")))
+        rendered = json.dumps(miro_board._board_items(board, "frame")) + json.dumps(miro_board._goal_cards(board))
+        self.assertNotIn(board["reflection"]["requests"], rendered)
 
     def test_last_stated_call_action_and_time_survive_the_board_fallback(self):
         transcript = [
@@ -561,10 +579,10 @@ class BoardConversationTests(unittest.TestCase):
                     for api_key, mode in (("key", "model"), ("", "fallback")):
                         board = miro_board.extract_manifestation_board(api_key, PROFILE, transcript)
                         self.assertEqual(board["generation_mode"], mode)
-                        card = next(item for item in miro_board._board_items(board, "frame")
-                                    if "My 2026 Courage" in item["data"]["content"])
-                        self.assertIn("played from memory", card["data"]["content"])
-                        self.assertIn("first three notes", card["data"]["content"])
+                        card = next(detail for title, detail, _, _ in miro_board._goal_cards(board)
+                                    if title == "My 2026 Courage")
+                        self.assertIn("played from memory", card)
+                        self.assertIn("first three notes", card)
 
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):

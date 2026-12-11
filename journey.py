@@ -129,7 +129,7 @@ def confirm_verification(payload: VerificationToken, request: Request):
 @router.delete("/notes/{prompt}")
 def skip_note(prompt: str, request: Request):
     profile_id, _ = require_browser_profile(request)
-    if prompt not in PROMPTS or prompt == "roar_2027":
+    if prompt not in PROMPTS:
         raise HTTPException(422, "This recording cannot be skipped.")
     return journey_state(save_journey_note(profile_id, prompt, ""))
 

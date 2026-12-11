@@ -110,7 +110,9 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   }
 
   async function beginHero() {
-    if (!profile || editor.isLocked || (!editor.answer.trim() && (!editor.hasResponse || editor.changed))) return;
+    if (!profile || editor.isLocked) return;
+    const roarAnswer = editor.answer.trim();
+    const shouldSkip = !roarAnswer && (!Object.hasOwn(profile.notes, "roar_2027") || editor.changed);
     let context: AudioContext | undefined;
     if (editor.changed) {
       const Audio = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -121,8 +123,8 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
         }
       } catch { /* The typed journey can continue without output audio. */ }
     }
-    const fresh = editor.changed ? await editor.save(editor.answer.trim()) : profile;
-    if (fresh?.notes.roar_2027 && modal.current?.open) {
+    const fresh = (shouldSkip || editor.changed) ? await editor.save(shouldSkip ? null : roarAnswer) : profile;
+    if (fresh && Object.hasOwn(fresh.notes, "roar_2027") && modal.current?.open) {
       editor.reset();
       complete(fresh, context);
     } else if (context) void context.close().catch(() => {});
@@ -184,8 +186,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
         <div ref={overlays} style={{ display: "contents" }} aria-hidden="true" />
       </div>
     </div>
-    <JourneyStages roarVisible={step === "roar"} roarReady={!editor.isLocked &&
-      (Boolean(editor.answer.trim()) || (!editor.changed && editor.hasResponse))} onContinue={() => void beginHero()}>
+    <JourneyStages roarVisible={step === "roar"} roarReady={!editor.isLocked} onContinue={() => void beginHero()}>
       {step === "roar" && <ReflectionNote editor={editor} prompt={key} />}
     </JourneyStages>
   </dialog>;

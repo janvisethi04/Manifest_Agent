@@ -1597,8 +1597,7 @@
     }
 
     function roarCanContinue() {
-      return !noteIsLocked() && (Boolean(typedReply.value.trim())
-        || (!typedAnswerChanged() && Boolean(journeyNotes.roar_2027)));
+      return !noteIsLocked();
     }
 
     function setRecordStatus(text, error = false) {
@@ -2090,8 +2089,23 @@
       return "voice";
     }
 
+    async function skipRoar() {
+      noteBusy = true;
+      renderRecorder();
+      try {
+        const response = await fetch("/api/journey/notes/roar_2027", { method: "DELETE" });
+        if (response.ok) applyJourneyState(await response.json());
+        return response.ok;
+      } finally {
+        noteBusy = false;
+        renderRecorder();
+      }
+    }
+
     async function continueToHero() {
       if (!roarCanContinue()) return;
+      const roarAnswer = typedReply.value.trim();
+      const shouldSkip = !roarAnswer && (!Object.hasOwn(journeyNotes, "roar_2027") || typedAnswerChanged());
       let playbackContext;
       if (typedAnswerChanged()) {
         const Audio = window.AudioContext || window.webkitAudioContext;
@@ -2104,7 +2118,8 @@
           }
         }
       }
-      if (!await saveTypedDraft() || !onboardingModal.open || !journeyNotes.roar_2027) {
+      const saved = shouldSkip ? await skipRoar() : await saveTypedDraft();
+      if (!saved || !onboardingModal.open || !Object.hasOwn(journeyNotes, "roar_2027")) {
         playbackContext?.close().catch(() => {});
         return;
       }
