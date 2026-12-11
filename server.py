@@ -438,7 +438,7 @@ async def process_board_job(job: dict):
                     logger.warning("VPS board webhook returned HTTP %s", vps_resp.status_code)
             except Exception as vps_exc:
                 logger.warning("VPS board webhook failed: %s", type(vps_exc).__name__)
-        if not vps_ok and board.get("generation_mode") != "privacy_hold":
+        if not board.get("board_url") and board.get("generation_mode") != "privacy_hold":
             try:
                 from miro_board import create_miro_board
                 miro_res = await asyncio.to_thread(create_miro_board, board)
