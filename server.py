@@ -63,12 +63,21 @@ DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 MIC_STREAM_END = object()
 VOICE_WRAP_UP = object()
 VOICE_CONTEXT_REFRESH = object()
+VOICE_CHECKIN = object()
 VOICE_CONNECT_TIMEOUT_SECONDS = 20
+VOICE_CHECKIN_SILENCE_SECONDS = 18
+PLAYBACK_ACK_FALLBACK_SECONDS = 15  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
+VOICE_DEADLINE_GRACE_SECONDS = 8  # let HERO's in-flight wrap-up audio finish draining before a hard call_expired cutoff
 VOICE_WRAP_UP_PROMPT = (
     "We're nearing the end of this call. Please close with a short spoken mirror now. "
     "Connect the future I described and who I'm becoming to one concrete thing I already did, "
-    "if I shared one. Use my words and let it land. Mention that I will get my surprise after 7 days. "
+    "if I shared one. Use my words and let it land. "
     "Leave any missing parts open and finish without a new question."
+)
+VOICE_CHECKIN_PROMPT = (
+    "The user has been quiet for a short while since your last turn. Gently check in once, "
+    "briefly and warmly, e.g. 'Hey, still with me? No rush.' Do not restate or re-ask your "
+    "previous question, do not apologize, and do not treat this as a new topic."
 )
 
 
@@ -899,6 +908,64 @@ async def voice_ws(websocket: WebSocket):
     resume_handle = None
     go_away = False
     pending_playback = None
+    checkin_task = None
+    checkin_sent = False
+    playback_ack_watchdog_task = None
+
+    def cancel_checkin():
+        nonlocal checkin_task
+        if checkin_task is not None:
+            checkin_task.cancel()
+            active_tasks.discard(checkin_task)
+            checkin_task = None
+
+    def reset_checkin_episode():
+        nonlocal checkin_sent
+        cancel_checkin()
+        checkin_sent = False
+
+    async def checkin_after_silence():
+        nonlocal checkin_sent
+        await asyncio.sleep(VOICE_CHECKIN_SILENCE_SECONDS)
+        if checkin_sent or incoming.full():
+            return
+        checkin_sent = True
+        incoming.put_nowait(VOICE_CHECKIN)
+
+    def schedule_checkin():
+        # One check-in per silence episode: once sent, this call becomes a
+        # no-op until genuine user activity (reset_checkin_episode) re-arms it.
+        nonlocal checkin_task
+        if checkin_sent:
+            return
+        if checkin_task is not None:
+            checkin_task.cancel()
+            active_tasks.discard(checkin_task)
+        checkin_task = asyncio.create_task(checkin_after_silence())
+        active_tasks.add(checkin_task)
+
+    async def playback_ack_fallback(expected_playback_id):
+        # Watchdog for a dropped/missed playback_drained ack: without this, a lost
+        # ack leaves pending_playback set forever and schedule_checkin() (which only
+        # fires from the ack handler) never runs for the rest of the silence episode.
+        await asyncio.sleep(PLAYBACK_ACK_FALLBACK_SECONDS)
+        nonlocal pending_playback
+        if pending_playback is not None and pending_playback[0] == expected_playback_id:
+            pending_playback = None
+            schedule_checkin()
+
+    def arm_playback_ack_watchdog(playback_id):
+        nonlocal playback_ack_watchdog_task
+        if playback_ack_watchdog_task is not None:
+            playback_ack_watchdog_task.cancel()
+            active_tasks.discard(playback_ack_watchdog_task)
+        playback_ack_watchdog_task = asyncio.create_task(playback_ack_fallback(playback_id))
+        active_tasks.add(playback_ack_watchdog_task)
+
+    def is_voice_activity(audio: bytes) -> bool:
+        # A muted or quiet mic can leave silence frames in the stream; only real
+        # speech should count as the user responding (mirrors wait_for_activity's check).
+        return any(abs(sample) > 350 for sample in memoryview(audio).cast("h")[::8])
 
     def record_turn(role: str, text: str):
         if not text:
@@ -972,7 +1039,7 @@ async def voice_ws(websocket: WebSocket):
                 )
 
         async def read_browser():
-            nonlocal browser_close_code, ended_by_user, pending_playback
+            nonlocal browser_close_code, ended_by_user, pending_playback, playback_ack_watchdog_task
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
@@ -982,6 +1049,8 @@ async def voice_ws(websocket: WebSocket):
                 if audio:
                     if len(audio) <= 64000 and len(audio) % 2 == 0 and not incoming.full():
                         mark_timing("first_browser_audio")
+                        if is_voice_activity(audio):
+                            reset_checkin_episode()
                         incoming.put_nowait(audio)
                 elif message.get("text") and len(message["text"]) <= 16000:
                     try:
@@ -998,9 +1067,15 @@ async def voice_ws(websocket: WebSocket):
                         await incoming.put(MIC_STREAM_END)
                     if (data.get("type") == "playback_drained" and pending_playback
                             and data.get("turn_id") == pending_playback[0]):
+                        if playback_ack_watchdog_task is not None:
+                            playback_ack_watchdog_task.cancel()
+                            active_tasks.discard(playback_ack_watchdog_task)
+                            playback_ack_watchdog_task = None
                         pending_playback[1]["playback"] = "drained"
                         pending_playback = None
+                        schedule_checkin()
                     if data.get("type") == "text" and isinstance(data.get("text"), str) and data["text"].strip():
+                        reset_checkin_episode()
                         await incoming.put(data["text"][:6000])
 
         async def browser_to_gemini(current_session, first_input):
@@ -1044,12 +1119,16 @@ async def voice_ws(websocket: WebSocket):
                         )
                     mark_timing("context_refresh_return")
                 else:
-                    text = VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP else message
+                    text = (
+                        VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP
+                        else VOICE_CHECKIN_PROMPT if message is VOICE_CHECKIN
+                        else message
+                    )
                     if message is VOICE_WRAP_UP and not await asyncio.to_thread(claim_voice_wrap, user_id, call_id):
                         message = None
                         continue
                     parts = [types.Part(text=text)]
-                    if message is not VOICE_WRAP_UP:
+                    if message not in (VOICE_WRAP_UP, VOICE_CHECKIN):
                         part = continuity_part()
                         if part is not None:
                             parts.append(part)
@@ -1196,6 +1275,7 @@ async def voice_ws(websocket: WebSocket):
                                 playback_id = str(uuid4())
                                 pending_playback = (playback_id, generated_hero_turn)
                                 event["playback_turn_id"] = playback_id
+                                arm_playback_ack_watchdog(playback_id)
                             generated_hero_turn = None
                             schedule_flush_user_tx()
                             if (spoken_update_pending and active_model == "gemini-3.8-live"
@@ -1207,6 +1287,10 @@ async def voice_ws(websocket: WebSocket):
                                                     restore_voice_history(transcript_log, max_chars=32000))
                             queue_capture()
                             await websocket.send_json(event)
+                            if "playback_turn_id" not in event:
+                                # No audio was generated this turn, so no playback_drained
+                                # will arrive to restart the silence clock — start it now.
+                                schedule_checkin()
             finally:
                 if generated_hero_turn is not None:
                     generated_hero_turn["interrupted"] = True
@@ -1227,6 +1311,13 @@ async def voice_ws(websocket: WebSocket):
 
         async def enforce_voice_deadline():
             await asyncio.sleep(max(0, deadline - asyncio.get_running_loop().time()))
+            # Don't yank audio mid-sentence: if HERO's last turn is still draining
+            # in the browser (pending_playback set), give it a short grace window to
+            # finish or to get picked up by the playback_ack_fallback watchdog,
+            # rather than firing call_expired the instant the wall clock hits.
+            grace_deadline = asyncio.get_running_loop().time() + VOICE_DEADLINE_GRACE_SECONDS
+            while pending_playback is not None and asyncio.get_running_loop().time() < grace_deadline:
+                await asyncio.sleep(0.5)
             await expire_call()
 
         async def stop_tasks(tasks):
@@ -1285,6 +1376,7 @@ async def voice_ws(websocket: WebSocket):
             )
             await close_provider()
             if idle:
+                reset_checkin_episode()
                 previous_reconnect = None
                 await websocket.send_json({"type": "voice_idle"})
                 activity = asyncio.create_task(wait_for_activity())
