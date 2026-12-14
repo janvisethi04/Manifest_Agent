@@ -34,10 +34,17 @@ BORDER = "#C9A989"
 POSTER_WIDTH = 2400
 POSTER_HEIGHT = 1500
 
+# Small, deterministic per-card tilts/lifts so the collage reads as handmade rather than printed,
+# while staying well within each card's own padding so a rotated corner never visually clips against
+# a neighbor or the page edge (box size is unaffected by transform, only its rendered position).
+TILTS = (-1.6, 1.4, -1.1, 1.8, -1.9, 1.1, -1.3, 1.6)
+LIFTS = (-10, 8, -6, 12, -8, 6, -12, 10)  # px, alternating so a wing's two rows interlock organically
 
-def _card_html(title: str, detail: str, color: str) -> str:
+
+def _card_html(title: str, detail: str, color: str, tilt: float, lift: int) -> str:
     return (
-        f'<div class="card" style="background:{color};">'
+        f'<div class="card" style="background:{color}; '
+        f'transform: rotate({tilt}deg) translateY({lift}px);">'
         f'<div class="card-title">{escape(title)}</div>'
         f'<div class="card-body">{escape(detail)}</div>'
         f"</div>"
@@ -51,12 +58,24 @@ def _font_data_uri() -> str:
     return f"data:font/ttf;base64,{encoded}"
 
 
+def _wing_html(cards: List[Tuple[str, str]], indices: List[int]) -> str:
+    return "".join(
+        _card_html(
+            title, detail, CARD_COLORS[index % len(CARD_COLORS)],
+            TILTS[index % len(TILTS)], LIFTS[index % len(LIFTS)],
+        )
+        for index, (title, detail) in zip(indices, cards)
+    )
+
+
 def _build_html(title_text: str, character_text: str, affirmation_text: str, cards: List[Tuple[str, str]]) -> str:
     font_uri = _font_data_uri()
-    card_markup = "".join(
-        _card_html(title, detail, CARD_COLORS[index % len(CARD_COLORS)])
-        for index, (title, detail) in enumerate(cards)
-    )
+    # Alternate cards left/right of the center affirmation; each wing wraps into two rows on its
+    # own (fixed wing width fits two cards per row), so the whole poster reads as a balanced 2-row
+    # collage flanking the affirmation rather than one flat strip of cards.
+    left_cards, right_cards = cards[0::2], cards[1::2]
+    left_markup = _wing_html(left_cards, list(range(0, len(cards), 2)))
+    right_markup = _wing_html(right_cards, list(range(1, len(cards), 2)))
     character_markup = f'<div class="character">{escape(character_text)}</div>' if character_text else ""
     return f"""<html><head><style>
       @font-face {{ font-family: 'Caveat'; src: url('{font_uri}') format('truetype'); font-weight: 700; }}
@@ -64,37 +83,45 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
       body {{
         width: {POSTER_WIDTH}px; background: {KRAFT_BACKGROUND};
         font-family: 'Open Sans', sans-serif; color: {INK};
-        display: flex; flex-direction: column; align-items: center; padding: 48px 64px 64px;
+        display: flex; flex-direction: column; align-items: center; padding: 56px 72px 72px;
       }}
       .panel {{
-        width: 100%; background: {KRAFT_PANEL}; border-radius: 18px; padding: 24px 32px;
-        text-align: center; margin-bottom: 36px;
+        width: 100%; background: {KRAFT_PANEL}; border-radius: 18px; padding: 26px 32px;
+        text-align: center; margin-bottom: 44px; box-shadow: 0 8px 18px rgba(59,47,47,0.12);
       }}
-      .title {{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 88px; line-height: 1.05; }}
-      .character {{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 40px; margin-top: 6px; }}
+      .title {{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 100px; line-height: 1.05; }}
+      .character {{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 44px; margin-top: 8px; }}
+      .collage {{
+        width: 100%; display: flex; flex-direction: row; align-items: flex-start;
+        justify-content: center; gap: 40px;
+      }}
+      .wing {{
+        width: 740px; display: flex; flex-wrap: wrap; align-content: flex-start;
+        justify-content: center; gap: 32px;
+      }}
       .affirmation {{
-        width: 70%; max-width: 1200px; background: {AFFIRMATION_COLOR}; border: 3px solid {BORDER};
-        border-radius: 22px; padding: 28px 40px; text-align: center; margin-bottom: 40px;
+        flex: 0 0 auto; width: 560px; background: {AFFIRMATION_COLOR}; border: 3px solid {BORDER};
+        border-radius: 24px; padding: 32px 40px; text-align: center; z-index: 2; align-self: center;
+        box-shadow: 0 14px 30px rgba(59,47,47,0.26); transform: rotate(-1deg);
       }}
-      .affirmation-label {{ font-weight: 700; font-size: 26px; margin-bottom: 10px; }}
-      .affirmation-text {{ font-size: 30px; line-height: 1.35; }}
-      .grid {{
-        width: 100%; display: grid; gap: 24px; align-content: start;
-        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      }}
+      .affirmation-label {{ font-weight: 700; font-size: 26px; margin-bottom: 14px; }}
+      .affirmation-text {{ font-size: 34px; line-height: 1.38; }}
       .card {{
-        border: 2px solid {BORDER}; border-radius: 18px; padding: 22px 26px;
-        display: flex; flex-direction: column; gap: 10px;
+        width: 350px; border: 2px solid {BORDER}; border-radius: 18px; padding: 24px 26px;
+        display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 22px rgba(59,47,47,0.18);
       }}
-      .card-title {{ font-weight: 700; font-size: 24px; }}
-      .card-body {{ font-size: 20px; line-height: 1.4; overflow-wrap: break-word; }}
+      .card-title {{ font-weight: 700; font-size: 26px; }}
+      .card-body {{ font-size: 21px; line-height: 1.42; overflow-wrap: break-word; }}
     </style></head><body>
       <div class="panel"><div class="title">{escape(title_text)}</div>{character_markup}</div>
-      <div class="affirmation">
-        <div class="affirmation-label">My 2027 Affirmation</div>
-        <div class="affirmation-text">{escape(affirmation_text)}</div>
+      <div class="collage">
+        <div class="wing">{left_markup}</div>
+        <div class="affirmation">
+          <div class="affirmation-label">My 2027 Affirmation</div>
+          <div class="affirmation-text">{escape(affirmation_text)}</div>
+        </div>
+        <div class="wing">{right_markup}</div>
       </div>
-      <div class="grid">{card_markup}</div>
     </body></html>"""
 
 

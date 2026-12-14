@@ -848,15 +848,13 @@ def _add_board_images(
     return tuple(added), tuple(errors), illustrated
 
 
-POSTER_IMAGE_WIDTH = 3200  # fits within the frame's 3480-wide interior with side margins
-POSTER_TOP_Y = 1600  # clears the scene/avatar photographic images, which sit around y=690-1510
+POSTER_IMAGE_WIDTH = 3200  # target render width on the board; frame height is derived to match exactly
 
 
-def _publish_poster(session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any]) -> bool:
-    """Render board_data into one high-res PNG (Option B) and upload it as a single Miro image in
-    place of the many small sticky-note/text objects. Returns False (and posts nothing) on any
-    rendering or upload failure, so the caller can fall back to the original sticky-note layout —
-    the board must never end up with neither."""
+def _render_poster(board_data: Dict[str, Any]) -> Optional[tuple[bytes, int, int]]:
+    """Render board_data into one high-res PNG (Option B). Returns (png_bytes, width, height) at the
+    board's target resolution, or None on any rendering failure so the caller can fall back to the
+    original sticky-note layout — the board must never end up with neither."""
     title_text, character_text, affirmation_text, cards = _poster_payload(board_data)
     try:
         poster_png = board_poster.render_board_poster(
@@ -864,14 +862,22 @@ def _publish_poster(session: requests.Session, board_path: str, frame_id: str, b
         )
     except Exception as exc:
         logger.warning("Poster rendering failed (%s); falling back to sticky-note layout", type(exc).__name__)
-        return False
+        return None
     with Image.open(BytesIO(poster_png)) as probe:
         actual_width, actual_height = probe.size
-    poster_height = round(POSTER_IMAGE_WIDTH * actual_height / actual_width)
+    return poster_png, POSTER_IMAGE_WIDTH, round(POSTER_IMAGE_WIDTH * actual_height / actual_width)
+
+
+def _upload_poster(
+    session: requests.Session, board_path: str, frame_id: str, poster_png: bytes, width: int, height: int,
+) -> bool:
+    """Upload the poster so it exactly fills a frame already sized to (width, height) — same aspect
+    ratio in both, so there's no letterboxing or wasted frame margin. Returns False on upload failure
+    so the caller can fall back to the original sticky-note layout."""
     metadata = {
         "data": {"title": "2027 Vision Board", "altText": "The full manifestation board poster"},
-        "position": {"x": CENTER_X, "y": POSTER_TOP_Y + poster_height / 2},
-        "geometry": {"width": POSTER_IMAGE_WIDTH},
+        "position": {"x": width / 2, "y": height / 2},
+        "geometry": {"width": width},
         "parent": {"id": frame_id},
     }
     try:
@@ -912,29 +918,49 @@ def create_miro_board(
 
         try:
             require_private()
-            frame = _miro_post(session, f"{board_path}/frames", json={
-                "data": {"title": title, "format": "custom"},
-                "style": {"fillColor": KRAFT_BACKGROUND},
-                "geometry": {"width": 3480, "height": 4300},
-                "position": {"x": 0, "y": 0},
-            })
-            frame_id = frame["id"]
-            # Lighter kraft panel behind the title/affirmation header, same background family as the frame.
-            _miro_post(session, f"{board_path}/shapes", json={
-                "data": {"shape": "rectangle"},
-                "style": {"fillColor": KRAFT_PANEL, "borderOpacity": "0"},
-                "geometry": {"width": 3200, "height": 300},
-                "position": {"x": 1740, "y": 160},
-                "parent": {"id": frame_id},
-            })
-            if not _publish_poster(session, board_path, frame_id, board_data):
+            # Render the poster before the frame exists, so a successful render can size the frame to
+            # its exact aspect ratio instead of always creating the tall sticky-note-layout frame first.
+            poster = _render_poster(board_data)
+            if poster is not None:
+                poster_png, frame_width, frame_height = poster
+                frame = _miro_post(session, f"{board_path}/frames", json={
+                    "data": {"title": title, "format": "custom"},
+                    "style": {"fillColor": KRAFT_BACKGROUND},
+                    "geometry": {"width": frame_width, "height": frame_height},
+                    "position": {"x": 0, "y": 0},
+                })
+                frame_id = frame["id"]
+                # No header panel or illustration photos here — the poster already renders the title,
+                # affirmation, and every card, and the frame is sized to exactly match it, so there is
+                # no empty margin left to put anything else in.
+                if not _upload_poster(session, board_path, frame_id, poster_png, frame_width, frame_height):
+                    poster = None
+            if poster is None:
+                frame = _miro_post(session, f"{board_path}/frames", json={
+                    "data": {"title": title, "format": "custom"},
+                    "style": {"fillColor": KRAFT_BACKGROUND},
+                    "geometry": {"width": 3480, "height": 4300},
+                    "position": {"x": 0, "y": 0},
+                })
+                frame_id = frame["id"]
+                # Lighter kraft panel behind the title/affirmation header, same background family as the frame.
+                _miro_post(session, f"{board_path}/shapes", json={
+                    "data": {"shape": "rectangle"},
+                    "style": {"fillColor": KRAFT_PANEL, "borderOpacity": "0"},
+                    "geometry": {"width": 3200, "height": 300},
+                    "position": {"x": 1740, "y": 160},
+                    "parent": {"id": frame_id},
+                })
                 for item in _board_items(board_data, frame_id):
                     endpoint = "texts" if item["type"] == "text" else "sticky_notes"
                     body = {key: value for key, value in item.items() if key != "type"}
                     _miro_post(session, f"{board_path}/{endpoint}", json=body)
-            images_added, image_errors, illustrated = _add_board_images(
-                session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
-            )
+            if poster is not None:
+                images_added, image_errors, illustrated = (), (), ()
+            else:
+                images_added, image_errors, illustrated = _add_board_images(
+                    session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
+                )
             require_private()
         except (requests.RequestException, ValueError, KeyError):
             try:
