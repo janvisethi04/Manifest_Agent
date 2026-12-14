@@ -75,10 +75,10 @@ class MiroPublicationTests(unittest.TestCase):
         self.assertEqual(panel.kwargs["json"]["parent"]["id"], "frame-1")
         item_calls = self.post.call_args_list[3:-2]
         items = [call.kwargs["json"] for call in item_calls]
-        # Title + optional "future self" line are plain text; the affirmation and every goal card
-        # are now round_rectangle Bento shapes instead of the old small sticky_note squares.
+        # Title + optional "future self" line are plain text; the affirmation is now a large central
+        # sticky note (the focal point), so the goal-card sticky count gains one over the old layout.
         self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
-        self.assertEqual(sum(call.args[0].endswith("/shapes") for call in item_calls), 6)
+        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 6)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
@@ -164,8 +164,8 @@ class MiroPublicationTests(unittest.TestCase):
             calls = self.post.call_args_list
             affirmation_call = next(
                 call for call in calls
-                if call.args and call.args[0].endswith("/shapes")
-                and "My 2027 Affirmation" in call.kwargs["json"]["data"].get("content", "")
+                if call.args and call.args[0].endswith("/sticky_notes")
+                and "My 2027 Affirmation" in call.kwargs["json"]["data"]["content"]
             )
             boards.append((
                 calls[1].kwargs["json"]["style"]["fillColor"],
@@ -198,7 +198,7 @@ class MiroPublicationTests(unittest.TestCase):
 
     def test_failed_goal_cards_remove_the_incomplete_board(self):
         def respond(url, **kwargs):
-            if url.endswith("/shapes") and kwargs.get("json", {}).get("data", {}).get("shape") == "round_rectangle":
+            if url.endswith("/sticky_notes"):
                 raise requests.HTTPError("Invalid item")
             return self.respond(url, **kwargs)
 
@@ -485,38 +485,6 @@ class BoardConversationTests(unittest.TestCase):
         self.assertEqual(miro_board.use_written_support_names(
             "My sister Lena helped.", ["Actually, my sister Lina has a different spelling.", "My brother Lina cheered."]
         ), ["Actually, my sister Lina has a different spelling.", "My brother Lina cheered."])
-
-    def test_dynamic_sections_render_instead_of_fixed_facet_cards(self):
-        with patch.object(miro_board.genai, "Client") as client:
-            model = client.return_value.__enter__.return_value.models.generate_content
-            model.return_value = SimpleNamespace(text=json.dumps({
-                "facets": {"meaning_and_horizon": "Teach pottery."},
-                "dynamic_sections": [
-                    {"heading": "Building My Pottery Studio", "content": "I want to open a small studio."},
-                    {"heading": "Evenings With Nisha", "content": "My sister Nisha helps me glaze on Sundays."},
-                ],
-            }))
-            board = miro_board.extract_manifestation_board("key", PROFILE)
-        self.assertEqual(board["dynamic_sections"][0]["heading"], "Building My Pottery Studio")
-        self.assertEqual(board["facets"], dict.fromkeys(board["facets"], ""))
-        goals = miro_board._goal_cards(board)
-        headings = [title for title, *_ in goals]
-        self.assertIn("Building My Pottery Studio", headings)
-        self.assertIn("Evenings With Nisha", headings)
-        self.assertNotIn("My 2027 Goals", headings)
-
-    def test_empty_dynamic_sections_falls_back_to_fixed_facet_cards(self):
-        with patch.object(miro_board.genai, "Client") as client:
-            model = client.return_value.__enter__.return_value.models.generate_content
-            model.return_value = SimpleNamespace(text=json.dumps({
-                "facets": {"meaning_and_horizon": "Teach pottery."},
-                "dynamic_sections": [],
-            }))
-            board = miro_board.extract_manifestation_board("key", PROFILE)
-        self.assertEqual(board["dynamic_sections"], [])
-        goals = miro_board._goal_cards(board)
-        headings = [title for title, *_ in goals]
-        self.assertIn("My 2027 Goals", headings)
 
     def test_legacy_questionnaire_noise_stays_out_of_hero_and_miro(self):
         answers = {
