@@ -76,40 +76,38 @@ def _sparkle_svg(size: int = 30, color: str = "#D9A94C") -> str:
     )
 
 
-# Large, rich flat-vector scenic illustrations, one per theme — each a full-width landscape scene
-# (not a small glyph icon) meant to sit as a soft watermark across the bottom of a card, behind the
-# text layer (see .card-illustration). viewBox is a wide 160x90 "postcard" so every scene reads
-# cleanly when stretched to the card's full width.
+# Large, rich flat-vector scenic illustrations, one per theme — full-bleed layered editorial
+# scenes (not small glyph icons). Each carries its own preserveAspectRatio="xMidYMax slice" and
+# inline width:100%/height:100% so it fills and crops to the card's illustration box edge-to-edge
+# regardless of the box's actual aspect ratio, with zero reliance on the wrapper to size it.
 _SCENIC_SVGS = {
     # mountains / travel
-    "mountains": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="124" cy="22" r="14" fill="#F4C64C"/>
-        <path d="M0 80 L34 32 L54 56 L80 20 L112 80 Z" fill="#B9D6A8"/>
-        <path d="M40 80 L76 38 L100 66 L136 28 L160 80 Z" fill="#8FBB86"/>
-        <path d="M76 38 L84 48 L68 48 Z" fill="#E7EEF0"/>
-        <path d="M136 28 L144 38 L128 38 Z" fill="#E7EEF0"/>
-        <path d="M0 78 Q40 70 80 78 T160 76 V90 H0 Z" fill="#D9A769"/>
-      </svg>""",
+    "mountains": """<svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
+  <circle cx="320" cy="45" r="24" fill="#F3D393"/>
+  <path d="M0 140 L90 75 L165 125 L255 60 L350 130 L400 100 L400 180 L0 180 Z" fill="#8C99AD"/>
+  <path d="M0 155 L110 100 L210 145 L300 85 L400 140 L400 180 L0 180 Z" fill="#46546D"/>
+  <path d="M0 165 Q120 140 240 165 T400 155 L400 180 L0 180 Z" fill="#1D2B44"/>
+  <path d="M165 180 Q180 155 225 148 Q245 144 235 136" stroke="#E9DFCE" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <rect x="195" y="146" width="12" height="7" rx="2" fill="#B85328"/>
+</svg>""",
     # running / track
-    "runner": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="128" cy="18" r="12" fill="#F4C64C"/>
-        <circle cx="52" cy="26" r="7" fill="#4C3A2E"/>
-        <path d="M52 34 L42 50 L50 60 L38 78 M52 34 L66 46 L60 78 M66 46 L82 40 M42 50 L26 54"
-          fill="none" stroke="#4C3A2E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M0 82 H160" stroke="#8FBB86" stroke-width="10"/>
-        <path d="M14 82 V72 M46 82 V72 M78 82 V72 M110 82 V72 M142 82 V72"
-          stroke="#E8D7B8" stroke-width="4" stroke-dasharray="10 10"/>
-      </svg>""",
-    # studio / desk
-    "studio": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="132" cy="18" r="10" fill="#F4C64C"/>
-        <rect x="18" y="38" width="70" height="38" fill="#D9A769"/>
-        <path d="M14 38 L53 16 L92 38 Z" fill="#B9794A"/>
-        <rect x="42" y="54" width="18" height="22" fill="#7A5438"/>
-        <rect x="96" y="48" width="46" height="28" fill="#E8D7B8"/>
-        <path d="M94 48 L119 32 L144 48 Z" fill="#C9986A"/>
-        <rect x="0" y="80" width="160" height="10" fill="#B9865A"/>
-      </svg>""",
+    "runner": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
+  <circle cx="290" cy="42" r="22" fill="#E5A93B"/>
+  <path d="M0 130 Q200 100 400 130" stroke="#D99B78" stroke-width="3" fill="none"/>
+  <path d="M0 148 Q200 118 400 148" stroke="#D99B78" stroke-width="3" fill="none"/>
+  <circle cx="230" cy="64" r="9" fill="#FAF6EE"/>
+  <path d="M230 75 L224 102 L205 125 M224 102 L246 118 M230 82 L210 92 M230 82 L250 88" stroke="#FAF6EE" stroke-width="5" stroke-linecap="round" fill="none"/>
+</svg>""",
+    # studio / career (lit windows)
+    "studio": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
+  <rect x="210" y="20" width="160" height="140" rx="4" fill="#2A3A57"/>
+  <rect x="228" y="38" width="24" height="24" rx="2" fill="#E5A93B"/>
+  <rect x="268" y="38" width="24" height="24" rx="2" fill="#5D6B82"/>
+  <rect x="308" y="38" width="24" height="24" rx="2" fill="#E5A93B"/>
+  <rect x="228" y="76" width="24" height="24" rx="2" fill="#5D6B82"/>
+  <rect x="268" y="76" width="24" height="24" rx="2" fill="#E5A93B"/>
+  <rect x="308" y="76" width="24" height="24" rx="2" fill="#5D6B82"/>
+</svg>""",
     # family / home
     "family": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
         <circle cx="130" cy="16" r="9" fill="#F4C64C"/>
@@ -122,16 +120,12 @@ _SCENIC_SVGS = {
         <rect x="0" y="80" width="160" height="10" fill="#B9D6A8"/>
       </svg>""",
     # books / learning
-    "books": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="58" width="58" height="9" rx="2" fill="#4C8BE2"/>
-        <rect x="26" y="47" width="52" height="9" rx="2" fill="#E2574C"/>
-        <rect x="18" y="36" width="56" height="9" rx="2" fill="#4CAF6E"/>
-        <path d="M94 34 L130 34 L136 76 L100 80 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <path d="M100 34 L100 80 M112 38 L112 76 M106 42 L124 42 M106 50 L124 50 M106 58 L122 58"
-          stroke="#C9A989" stroke-width="2" fill="none"/>
-        <circle cx="132" cy="16" r="8" fill="#F4C64C"/>
-        <rect x="0" y="80" width="160" height="10" fill="#E8D7B8"/>
-      </svg>""",
+    "books": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
+  <rect x="220" y="128" width="110" height="16" rx="3" fill="#46546D"/>
+  <rect x="232" y="110" width="95" height="16" rx="3" fill="#5A6E4E"/>
+  <rect x="225" y="92" width="102" height="16" rx="3" fill="#B85328"/>
+  <line x1="210" y1="68" x2="345" y2="38" stroke="#7A4B2A" stroke-width="7" stroke-linecap="round"/>
+</svg>""",
     # sunrise / calendar — a new-year, fresh-start motif distinct from the travel mountains scene
     "sunrise": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
         <circle cx="80" cy="54" r="22" fill="#F4C64C"/>
@@ -145,13 +139,13 @@ _SCENIC_SVGS = {
         <circle cx="133" cy="28" r="2.4" fill="#C9A989"/>
       </svg>""",
     # moon / calm
-    "moon": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <path d="M118 12 A24 24 0 1 0 122 58 A18 18 0 0 1 118 12 Z" fill="#8C8FC9"/>
-        <circle cx="30" cy="24" r="2.4" fill="#D9D7F2"/>
-        <circle cx="48" cy="14" r="1.8" fill="#D9D7F2"/>
-        <circle cx="20" cy="42" r="1.6" fill="#D9D7F2"/>
-        <path d="M0 76 Q40 60 80 72 T160 68 V90 H0 Z" fill="#B7B9E6"/>
-      </svg>""",
+    "moon": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
+  <circle cx="315" cy="52" r="24" fill="#FAF6EE"/>
+  <circle cx="326" cy="48" r="21" fill="#1D2B44"/>
+  <circle cx="240" cy="42" r="2.5" fill="#FAF6EE"/>
+  <circle cx="275" cy="82" r="2" fill="#FAF6EE"/>
+  <circle cx="355" cy="95" r="2.5" fill="#FAF6EE"/>
+</svg>""",
 }
 _DEFAULT_SCENIC = "mountains"
 _SCENIC_THEME_ORDER = ("mountains", "runner", "studio", "family", "books", "sunrise", "moon")
