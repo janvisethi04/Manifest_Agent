@@ -39,7 +39,9 @@ from memory import (
 )
 from miro_board import BOARD_TEXT_MODELS, MiroRequestError, create_miro_board, extract_manifestation_board, generate_board_photos
 from prompts import build_context_parts, build_system_instruction
-from conversation_context import conversation_context, live_text_context, needs_spoken_context_refresh
+from conversation_context import (
+    conversation_context, live_text_context, needs_spoken_context_refresh, PREMATURE_BOARD_READY,
+)
 from recommendations import recommend
 from journey import COOKIE, browser_profile, require_browser_profile, router as journey_router
 from dashboard_capture import capture, capture_enabled, valid_email
@@ -63,6 +65,7 @@ DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 MIC_STREAM_END = object()
 VOICE_WRAP_UP = object()
 VOICE_CONTEXT_REFRESH = object()
+PREMATURE_BOARD_READY_CORRECTION = object()
 VOICE_CHECKIN = object()
 VOICE_CONNECT_TIMEOUT_SECONDS = 20
 VOICE_CHECKIN_SILENCE_SECONDS = 18
@@ -806,6 +809,8 @@ async def voice_ws(websocket: WebSocket):
     transcript_log = []
     browser_close_code = None
     ended_by_user = False
+    wrap_started = False
+    premature_board_ready_warned = False
     started_at = asyncio.get_running_loop().time()
     collect_timing = False
     timing = {}
@@ -1079,6 +1084,7 @@ async def voice_ws(websocket: WebSocket):
                         await incoming.put(data["text"][:6000])
 
         async def browser_to_gemini(current_session, first_input):
+            nonlocal wrap_started
             message = first_input
             last_context_note = None
 
@@ -1118,15 +1124,27 @@ async def voice_ws(websocket: WebSocket):
                             turns=types.Content(role="user", parts=[part]), turn_complete=False,
                         )
                     mark_timing("context_refresh_return")
+                elif message is PREMATURE_BOARD_READY_CORRECTION:
+                    await current_session.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(text=(
+                            "Silent correction, not from the user: you just told them their board is ready to be "
+                            "prepared, but they have not said they're done and the call is still open. Do not repeat "
+                            "that announcement again until they explicitly say they're finished or the call actually "
+                            "ends — continue the conversation naturally instead."
+                        ))]),
+                        turn_complete=False,
+                    )
                 else:
                     text = (
                         VOICE_WRAP_UP_PROMPT if message is VOICE_WRAP_UP
                         else VOICE_CHECKIN_PROMPT if message is VOICE_CHECKIN
                         else message
                     )
-                    if message is VOICE_WRAP_UP and not await asyncio.to_thread(claim_voice_wrap, user_id, call_id):
-                        message = None
-                        continue
+                    if message is VOICE_WRAP_UP:
+                        if not await asyncio.to_thread(claim_voice_wrap, user_id, call_id):
+                            message = None
+                            continue
+                        wrap_started = True
                     parts = [types.Part(text=text)]
                     if message not in (VOICE_WRAP_UP, VOICE_CHECKIN):
                         part = continuity_part()
@@ -1152,7 +1170,7 @@ async def voice_ws(websocket: WebSocket):
                     return message
 
         async def gemini_to_browser(current_session):
-            nonlocal resume_handle, go_away, pending_playback
+            nonlocal resume_handle, go_away, pending_playback, premature_board_ready_warned
             pending_user_chunks = []
             held_non_latin = False
             generated_hero_turn = None
@@ -1248,6 +1266,11 @@ async def voice_ws(websocket: WebSocket):
                                 generated_hero_turn = {"role": "hero", "text": ""}
                                 transcript_log.append(generated_hero_turn)
                             generated_hero_turn["text"] += output_tx.text
+                            if (not wrap_started and not ended_by_user and not premature_board_ready_warned
+                                    and PREMATURE_BOARD_READY.search(generated_hero_turn["text"])):
+                                premature_board_ready_warned = True
+                                if not incoming.full():
+                                    incoming.put_nowait(PREMATURE_BOARD_READY_CORRECTION)
                             log_dashboard("agent", output_tx.text)
                             await websocket.send_json({
                                 "type": "transcript",
@@ -1277,6 +1300,7 @@ async def voice_ws(websocket: WebSocket):
                                 event["playback_turn_id"] = playback_id
                                 arm_playback_ack_watchdog(playback_id)
                             generated_hero_turn = None
+                            premature_board_ready_warned = False
                             schedule_flush_user_tx()
                             if (spoken_update_pending and active_model == "gemini-3.8-live"
                                     and os.getenv("MANIFEST_SPOKEN_CONTEXT_REFRESH", "1") == "1"

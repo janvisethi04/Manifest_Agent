@@ -318,6 +318,7 @@ def extract_manifestation_board(
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
+        "dynamic_sections": [],
         "editorial": {
             "identity_confirmed": bool(character_name),
             "ritual": _usable_board_detail(questionnaire.get("ritual_2026")),
@@ -386,8 +387,24 @@ def extract_manifestation_board(
 
     prompt = (
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
-        "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
+        "voice call transcript into a warm, deeply personal Manifestation Board using the "
         "user's own words wherever possible.\n\n"
+        "Generate dynamic_sections: an array of 0 to 7 objects, each with a 'heading' and 'content'. "
+        "Each heading must be unique and personalized to what THIS user actually talked about (e.g. "
+        "'Building My AI Studio', 'Evenings With My Kid', 'Reaching Out Confidently', 'What 2026 Taught "
+        "Me', 'My Next Step') — never a generic facet label like 'Meaning & Horizon', 'Thinking Habits', "
+        "'Time & Energy', 'People & Authority', or 'Friction & Reality'. Only include a section if the "
+        "questionnaire or conversation genuinely supports a concrete, distinct theme; do not pad to reach "
+        "a minimum — output fewer sections, or an empty array, if that is all the material supports. "
+        "Every rule in this prompt (no fabrication, privacy exclusions, rejected-preference exclusion, "
+        "stale-friction exclusion, latest-correction-wins, tentative-language, third-party isolation) "
+        "applies to dynamic_sections exactly as it applies to every other field, including the heading "
+        "text itself — never title or word a heading in a way that implies or restates a connection or "
+        "fact the user explicitly rejected. Two sections must never cover the same underlying fact, and "
+        "no section may restate the affirmation, movie_scene, or grounding_story — merge or drop the "
+        "weaker one instead. Leave facets entirely empty when dynamic_sections is non-empty — never "
+        "duplicate the same content into both; only fall back to filling facets if dynamic_sections "
+        "cannot be produced with any confidence.\n\n"
         "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
         "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
         "Leave out inferred reactions and filler. "
@@ -435,9 +452,18 @@ def extract_manifestation_board(
             for section in ("reflection", "facets")
         },
     }
+    required_fields = list(fields)
+    fields["dynamic_sections"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {"heading": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["heading", "content"],
+        },
+    }
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
-        response_json_schema={"type": "object", "properties": fields, "required": list(fields)},
+        response_json_schema={"type": "object", "properties": fields, "required": required_fields},
         max_output_tokens=1800,
     )
     http_options = types.HttpOptions(timeout=25000, retry_options=types.HttpRetryOptions(attempts=1))
@@ -462,14 +488,32 @@ def extract_manifestation_board(
                     else:
                         logger.warning("Board synthesis failed model=%s HTTP=%s error=%s", model, code, type(exc).__name__)
                     continue
-                if not isinstance(parsed, dict) or not isinstance(parsed.get("facets"), dict):
-                    logger.warning("Board model %s returned no usable set of facets", model)
+                raw_sections = parsed.get("dynamic_sections") if isinstance(parsed, dict) else None
+                dynamic_sections = [
+                    {"heading": heading, "content": content}
+                    for entry in (raw_sections if isinstance(raw_sections, list) else [])
+                    if isinstance(entry, dict)
+                    and (heading := _short_text(entry.get("heading"), "", 80))
+                    and (content := _usable_board_detail(entry.get("content")))
+                ][:7]
+                if not isinstance(parsed, dict) or not (dynamic_sections or isinstance(parsed.get("facets"), dict)):
+                    logger.warning("Board model %s returned no usable sections or facets", model)
                     continue
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
                     reflection = {}
                 affirmation = explicit_affirmation or _full_text(parsed.get("affirmation"), fallback["affirmation"])
                 fallback["evidence"]["copy"]["affirmation"]["text"] = affirmation
+                # When the model produced usable dynamic_sections, facets is left empty so the
+                # renderer doesn't double-render the same themes in both card styles.
+                facets = (
+                    dict.fromkeys(fallback["facets"], "") if dynamic_sections
+                    else {
+                        key: default if key in skipped_facets or key == "unknowns_and_edges"
+                        else (_usable_board_detail((parsed.get("facets") or {}).get(key)) or default)
+                        for key, default in fallback["facets"].items()
+                    }
+                )
                 return privacy.clean({
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
@@ -479,6 +523,7 @@ def extract_manifestation_board(
                     "generation_model": model,
                     "affirmation": affirmation,
                     "design_preferences": design,
+                    "dynamic_sections": dynamic_sections,
                     "movie_scene": stated_scene or _usable_board_detail(parsed.get("movie_scene")) or fallback["movie_scene"],
                     "grounding_story": stated_grounding or _full_text(
                         parsed.get("grounding_story"), fallback["grounding_story"],
@@ -487,11 +532,7 @@ def extract_manifestation_board(
                         key: _full_text(reflection.get(key), default)
                         for key, default in fallback["reflection"].items()
                     },
-                    "facets": {
-                        key: default if key in skipped_facets or key == "unknowns_and_edges"
-                        else (_usable_board_detail(parsed["facets"].get(key)) or default)
-                        for key, default in fallback["facets"].items()
-                    },
+                    "facets": facets,
                 })
     except Exception as exc:
         logger.warning("Could not initialize board synthesis (%s)", type(exc).__name__)
@@ -501,9 +542,101 @@ def extract_manifestation_board(
 
 CENTER_X = 1740
 CENTER_Y = 2400
-AFFIRMATION_FOCAL_COLOR = "yellow"
 CARD_TEXT_BUDGET = 300  # roughly 6-7 lines on a typical card width
 AFFIRMATION_TEXT_BUDGET = 150  # the center focal note stays a short, punchy declaration
+
+# Miro Native Bento Cards: round_rectangle shapes with soft custom pastel fills instead of the
+# old small sticky_note squares. Keeping a fixed ink color across every pastel keeps body text
+# crisp and readable regardless of which fill a given card lands on.
+BENTO_FILL_COLORS = ("#FFF5CC", "#FCE4EC", "#E8F5E9", "#EDE7F6", "#E3F2FD", "#FFF3E0")
+AFFIRMATION_FOCAL_COLOR = "#FFF5CC"
+BENTO_BORDER_COLOR = "#C9A989"  # warm, subtle border that stays in the kraft family
+BENTO_INK = "#3B2F2F"
+BENTO_FONT_SIZE = "24"
+AFFIRMATION_FONT_SIZE = "32"
+BENTO_CARD_WIDTH = 680
+AFFIRMATION_WIDTH = 1500
+CENTER_LANE_OVERFLOW_WIDTH = 1100
+BENTO_LANE_GAP = 70  # vertical gap between stacked cards in the same lane
+BENTO_ROW_GAP = 120  # gap below the affirmation before the center lane's overflow cards start
+
+
+def _bento_shape(content: str, fill_color: str, width: float, x: float, y: float, frame_id: str,
+                  *, font_size: str = BENTO_FONT_SIZE) -> Dict[str, Any]:
+    return {
+        "type": "shape",
+        "data": {"shape": "round_rectangle", "content": content},
+        "style": {
+            "fillColor": fill_color,
+            "borderColor": BENTO_BORDER_COLOR,
+            "borderWidth": "2",
+            "borderOpacity": "0.6",
+            "color": BENTO_INK,
+            "fontFamily": "open_sans",
+            "fontSize": font_size,
+            "textAlign": "left",
+            "textAlignVertical": "top",
+        },
+        "geometry": {"width": width},
+        "position": {"x": x, "y": y},
+        "parent": {"id": frame_id},
+    }
+
+
+def _estimate_card_height(title: str, detail: str, width: float, *, font_size: int = 24) -> float:
+    """Rough text-wrap estimate (no live Miro renderer available) used only to lay cards out without
+    overlap — deliberately biased a little tall so neighboring cards keep breathing room rather than
+    risk touching."""
+    chars_per_line = max(12, width / (font_size * 0.62))
+    heading_lines = max(1, math.ceil(len(title) / chars_per_line))
+    body_lines = max(1, math.ceil(len(detail) / chars_per_line))
+    line_height = font_size * 1.45
+    padding = 80
+    paragraph_gap = font_size * 0.8
+    return padding + heading_lines * line_height + paragraph_gap + body_lines * line_height
+
+
+def _bento_grid_positions(goals: List[tuple], affirmation_bottom: float) -> List[tuple]:
+    """Lay goal cards into a 2- or 3-column Bento grid flanking the central affirmation card, and
+    return (x, y, width) per card in the same order as `goals`.
+
+    Left and right lanes are always present and vertically centered on CENTER_Y, same as the
+    affirmation, so the grid visually surrounds it. A third, center lane only appears once there
+    are enough cards to need it (>6 goals); it stacks strictly below the affirmation's bottom
+    edge, so it can never collide with it. Every lane keeps a fixed, non-overlapping x-band and a
+    fixed card width, so cross-lane overlap is impossible by construction regardless of how the
+    (necessarily approximate, since Miro isn't actually rendering for us here) height estimates
+    turn out; within a lane, zero overlap holds as long as the estimate doesn't undershoot, which
+    `_estimate_card_height` deliberately biases against."""
+    if not goals:
+        return []
+    use_center_lane = len(goals) > 6
+    lane_count = 3 if use_center_lane else 2
+    lane_x = [CENTER_X - 750, CENTER_X + 750, CENTER_X]
+    lane_width = [BENTO_CARD_WIDTH, BENTO_CARD_WIDTH, CENTER_LANE_OVERFLOW_WIDTH]
+
+    lanes: List[List[tuple]] = [[] for _ in range(lane_count)]
+    running_height = [0.0] * lane_count
+    card_index = {id(card): index for index, card in enumerate(goals)}
+    for card in goals:
+        title, detail, _, _ = card
+        lane_index = min(range(lane_count), key=lambda i: running_height[i])
+        lanes[lane_index].append(card)
+        running_height[lane_index] += _estimate_card_height(title, detail, lane_width[lane_index]) + BENTO_LANE_GAP
+
+    positions_by_card: Dict[int, tuple] = {}
+    for lane_index, cards in enumerate(lanes):
+        width = lane_width[lane_index]
+        heights = [_estimate_card_height(title, detail, width) for title, detail, _, _ in cards]
+        if lane_index == 2:
+            cursor = affirmation_bottom + BENTO_ROW_GAP
+        else:
+            total = sum(heights) + BENTO_LANE_GAP * max(0, len(cards) - 1)
+            cursor = CENTER_Y - total / 2
+        for card, height in zip(cards, heights):
+            positions_by_card[card_index[id(card)]] = (lane_x[lane_index], cursor + height / 2, width)
+            cursor += height + BENTO_LANE_GAP
+    return [positions_by_card[index] for index in range(len(goals))]
 
 
 def _cap_lines(text: str, max_chars: int = CARD_TEXT_BUDGET) -> str:
@@ -517,20 +650,6 @@ def _cap_lines(text: str, max_chars: int = CARD_TEXT_BUDGET) -> str:
     if boundary > max_chars * 0.4:
         return truncated[:boundary + 1].strip()
     return truncated.rsplit(" ", 1)[0].strip()
-
-
-def _ring_positions(count: int, radius_x: float, radius_y: float, *, gap_degrees: float = 40) -> List[tuple]:
-    """Evenly spaced points on a centered ellipse, leaving a top gap (reserved for the header) so the
-    arrangement stays mirror-symmetric left/right around the central focal note."""
-    if count <= 0:
-        return []
-    usable_span = 360 - gap_degrees
-    start_angle = -90 + gap_degrees / 2
-    points = []
-    for index in range(count):
-        angle = math.radians(start_angle + usable_span * (index + 0.5) / count)
-        points.append((CENTER_X + radius_x * math.cos(angle), CENTER_Y + radius_y * math.sin(angle)))
-    return points
 
 
 def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, Any]]:
@@ -561,62 +680,75 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
             "parent": {"id": frame_id},
         })
 
-    # Central focal note: the user's affirmation, large and unmissable in the middle of the board.
+    # Central focal note: the user's affirmation, as a wide round_rectangle Bento card, large and
+    # unmissable in the middle of the board. Bento cards are bigger than the old small sticky
+    # squares, so the budgeted text fits comfortably at AFFIRMATION_WIDTH with room to spare.
     affirmation = _cap_lines(board_data.get("affirmation") or DEFAULT_AFFIRMATION, AFFIRMATION_TEXT_BUDGET)
-    items.append({
-        "type": "sticky_note",
-        "data": {"content": f"<p><strong>My 2027 Affirmation</strong></p><p>{escape(affirmation)}</p>", "shape": "square"},
-        "style": {"fillColor": AFFIRMATION_FOCAL_COLOR, "textAlign": "center"},
-        "geometry": {"width": 900},
-        "position": {"x": CENTER_X, "y": CENTER_Y},
-        "parent": {"id": frame_id},
-    })
+    affirmation_height = _estimate_card_height(
+        "My 2027 Affirmation", affirmation, AFFIRMATION_WIDTH, font_size=int(AFFIRMATION_FONT_SIZE),
+    )
+    items.append(_bento_shape(
+        f"<p><strong>My 2027 Affirmation</strong></p><p>{escape(affirmation)}</p>",
+        AFFIRMATION_FOCAL_COLOR, AFFIRMATION_WIDTH, CENTER_X, CENTER_Y, frame_id,
+        font_size=AFFIRMATION_FONT_SIZE,
+    ))
+    affirmation_bottom = CENTER_Y + affirmation_height / 2
 
     goals = _goal_cards(board_data)
-    # Fixed widths (no per-card scaling) at the full safe ring radius every time — cards are capped
-    # to ~6-7 lines (_cap_lines), so there's no unbounded-content case to budget extra room for, and
-    # using the full radius consistently gives every card maximum breathing room from its neighbors.
-    positions = _ring_positions(len(goals), radius_x=1350, radius_y=1400)
-    for (title, detail, width, fill_color), (x, y) in zip(goals, positions):
-        items.append({
-            "type": "sticky_note",
-            "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{escape(detail)}</p>", "shape": "square"},
-            "style": {"fillColor": fill_color, "textAlign": "center"},
-            "geometry": {"width": width},
-            "position": {"x": x, "y": y},
-            "parent": {"id": frame_id},
-        })
+    positions = _bento_grid_positions(goals, affirmation_bottom)
+    for (title, detail, _, fill_color), (x, y, width) in zip(goals, positions):
+        items.append(_bento_shape(
+            f"<p><strong>{escape(title)}</strong></p><p>{escape(detail)}</p>", fill_color, width, x, y, frame_id,
+        ))
     return items
 
 
+def _dynamic_goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
+    """Conversation-specific heading/content cards, used instead of the fixed facet cards whenever
+    the synthesis step produced dynamic_sections."""
+    scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
+    goals = [("My Vision", scene)] if scene else []
+    for section in board_data.get("dynamic_sections") or []:
+        heading = _short_text(section.get("heading"), "", 80)
+        detail = _cap_lines(_usable_board_detail(section.get("content")))
+        if not heading or not detail:
+            continue
+        goals.append((heading, detail))
+    return [
+        (title, detail, BENTO_CARD_WIDTH, BENTO_FILL_COLORS[index % len(BENTO_FILL_COLORS)])
+        for index, (title, detail) in enumerate(goals)
+    ]
+
+
 def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
-    """Supported goal/reflection cards with their fill colors and content-aware widths, in display
-    order. Content is capped to about 6-7 lines per card so the fixed-radius layout below stays
-    overlap-free without needing to know Miro's actual rendered height in advance."""
+    """Supported goal/reflection cards with their Bento fill colors, in display order. Content is
+    capped to about 6-7 lines per card so the grid layout below stays overlap-free without needing
+    to know Miro's actual rendered height in advance."""
     facets = board_data.get("facets") or {}
     editorial = board_data.get("editorial") or {}
-    palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
+    if board_data.get("dynamic_sections"):
+        return _dynamic_goal_cards(board_data)
     goals = [
-        (title, detail, width)
-        for title, text, width in (
-            ("My 2027 Goals", facets.get("meaning_and_horizon"), 560),
-            ("Gratitude and People", facets.get("people_and_authority"), 560),
-            ("My Daily Ritual", editorial.get("ritual"), 560),
-            ("The Gift of 2026", editorial.get("gift"), 560),
-            ("Creative Rhythm", facets.get("time_and_energy"), 560),
-            ("Mindset", facets.get("thinking_habits"), 560),
-            ("Friction & Reality", facets.get("friction_and_reality"), 560),
-            ("My 2026 Courage", board_data.get("grounding_story"), 600),
-            ("My First Step", facets.get("unknowns_and_edges"), 560),
+        (title, detail)
+        for title, text in (
+            ("My 2027 Goals", facets.get("meaning_and_horizon")),
+            ("Gratitude and People", facets.get("people_and_authority")),
+            ("My Daily Ritual", editorial.get("ritual")),
+            ("The Gift of 2026", editorial.get("gift")),
+            ("Creative Rhythm", facets.get("time_and_energy")),
+            ("Mindset", facets.get("thinking_habits")),
+            ("Friction & Reality", facets.get("friction_and_reality")),
+            ("My 2026 Courage", board_data.get("grounding_story")),
+            ("My First Step", facets.get("unknowns_and_edges")),
         )
         if (detail := _cap_lines(_usable_board_detail(text)))
     ]
     scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
     if scene:
-        goals.insert(0, ("My Vision", scene, 700))
+        goals.insert(0, ("My Vision", scene))
     return [
-        (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
-        for index, (title, detail, width) in enumerate(goals)
+        (title, detail, BENTO_CARD_WIDTH, BENTO_FILL_COLORS[index % len(BENTO_FILL_COLORS)])
+        for index, (title, detail) in enumerate(goals)
     ]
 
 
@@ -811,10 +943,10 @@ def create_miro_board(
                 "position": {"x": 1740, "y": 160},
                 "parent": {"id": frame_id},
             })
+            endpoints = {"text": "texts", "shape": "shapes", "sticky_note": "sticky_notes"}
             for item in _board_items(board_data, frame_id):
-                endpoint = "texts" if item["type"] == "text" else "sticky_notes"
                 body = {key: value for key, value in item.items() if key != "type"}
-                _miro_post(session, f"{board_path}/{endpoint}", json=body)
+                _miro_post(session, f"{board_path}/{endpoints[item['type']]}", json=body)
             images_added, image_errors, illustrated = _add_board_images(
                 session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
             )
