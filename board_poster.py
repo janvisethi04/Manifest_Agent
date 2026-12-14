@@ -372,9 +372,12 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
       /* Vibrant, full-opacity scenic illustration filling whatever vertical room the short card
          copy leaves — flex:1 against .card-text's fixed natural height means it always claims
          roughly the card's bottom 40-50%, growing or shrinking slightly with row height but never
-         touching the text above it. */
+         touching the text above it. Negative margins cancel the card's own padding on all three
+         remaining sides so the scene bleeds edge-to-edge to the card's true left/right/bottom
+         borders instead of floating inside an inset box — .card's overflow:hidden + border-radius
+         clips it back to the card's own rounded corners, so the bleed never escapes the note. */
       .card-illustration {{
-        flex: 1 1 auto; min-height: 0; margin-top: 6px;
+        flex: 1 1 auto; min-height: 0; margin: 6px -24px -18px -24px;
         display: flex; align-items: flex-end; justify-content: center;
       }}
       .card-illustration svg {{ width: 100%; height: 100%; display: block; }}
