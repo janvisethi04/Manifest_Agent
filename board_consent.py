@@ -7,6 +7,35 @@ from typing import Any
 from questionnaire import SUPPORT_ANSWER_KEYS
 
 
+# Code-level PII backstop (independent of model/prompt compliance) — strips emails, phone numbers,
+# and street addresses before any board/email content is published. Applied in clean_text() so it
+# covers every call site (user_name, questionnaire, user_turns, and the final board dict).
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+# Requires 2+ separator-delimited digit groups so a bare figure like "1200000" (revenue, savings
+# target) never matches — real phone numbers are written with separators, plain quantities aren't.
+_PHONE = re.compile(
+    r"(?<!\d)(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{2,5}(?:[\s.-]\d{2,5}){1,4}(?!\d)"
+)
+_STREET_ADDRESS = re.compile(
+    r"\b\d{1,5}[A-Za-z]?\s+(?:[A-Za-z0-9]+\s){0,5}"
+    r"(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|block|sector|nagar|colony|apartment|apt|flat)\b",
+    re.I,
+)
+
+
+def _looks_like_phone(match: re.Match) -> bool:
+    digits = re.sub(r"\D", "", match[0])
+    return 7 <= len(digits) <= 15
+
+
+def scrub_pii(text: str) -> str:
+    """Strip emails, phone numbers, and street addresses from free text."""
+    text = _EMAIL.sub("[omitted]", text)
+    text = _STREET_ADDRESS.sub("[omitted]", text)
+    text = _PHONE.sub(lambda m: "[omitted]" if _looks_like_phone(m) else m[0], text)
+    return text
+
+
 _RELATION = r"best friend|friend|brother|sister|mother|father|mom|dad|partner|husband|wife|son|daughter|mentor|colleague|cousin|bhai|behen"
 _ROLE_REFERENCE = re.compile(rf"\b(?:my|mere|mera|meri)\s+({_RELATION})\b", re.I)
 _PRIVACY_ACTION = re.compile(
@@ -122,6 +151,7 @@ class BoardPrivacy:
     unresolved_exclusion: bool = False
 
     def clean_text(self, text: str) -> str:
+        text = scrub_pii(text)
         omitted = tuple(re.compile(rf"\b{re.escape(role)}\b", re.I) for role in self.omitted_roles)
         if omitted:
             text = " ".join(line for line in _sentences_with_punctuation(text) if not any(
