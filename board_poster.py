@@ -205,11 +205,11 @@ def _card_html(title: str, detail: str, color: str, tilt: float, pin_color: str,
     return (
         f'<div class="card" style="background:{color}; transform: rotate({tilt}deg);{span_style}">'
         f'{_pushpin_svg(pin_color)}'
-        f'<div class="card-illustration">{_scenic_svg(theme)}</div>'
         f'<div class="card-text">'
         f'<div class="card-title">{escape(title)}</div>'
         f'<div class="card-body">{escape(detail)}</div>'
         f'</div>'
+        f'<div class="card-illustration">{_scenic_svg(theme)}</div>'
         f"</div>"
     )
 
@@ -352,21 +352,13 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
         box-shadow: 0 10px 22px rgba(0,0,0,0.26); overflow: hidden;
       }}
       .card .pin {{ position: absolute; top: -15px; left: 50%; transform: translateX(-50%); }}
-      /* Full-width scenic watermark anchored to the card's own bottom edge, behind the text layer
-         (z-index 0 vs. the text's z-index 1) and at low opacity — so it reads as a soft backdrop
-         rather than competing with the copy for legibility. Capped to roughly the lower half of
-         the card so it can never visually swallow a short card's text block either. */
-      .card-illustration {{
-        position: absolute; left: 0; right: 0; bottom: 0; max-height: 55%;
-        z-index: 0; opacity: 0.22; pointer-events: none;
-        display: flex; align-items: flex-end; justify-content: center;
-      }}
-      .card-illustration svg {{ width: 100%; height: 100%; display: block; }}
-      /* Text sits above the watermark in its own stacking context and gets the autofit pass, so
-         it always renders fully inside the card regardless of how long the content is. */
+      /* Short, punchy copy (capped upstream to ~18-25 words / 2 lines) sits in its own flex region
+         at the TOP of the card — natural height, never stretched — so the full-opacity scenic
+         illustration below it always has the card's own bottom ~45% free and clear, with zero
+         overlap between the two by construction (document flow, not layering). */
       .card-text {{
-        position: relative; z-index: 1; flex: 1 1 auto; min-height: 0;
-        display: flex; flex-direction: column; gap: 10px;
+        flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 55%; min-height: 0;
+        overflow: hidden;
       }}
       .card-title {{
         font-family: 'Caveat', cursive; font-weight: 700; font-size: 28px; flex: none;
@@ -376,8 +368,16 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
         font-family: 'PatrickHand', 'Segoe UI', sans-serif;
         font-size: 28px; line-height: 1.42; overflow-wrap: break-word;
         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-        text-shadow: 0 0 1px rgba(255,255,255,0.9), 0 0 6px rgba(255,255,255,0.7);
       }}
+      /* Vibrant, full-opacity scenic illustration filling whatever vertical room the short card
+         copy leaves — flex:1 against .card-text's fixed natural height means it always claims
+         roughly the card's bottom 40-50%, growing or shrinking slightly with row height but never
+         touching the text above it. */
+      .card-illustration {{
+        flex: 1 1 auto; min-height: 0; margin-top: 6px;
+        display: flex; align-items: flex-end; justify-content: center;
+      }}
+      .card-illustration svg {{ width: 100%; height: 100%; display: block; }}
     </style></head><body>
       <div class="frame"><div class="board">
         <div class="header-wrap">

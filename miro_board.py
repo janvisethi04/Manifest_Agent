@@ -409,7 +409,9 @@ def extract_manifestation_board(
         "no section may restate the affirmation, movie_scene, or grounding_story — merge or drop the "
         "weaker one instead. Leave facets entirely empty when dynamic_sections is non-empty — never "
         "duplicate the same content into both; only fall back to filling facets if dynamic_sections "
-        "cannot be produced with any confidence.\n\n"
+        "cannot be produced with any confidence. Keep each section's 'content' short and punchy: one or "
+        "two complete sentences, about 18-25 words total, never a paragraph — compress to the single "
+        "sharpest detail rather than listing everything the user said on the topic.\n\n"
         "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
         "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
         "Leave out inferred reactions and filler. "
@@ -547,13 +549,14 @@ def extract_manifestation_board(
 CENTER_X = 1740
 CENTER_Y = 2400
 AFFIRMATION_FOCAL_COLOR = "yellow"
-CARD_TEXT_BUDGET = 300  # roughly 6-7 lines on a typical card width
+CARD_TEXT_BUDGET = 150  # ~18-25 words / 2 lines, so copy stays short and sits clear of the card's illustration
 AFFIRMATION_TEXT_BUDGET = 150  # the center focal note stays a short, punchy declaration
 
 
 def _cap_lines(text: str, max_chars: int = CARD_TEXT_BUDGET) -> str:
-    """Keep card content to about 6-7 lines. Trims at the last full sentence within budget instead
-    of cutting mid-word or mid-sentence, so what remains still reads as complete thoughts."""
+    """Keep card content short and punchy (~18-25 words / 2 lines by default). Trims at the last
+    full sentence within budget instead of cutting mid-word or mid-sentence, so what remains still
+    reads as a complete thought."""
     text = _normalize_text(text)
     if len(text) <= max_chars:
         return text
