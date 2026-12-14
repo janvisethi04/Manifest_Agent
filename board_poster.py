@@ -24,6 +24,10 @@ from playwright.sync_api import sync_playwright
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
 CAVEAT_FONT_PATH = ASSETS_DIR / "Caveat-Bold.ttf"
 BODY_FONT_PATH = ASSETS_DIR / "PatrickHand-Regular.ttf"
+# Editorial pairing used for each card's own heading/body (the handwritten Caveat/PatrickHand pair
+# above stays on the header banner and the affirmation note, which keep their scrapbook voice).
+CARD_SERIF_FONT_PATH = ASSETS_DIR / "PlayfairDisplay-Bold.ttf"
+CARD_SANS_FONT_PATH = ASSETS_DIR / "Inter-Regular.ttf"
 
 CORK_BACKGROUND = "#8A5A3B"
 HEADER_PAPER = "#F6EFE2"
@@ -155,12 +159,14 @@ _SCENIC_THEME_ORDER = ("mountains", "runner", "studio", "family", "books", "sunr
 # Checked in order against a card's own heading+content text; first match wins, so a more specific
 # theme (e.g. "studio") outranks a broader one if a card happens to mention both. This is only the
 # *preferred* theme per card — _assign_scenic_themes below re-resolves collisions so no two cards
-# on the same board ever end up with the same illustration.
+# on the same board ever end up with the same illustration. "books" is checked first so any card
+# mentioning books/reading/studying/learning always prefers the books scene, even if it also
+# touches on a keyword from a later, broader category.
 _SCENIC_KEYWORDS = (
+    ("books", r"\b(?:book|read|reading|learn|study|studying|studied|course|music|song|write|writing|podcast|craft)\w*\b"),
     ("studio", r"\b(?:studio|build|building|construct|workshop|office|renovat|design(?:ing)?|space)\w*\b"),
     ("runner", r"\b(?:run|running|fitness|health|gym|workout|exercise|marathon|train(?:ing)?|strength|body)\w*\b"),
     ("family", r"\b(?:famil|kid|child|parent|partner|friend|relationship|home|love(?:d)?|people|together)\w*\b"),
-    ("books", r"\b(?:book|read|reading|learn|study|course|music|song|write|writing|podcast|craft)\w*\b"),
     ("moon", r"\b(?:mind|mindset|calm|rest|sleep|peace|reflect|meditat|clarity|quiet|still(?:ness)?)\w*\b"),
     ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|money|financ|career|business|courage|habit|calendar|schedule|year|new)\w*\b"),
     ("mountains", r"\b(?:travel|trip|journey|mountain|hike|hiking|explore|adventure|abroad|wander|vision)\w*\b"),
@@ -221,12 +227,13 @@ def _font_data_uri(path: Path) -> str:
     return f"data:font/ttf;base64,{encoded}"
 
 
-def _trailing_span(num_cards: int, rows: int, affirmation_index: int) -> int:
+def _trailing_span(num_cards: int, rows: int, affirmation_cells: frozenset) -> int:
     """How many grid columns the last card should span so a trailing, less-than-full last row
     (e.g. 7 cards + 1 affirmation leaving one lone card in row 3) stretches to fill the row instead
     of leaving bare cork showing. 1 (no stretch) whenever the row is already full or the only gap
-    would overlap the affirmation's own cell."""
-    slots = [i for i in range(rows * 3) if i != affirmation_index][:num_cards]
+    would overlap a cell the affirmation itself already occupies (affirmation_cells has more than
+    one entry when it's spanning multiple columns, e.g. the 5-total-card balance case)."""
+    slots = [i for i in range(rows * 3) if i not in affirmation_cells][:num_cards]
     if not slots:
         return 1
     last_slot = slots[-1]
@@ -234,14 +241,14 @@ def _trailing_span(num_cards: int, rows: int, affirmation_index: int) -> int:
     row_cells = range(row * 3, row * 3 + 3)
     # Cells to the right of the last card, in its row, that nothing else (a card or the
     # affirmation) occupies.
-    free_right = [c for c in row_cells if c % 3 > col and c != affirmation_index and c not in slots]
+    free_right = [c for c in row_cells if c % 3 > col and c not in affirmation_cells and c not in slots]
     if len(free_right) != (2 - col):
         return 1  # something else (the affirmation) sits in the gap — don't span over it
     return 1 + len(free_right)
 
 
-def _cards_html(cards: List[Tuple[str, str]], rows: int, affirmation_index: int) -> str:
-    span = _trailing_span(len(cards), rows, affirmation_index)
+def _cards_html(cards: List[Tuple[str, str]], rows: int, affirmation_cells: frozenset) -> str:
+    span = _trailing_span(len(cards), rows, affirmation_cells)
     themes = _assign_scenic_themes(cards)
     return "".join(
         _card_html(
@@ -259,18 +266,38 @@ def _cards_html(cards: List[Tuple[str, str]], rows: int, affirmation_index: int)
 def _build_html(title_text: str, character_text: str, affirmation_text: str, cards: List[Tuple[str, str]]) -> str:
     caveat_uri = _font_data_uri(CAVEAT_FONT_PATH)
     body_uri = _font_data_uri(BODY_FONT_PATH)
+    serif_uri = _font_data_uri(CARD_SERIF_FONT_PATH)
+    sans_uri = _font_data_uri(CARD_SANS_FONT_PATH)
     subtitle_text = character_text or DEFAULT_SUBTITLE
 
     # Place the affirmation card in the middle row of column 2 of the 3-column grid, so the
     # surrounding pastel notes balance it on every side rather than pushing it to one edge.
     rows = max(1, math.ceil((len(cards) + 1) / 3))
     middle_row = rows // 2 + 1
-    affirmation_index = (middle_row - 1) * 3 + 1
-    cards_markup = _cards_html(cards, rows, affirmation_index)
+    affirmation_col = 2  # 1-based CSS grid-column
+
+    # Special case: exactly 4 cards + 1 affirmation (5 total) fills a 3x2 grid with one cell of
+    # slack left over after 4 single-cell cards. Rather than stretching the last card over that
+    # gap, the affirmation itself spans 2 columns in the final row, so there's no empty corner and
+    # the affirmation reads as the deliberately bigger, bottom-right anchor of the board.
+    if len(cards) == 4:
+        affirmation_row = rows
+        affirmation_span = 2
+    else:
+        affirmation_row = middle_row
+        affirmation_span = 1
+    affirmation_start = (affirmation_row - 1) * 3 + (affirmation_col - 1)
+    affirmation_cells = frozenset(range(affirmation_start, affirmation_start + affirmation_span))
+    affirmation_grid_column = (
+        f"{affirmation_col} / span {affirmation_span}" if affirmation_span > 1 else str(affirmation_col)
+    )
+    cards_markup = _cards_html(cards, rows, affirmation_cells)
 
     return f"""<html><head><style>
       @font-face {{ font-family: 'Caveat'; src: url('{caveat_uri}') format('truetype'); font-weight: 700; }}
       @font-face {{ font-family: 'PatrickHand'; src: url('{body_uri}') format('truetype'); font-weight: 400; }}
+      @font-face {{ font-family: 'PlayfairDisplay'; src: url('{serif_uri}') format('truetype'); font-weight: 700; }}
+      @font-face {{ font-family: 'Inter'; src: url('{sans_uri}') format('truetype'); font-weight: 400; }}
       * {{ box-sizing: border-box; margin: 0; padding: 0; }}
       html, body {{ width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; overflow: hidden; }}
       body {{
@@ -328,7 +355,7 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
         grid-auto-flow: row dense; gap: 22px 22px; align-items: stretch;
       }}
       .affirmation {{
-        grid-column: 2; grid-row: {middle_row};
+        grid-column: {affirmation_grid_column}; grid-row: {affirmation_row};
         position: relative; background: {AFFIRMATION_COLOR}; border: 3px solid {BORDER};
         border-radius: 10px; padding: 24px 28px; text-align: center; z-index: 2;
         transform: rotate(-1.2deg);
@@ -358,15 +385,17 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
          overlap between the two by construction (document flow, not layering). */
       .card-text {{
         flex: none; display: flex; flex-direction: column; gap: 8px; max-height: 55%; min-height: 0;
-        overflow: hidden;
+        overflow: hidden; text-align: left; align-items: flex-start;
       }}
+      /* Editorial pairing: crisp serif heading over clean sans-serif body, both anchored top-left
+         (the handwritten Caveat/PatrickHand voice stays on the header banner + affirmation note). */
       .card-title {{
-        font-family: 'Caveat', cursive; font-weight: 700; font-size: 28px; flex: none;
-        text-decoration: underline; text-decoration-color: {BORDER}; text-underline-offset: 5px;
+        font-family: 'PlayfairDisplay', Georgia, serif; font-weight: 700; font-size: 26px; flex: none;
+        line-height: 1.2; text-align: left;
       }}
       .card-body {{
-        font-family: 'PatrickHand', 'Segoe UI', sans-serif;
-        font-size: 28px; line-height: 1.42; overflow-wrap: break-word;
+        font-family: 'Inter', 'Segoe UI', sans-serif;
+        font-size: 22px; line-height: 1.4; overflow-wrap: break-word; text-align: left;
         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
       }}
       /* Vibrant, full-opacity scenic illustration filling whatever vertical room the short card
