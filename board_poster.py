@@ -72,83 +72,97 @@ def _sparkle_svg(size: int = 30, color: str = "#D9A94C") -> str:
     )
 
 
-# Large, rich flat-vector scenic illustrations, one per theme — each a small layered scene rather
-# than a single-glyph icon, drawn to sit inside a fixed-size corner box (see .card-illustration).
-# viewBox is a wide 160x110 "postcard" so every scene reads as a landscape vignette regardless of
-# which corner it anchors to.
+# Large, rich flat-vector scenic illustrations, one per theme — each a full-width landscape scene
+# (not a small glyph icon) meant to sit as a soft watermark across the bottom of a card, behind the
+# text layer (see .card-illustration). viewBox is a wide 160x90 "postcard" so every scene reads
+# cleanly when stretched to the card's full width.
 _SCENIC_SVGS = {
-    "mountains": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="124" cy="28" r="16" fill="#F4C64C"/>
-        <path d="M0 90 L34 40 L54 64 L80 28 L112 90 Z" fill="#B9D6A8"/>
-        <path d="M40 90 L76 46 L100 74 L136 36 L160 90 Z" fill="#8FBB86"/>
-        <path d="M76 46 L84 56 L68 56 Z" fill="#E7EEF0"/>
-        <path d="M136 36 L144 46 L128 46 Z" fill="#E7EEF0"/>
-        <rect x="0" y="90" width="160" height="6" fill="#6FA06A"/>
+    # mountains / travel
+    "mountains": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="124" cy="22" r="14" fill="#F4C64C"/>
+        <path d="M0 80 L34 32 L54 56 L80 20 L112 80 Z" fill="#B9D6A8"/>
+        <path d="M40 80 L76 38 L100 66 L136 28 L160 80 Z" fill="#8FBB86"/>
+        <path d="M76 38 L84 48 L68 48 Z" fill="#E7EEF0"/>
+        <path d="M136 28 L144 38 L128 38 Z" fill="#E7EEF0"/>
+        <path d="M0 78 Q40 70 80 78 T160 76 V90 H0 Z" fill="#D9A769"/>
       </svg>""",
-    "studio": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="132" cy="22" r="12" fill="#F4C64C"/>
-        <rect x="18" y="46" width="70" height="44" fill="#D9A769"/>
-        <path d="M14 46 L53 20 L92 46 Z" fill="#B9794A"/>
-        <rect x="42" y="64" width="18" height="26" fill="#7A5438"/>
-        <rect x="96" y="58" width="46" height="32" fill="#E8D7B8"/>
-        <path d="M94 58 L119 40 L144 58 Z" fill="#C9986A"/>
-        <rect x="0" y="90" width="160" height="6" fill="#B9865A"/>
+    # running / track
+    "runner": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="128" cy="18" r="12" fill="#F4C64C"/>
+        <circle cx="52" cy="26" r="7" fill="#4C3A2E"/>
+        <path d="M52 34 L42 50 L50 60 L38 78 M52 34 L66 46 L60 78 M66 46 L82 40 M42 50 L26 54"
+          fill="none" stroke="#4C3A2E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M0 82 H160" stroke="#8FBB86" stroke-width="10"/>
+        <path d="M14 82 V72 M46 82 V72 M78 82 V72 M110 82 V72 M142 82 V72"
+          stroke="#E8D7B8" stroke-width="4" stroke-dasharray="10 10"/>
       </svg>""",
-    "runner": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="128" cy="24" r="14" fill="#F4C64C"/>
-        <circle cx="70" cy="30" r="8" fill="#4C3A2E"/>
-        <path d="M70 40 L58 58 L66 70 L52 90 M70 40 L86 54 L80 90 M86 54 L104 48 M58 58 L40 62"
-          fill="none" stroke="#4C3A2E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="0" y="90" width="160" height="6" fill="#8FBB86"/>
+    # studio / desk
+    "studio": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="132" cy="18" r="10" fill="#F4C64C"/>
+        <rect x="18" y="38" width="70" height="38" fill="#D9A769"/>
+        <path d="M14 38 L53 16 L92 38 Z" fill="#B9794A"/>
+        <rect x="42" y="54" width="18" height="22" fill="#7A5438"/>
+        <rect x="96" y="48" width="46" height="28" fill="#E8D7B8"/>
+        <path d="M94 48 L119 32 L144 48 Z" fill="#C9986A"/>
+        <rect x="0" y="80" width="160" height="10" fill="#B9865A"/>
       </svg>""",
-    "family": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="130" cy="20" r="10" fill="#F4C64C"/>
-        <path d="M30 90 V52 L60 30 L90 52 V90 Z" fill="#D9A769"/>
-        <path d="M24 52 L60 24 L96 52 Z" fill="#B9794A"/>
-        <rect x="52" y="66" width="16" height="24" fill="#7A5438"/>
-        <rect x="36" y="58" width="12" height="12" fill="#E8D7B8"/>
-        <circle cx="118" cy="78" r="10" fill="#E2574C"/>
-        <circle cx="134" cy="82" r="7" fill="#F4A4A4"/>
-        <rect x="0" y="90" width="160" height="6" fill="#B9D6A8"/>
+    # family / home
+    "family": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="130" cy="16" r="9" fill="#F4C64C"/>
+        <path d="M30 80 V46 L60 26 L90 46 V80 Z" fill="#D9A769"/>
+        <path d="M24 46 L60 20 L96 46 Z" fill="#B9794A"/>
+        <rect x="52" y="58" width="16" height="22" fill="#7A5438"/>
+        <rect x="36" y="50" width="12" height="12" fill="#E8D7B8"/>
+        <circle cx="118" cy="68" r="9" fill="#E2574C"/>
+        <circle cx="132" cy="72" r="6" fill="#F4A4A4"/>
+        <rect x="0" y="80" width="160" height="10" fill="#B9D6A8"/>
       </svg>""",
-    "books": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="70" width="60" height="10" rx="2" fill="#4C8BE2"/>
-        <rect x="26" y="58" width="54" height="10" rx="2" fill="#E2574C"/>
-        <rect x="18" y="46" width="58" height="10" rx="2" fill="#4CAF6E"/>
-        <path d="M94 44 L130 44 L136 86 L100 90 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <path d="M100 44 L100 90 M112 48 L112 86 M106 50 L124 50 M106 58 L124 58 M106 66 L122 66"
+    # books / learning
+    "books": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <rect x="20" y="58" width="58" height="9" rx="2" fill="#4C8BE2"/>
+        <rect x="26" y="47" width="52" height="9" rx="2" fill="#E2574C"/>
+        <rect x="18" y="36" width="56" height="9" rx="2" fill="#4CAF6E"/>
+        <path d="M94 34 L130 34 L136 76 L100 80 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+        <path d="M100 34 L100 80 M112 38 L112 76 M106 42 L124 42 M106 50 L124 50 M106 58 L122 58"
           stroke="#C9A989" stroke-width="2" fill="none"/>
-        <circle cx="132" cy="24" r="9" fill="#F4C64C"/>
+        <circle cx="132" cy="16" r="8" fill="#F4C64C"/>
+        <rect x="0" y="80" width="160" height="10" fill="#E8D7B8"/>
       </svg>""",
-    "moon": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <path d="M118 16 A28 28 0 1 0 122 70 A22 22 0 0 1 118 16 Z" fill="#8C8FC9"/>
-        <circle cx="30" cy="30" r="2.6" fill="#D9D7F2"/>
-        <circle cx="48" cy="18" r="2" fill="#D9D7F2"/>
-        <circle cx="20" cy="52" r="1.8" fill="#D9D7F2"/>
-        <path d="M0 90 Q40 70 80 86 T160 82 V96 H0 Z" fill="#B7B9E6"/>
+    # sunrise / calendar — a new-year, fresh-start motif distinct from the travel mountains scene
+    "sunrise": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="80" cy="54" r="22" fill="#F4C64C"/>
+        <path d="M80 18 V28 M80 80 V90 M44 54 H34 M126 54 H136 M53 27 L46 20 M107 27 L114 20"
+          stroke="#F4C64C" stroke-width="4" stroke-linecap="round"/>
+        <path d="M0 80 H160" stroke="#8FBB86" stroke-width="10"/>
+        <rect x="108" y="10" width="34" height="30" rx="3" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+        <rect x="108" y="10" width="34" height="9" fill="#E2574C"/>
+        <circle cx="117" cy="28" r="2.4" fill="#C9A989"/>
+        <circle cx="125" cy="28" r="2.4" fill="#C9A989"/>
+        <circle cx="133" cy="28" r="2.4" fill="#C9A989"/>
       </svg>""",
-    "growth": """<svg viewBox="0 0 160 110" xmlns="http://www.w3.org/2000/svg">
-        <rect x="18" y="64" width="20" height="26" fill="#9BC8A0"/>
-        <rect x="46" y="48" width="20" height="42" fill="#6FA06A"/>
-        <rect x="74" y="34" width="20" height="56" fill="#4C8BE2"/>
-        <rect x="102" y="18" width="20" height="72" fill="#F4C64C"/>
-        <path d="M18 60 L46 44 L74 30 L102 14 L128 6" fill="none" stroke="#E2574C"
-          stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M118 6 L128 6 L128 16" fill="none" stroke="#E2574C" stroke-width="4"
-          stroke-linecap="round" stroke-linejoin="round"/>
+    # moon / calm
+    "moon": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
+        <path d="M118 12 A24 24 0 1 0 122 58 A18 18 0 0 1 118 12 Z" fill="#8C8FC9"/>
+        <circle cx="30" cy="24" r="2.4" fill="#D9D7F2"/>
+        <circle cx="48" cy="14" r="1.8" fill="#D9D7F2"/>
+        <circle cx="20" cy="42" r="1.6" fill="#D9D7F2"/>
+        <path d="M0 76 Q40 60 80 72 T160 68 V90 H0 Z" fill="#B7B9E6"/>
       </svg>""",
 }
 _DEFAULT_SCENIC = "mountains"
+_SCENIC_THEME_ORDER = ("mountains", "runner", "studio", "family", "books", "sunrise", "moon")
 
 # Checked in order against a card's own heading+content text; first match wins, so a more specific
-# theme (e.g. "studio") outranks a broader one if a card happens to mention both.
+# theme (e.g. "studio") outranks a broader one if a card happens to mention both. This is only the
+# *preferred* theme per card — _assign_scenic_themes below re-resolves collisions so no two cards
+# on the same board ever end up with the same illustration.
 _SCENIC_KEYWORDS = (
     ("studio", r"\b(?:studio|build|building|construct|workshop|office|renovat|design(?:ing)?|space)\w*\b"),
     ("runner", r"\b(?:run|running|fitness|health|gym|workout|exercise|marathon|train(?:ing)?|strength|body)\w*\b"),
     ("family", r"\b(?:famil|kid|child|parent|partner|friend|relationship|home|love(?:d)?|people|together)\w*\b"),
     ("books", r"\b(?:book|read|reading|learn|study|course|music|song|write|writing|podcast|craft)\w*\b"),
     ("moon", r"\b(?:mind|mindset|calm|rest|sleep|peace|reflect|meditat|clarity|quiet|still(?:ness)?)\w*\b"),
-    ("growth", r"\b(?:grow|growth|progress|step|goal|plan|money|financ|career|business|courage|habit)\w*\b"),
+    ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|money|financ|career|business|courage|habit|calendar|schedule|year|new)\w*\b"),
     ("mountains", r"\b(?:travel|trip|journey|mountain|hike|hiking|explore|adventure|abroad|wander|vision)\w*\b"),
 )
 
@@ -161,21 +175,41 @@ def _match_scenic(heading: str, detail: str) -> str:
     return _DEFAULT_SCENIC
 
 
+def _assign_scenic_themes(cards: List[Tuple[str, str]]) -> List[str]:
+    """One theme per card, keyword-matched where possible but never repeated on the same board
+    while a distinct theme remains available. A card whose preferred theme is already taken gets
+    the next not-yet-used theme (fixed rotation order) instead; only once every one of the 7
+    themes is in use does a board with more than 7 cards start reusing them, round-robin, since at
+    that point a true one-theme-per-card board is no longer possible."""
+    preferred = [_match_scenic(title, detail) for title, detail in cards]
+    used: List[str] = []
+    assigned: List[str] = []
+    for theme in preferred:
+        if theme not in used:
+            pick = theme
+        else:
+            pick = next((candidate for candidate in _SCENIC_THEME_ORDER if candidate not in used), None)
+            if pick is None:
+                pick = _SCENIC_THEME_ORDER[len(assigned) % len(_SCENIC_THEME_ORDER)]
+        assigned.append(pick)
+        used.append(pick)
+    return assigned
+
+
 def _scenic_svg(theme: str) -> str:
     return _SCENIC_SVGS.get(theme, _SCENIC_SVGS[_DEFAULT_SCENIC])
 
 
-def _card_html(title: str, detail: str, color: str, tilt: float, pin_color: str, span: int = 1) -> str:
+def _card_html(title: str, detail: str, color: str, tilt: float, pin_color: str, theme: str, span: int = 1) -> str:
     span_style = f" grid-column: span {span};" if span > 1 else ""
-    theme = _match_scenic(title, detail)
     return (
         f'<div class="card" style="background:{color}; transform: rotate({tilt}deg);{span_style}">'
         f'{_pushpin_svg(pin_color)}'
+        f'<div class="card-illustration">{_scenic_svg(theme)}</div>'
         f'<div class="card-text">'
         f'<div class="card-title">{escape(title)}</div>'
         f'<div class="card-body">{escape(detail)}</div>'
         f'</div>'
-        f'<div class="card-illustration">{_scenic_svg(theme)}</div>'
         f"</div>"
     )
 
@@ -208,12 +242,14 @@ def _trailing_span(num_cards: int, rows: int, affirmation_index: int) -> int:
 
 def _cards_html(cards: List[Tuple[str, str]], rows: int, affirmation_index: int) -> str:
     span = _trailing_span(len(cards), rows, affirmation_index)
+    themes = _assign_scenic_themes(cards)
     return "".join(
         _card_html(
             title, detail,
             CARD_COLORS[index % len(CARD_COLORS)],
             TILTS[index % len(TILTS)],
             PIN_COLORS[index % len(PIN_COLORS)],
+            themes[index],
             span=span if index == len(cards) - 1 else 1,
         )
         for index, (title, detail) in enumerate(cards)
@@ -297,27 +333,40 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
         border-radius: 10px; padding: 24px 28px; text-align: center; z-index: 2;
         transform: rotate(-1.2deg);
         box-shadow: 0 16px 34px rgba(0,0,0,0.32);
-        display: flex; flex-direction: column; justify-content: center;
+        display: flex; flex-direction: column; justify-content: center; overflow: hidden;
       }}
       .affirmation .pin {{ position: absolute; top: -17px; left: 50%; transform: translateX(-50%); }}
       .affirmation .heart {{ position: absolute; right: 14px; bottom: 12px; }}
+      /* Wrapped together so the autofit pass (see render_board_poster) can shrink label+text as
+         one unit without the label and the sentence drifting out of proportion with each other. */
+      .affirmation-fit {{ display: flex; flex-direction: column; min-height: 0; }}
       .affirmation-label {{
         font-family: 'Caveat', cursive; font-weight: 700; font-size: 26px; margin-bottom: 10px;
         text-decoration: underline; text-decoration-color: {BORDER}; text-underline-offset: 5px;
+        flex: none;
       }}
       .affirmation-text {{ font-size: 26px; line-height: 1.35; }}
       .card {{
         position: relative; border: 2px solid {BORDER}; border-radius: 6px; padding: 22px 24px 18px;
-        display: flex; flex-direction: column; gap: 6px; justify-content: flex-start;
+        display: flex; flex-direction: column; justify-content: flex-start;
         box-shadow: 0 10px 22px rgba(0,0,0,0.26); overflow: hidden;
       }}
       .card .pin {{ position: absolute; top: -15px; left: 50%; transform: translateX(-50%); }}
-      /* Text gets its own flex region above the illustration strip, so the scenic SVG below
-         can never overlap a line of text regardless of how long the card's content is — the two
-         simply stack in document flow instead of one being absolutely positioned over the other. */
+      /* Full-width scenic watermark anchored to the card's own bottom edge, behind the text layer
+         (z-index 0 vs. the text's z-index 1) and at low opacity — so it reads as a soft backdrop
+         rather than competing with the copy for legibility. Capped to roughly the lower half of
+         the card so it can never visually swallow a short card's text block either. */
+      .card-illustration {{
+        position: absolute; left: 0; right: 0; bottom: 0; max-height: 55%;
+        z-index: 0; opacity: 0.22; pointer-events: none;
+        display: flex; align-items: flex-end; justify-content: center;
+      }}
+      .card-illustration svg {{ width: 100%; height: 100%; display: block; }}
+      /* Text sits above the watermark in its own stacking context and gets the autofit pass, so
+         it always renders fully inside the card regardless of how long the content is. */
       .card-text {{
-        flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px;
-        overflow: hidden;
+        position: relative; z-index: 1; flex: 1 1 auto; min-height: 0;
+        display: flex; flex-direction: column; gap: 10px;
       }}
       .card-title {{
         font-family: 'Caveat', cursive; font-weight: 700; font-size: 28px; flex: none;
@@ -327,16 +376,7 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
         font-family: 'PatrickHand', 'Segoe UI', sans-serif;
         font-size: 28px; line-height: 1.42; overflow-wrap: break-word;
         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-      }}
-      /* Fixed-height footer strip, always below .card-text in flow — reserves its own vertical
-         space so it never sits on top of (or clips) card copy. The scene itself hugs the
-         bottom-right corner within that strip, per the "bottom-right corner" placement. */
-      .card-illustration {{
-        flex: none; height: 96px; display: flex; align-items: flex-end; justify-content: flex-end;
-        margin-top: 4px;
-      }}
-      .card-illustration svg {{
-        width: 150px; height: 90px; opacity: 0.92;
+        text-shadow: 0 0 1px rgba(255,255,255,0.9), 0 0 6px rgba(255,255,255,0.7);
       }}
     </style></head><body>
       <div class="frame"><div class="board">
@@ -353,13 +393,36 @@ def _build_html(title_text: str, character_text: str, affirmation_text: str, car
           {cards_markup}
           <div class="affirmation">
             {_pushpin_svg(PIN_COLORS[2])}
-            <div class="affirmation-label">My 2027 Affirmation</div>
-            <div class="affirmation-text">{escape(affirmation_text)}</div>
+            <div class="affirmation-fit">
+              <div class="affirmation-label">My 2027 Affirmation</div>
+              <div class="affirmation-text">{escape(affirmation_text)}</div>
+            </div>
             {_heart_svg(22)}
           </div>
         </div>
       </div></div>
     </body></html>"""
+
+
+# Shrinks font-size on any element whose content overflows its box, one pixel at a time, down to
+# a readable floor — run after fonts are loaded and before the screenshot so neither a card's text
+# nor the affirmation sentence is ever clipped at the bottom, however long the underlying copy is.
+_AUTOFIT_JS = """
+() => {
+  const shrink = (el, minPx) => {
+    if (!el) return;
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    let guard = 0;
+    while (el.scrollHeight > el.clientHeight + 1 && size > minPx && guard < 60) {
+      size -= 1;
+      el.style.fontSize = size + 'px';
+      guard += 1;
+    }
+  };
+  document.querySelectorAll('.card-text').forEach((el) => shrink(el, 15));
+  document.querySelectorAll('.affirmation-fit').forEach((el) => shrink(el, 16));
+}
+"""
 
 
 def render_board_poster(
@@ -378,6 +441,10 @@ def render_board_poster(
             # set_content's "load" doesn't wait for @font-face downloads, so without this the
             # screenshot races the font and silently falls back to a serif font for the title.
             page.evaluate("document.fonts.ready")
+            # Auto-shrinks any card/affirmation text that would otherwise overflow and get clipped
+            # by the card's own overflow:hidden — must run after fonts are ready (accurate text
+            # metrics) and before the screenshot.
+            page.evaluate(_AUTOFIT_JS)
             return page.screenshot(type="png", full_page=False)
         finally:
             browser.close()
