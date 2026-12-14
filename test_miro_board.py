@@ -44,6 +44,13 @@ class MiroPublicationTests(unittest.TestCase):
         session_patch = patch.object(miro_board.requests, "Session")
         self.addCleanup(session_patch.stop)
         session_patch.start().return_value.__enter__.return_value = self.http
+        # Default every test to the sticky-note fallback path (no real browser launch in the suite);
+        # the poster success path gets its own dedicated tests below with this patch overridden.
+        poster_patch = patch.object(
+            miro_board.board_poster, "render_board_poster", side_effect=RuntimeError("no browser in tests"),
+        )
+        self.addCleanup(poster_patch.stop)
+        poster_patch.start()
 
     @staticmethod
     def respond(url, **kwargs):
@@ -218,6 +225,36 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_dynamic_sections_render_instead_of_fixed_facet_cards(self):
+        board = {
+            "movie_scene": "A quiet studio with wheels turning and warm light.",
+            "dynamic_sections": [
+                {"heading": "Building My AI Studio", "content": "I want to launch a studio that teaches beginners."},
+                {"heading": "Evenings With My Kid", "content": "I set aside every evening to be fully present with her."},
+            ],
+            "facets": {"meaning_and_horizon": "Should never appear", "people_and_authority": "Should never appear"},
+            "editorial": {"ritual": "Should never appear", "gift": "Should never appear"},
+            "grounding_story": "Should never appear",
+        }
+        goals = miro_board._goal_cards(board)
+        titles = [title for title, _, _, _ in goals]
+        self.assertIn("Building My AI Studio", titles)
+        self.assertIn("Evenings With My Kid", titles)
+        self.assertIn("My Vision", titles)
+        self.assertNotIn("My 2027 Goals", titles)
+        self.assertNotIn("My Daily Ritual", titles)
+        self.assertFalse(any("Should never appear" in detail for _, detail, _, _ in goals))
+
+    def test_empty_dynamic_sections_falls_back_to_fixed_facet_cards(self):
+        board = {
+            "dynamic_sections": [],
+            "facets": {"meaning_and_horizon": "Teach free pottery classes on Saturdays."},
+            "editorial": {},
+        }
+        goals = miro_board._goal_cards(board)
+        titles = [title for title, _, _, _ in goals]
+        self.assertIn("My 2027 Goals", titles)
+
     def test_privacy_hold_withholds_direct_image_and_publication_operations(self):
         board = {"generation_mode": "privacy_hold", "movie_scene": "Confidential detail."}
         with patch.object(miro_board, "generate_asset") as generate, patch.object(miro_board.requests, "Session") as client:

@@ -1565,6 +1565,7 @@
       currentName = data.name;
       journeyNotes = data.notes;
       typedAnswers = data.typed_answers || {};
+      recordedAnswers = data.recorded_answers || {};
       if (Object.hasOwn(data, "email_verification_available")) {
         verifyEmailBtn.hidden = !data.email_verification_available || data.email_verified;
         emailVerificationStatus.hidden = !data.email_verified;
@@ -1587,13 +1588,13 @@
     });
 
     function prepareNoteEditor() {
-      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
+      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? recordedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
 
     function typedAnswerChanged() {
-      return typedReply.value.trim() !== (typedAnswers[activeNote] || journeyNotes[activeNote] || "").trim();
+      return typedReply.value.trim() !== (typedAnswers[activeNote] || recordedAnswers[activeNote] || "").trim();
     }
 
     function roarCanContinue() {
@@ -1734,7 +1735,7 @@
         if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
         typedDrafts.delete(key);
-        typedReply.value = typeof journeyNotes[key] === "string" ? journeyNotes[key] : (typedAnswers[key] || "");
+        typedReply.value = typedAnswers[key] || recordedAnswers[key] || "";
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {

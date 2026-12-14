@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html import escape
+from io import BytesIO
 import json
 import logging
 import math
@@ -15,7 +16,9 @@ from board_evidence import editorial_evidence
 import requests
 from google import genai
 from google.genai import types
+from PIL import Image
 
+import board_poster
 from board_artwork import board_palette, design_preferences, generate_illustrations
 from board_consent import board_privacy, chosen_character_name, use_written_support_names
 from board_images import generate_asset, validate_asset
@@ -252,7 +255,9 @@ def extract_manifestation_board(
     profile: Dict[str, Any],
     transcript: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Synthesize questionnaire and transcript into a privacy-safe six-facet board."""
+    """Synthesize questionnaire and transcript into a privacy-safe board, with dynamic,
+    conversation-specific sections as the primary output and the fixed six facets only as a
+    backward-compatible fallback when the model can't produce usable dynamic_sections."""
     user_name = profile.get("user_name") or "Friend"
     questionnaire = usable_questionnaire(profile.get("questionnaire"))
 
@@ -318,6 +323,7 @@ def extract_manifestation_board(
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
+        "dynamic_sections": [],
         "editorial": {
             "identity_confirmed": bool(character_name),
             "ritual": _usable_board_detail(questionnaire.get("ritual_2026")),
@@ -386,8 +392,24 @@ def extract_manifestation_board(
 
     prompt = (
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
-        "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
+        "voice call transcript into a warm, deeply personal Manifestation Board using the "
         "user's own words wherever possible.\n\n"
+        "Generate dynamic_sections: an array of 0 to 7 objects, each with a 'heading' and 'content'. "
+        "Each heading must be unique and personalized to what THIS user actually talked about (e.g. "
+        "'Building My AI Studio', 'Evenings With My Kid', 'Reaching Out Confidently', 'What 2026 Taught "
+        "Me', 'My Next Step') — never a generic facet label like 'Meaning & Horizon', 'Thinking Habits', "
+        "'Time & Energy', 'People & Authority', or 'Friction & Reality'. Only include a section if the "
+        "questionnaire or conversation genuinely supports a concrete, distinct theme; do not pad to reach "
+        "a minimum — output fewer sections, or an empty array, if that is all the material supports. "
+        "Every rule in this prompt (no fabrication, privacy exclusions, rejected-preference exclusion, "
+        "stale-friction exclusion, latest-correction-wins, tentative-language, third-party isolation) "
+        "applies to dynamic_sections exactly as it applies to every other field, including the heading "
+        "text itself — never title or word a heading in a way that implies or restates a connection or "
+        "fact the user explicitly rejected. Two sections must never cover the same underlying fact, and "
+        "no section may restate the affirmation, movie_scene, or grounding_story — merge or drop the "
+        "weaker one instead. Leave facets entirely empty when dynamic_sections is non-empty — never "
+        "duplicate the same content into both; only fall back to filling facets if dynamic_sections "
+        "cannot be produced with any confidence.\n\n"
         "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
         "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
         "Leave out inferred reactions and filler. "
@@ -435,9 +457,18 @@ def extract_manifestation_board(
             for section in ("reflection", "facets")
         },
     }
+    required_fields = list(fields)
+    fields["dynamic_sections"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {"heading": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["heading", "content"],
+        },
+    }
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
-        response_json_schema={"type": "object", "properties": fields, "required": list(fields)},
+        response_json_schema={"type": "object", "properties": fields, "required": required_fields},
         max_output_tokens=1800,
     )
     http_options = types.HttpOptions(timeout=25000, retry_options=types.HttpRetryOptions(attempts=1))
@@ -462,8 +493,16 @@ def extract_manifestation_board(
                     else:
                         logger.warning("Board synthesis failed model=%s HTTP=%s error=%s", model, code, type(exc).__name__)
                     continue
-                if not isinstance(parsed, dict) or not isinstance(parsed.get("facets"), dict):
-                    logger.warning("Board model %s returned no usable set of facets", model)
+                raw_sections = parsed.get("dynamic_sections") if isinstance(parsed, dict) else None
+                dynamic_sections = [
+                    {"heading": heading, "content": content}
+                    for entry in (raw_sections if isinstance(raw_sections, list) else [])
+                    if isinstance(entry, dict)
+                    and (heading := _short_text(entry.get("heading"), "", 80))
+                    and (content := _usable_board_detail(entry.get("content")))
+                ][:7]
+                if not isinstance(parsed, dict) or not (dynamic_sections or isinstance(parsed.get("facets"), dict)):
+                    logger.warning("Board model %s returned no usable sections or facets", model)
                     continue
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
@@ -487,11 +526,17 @@ def extract_manifestation_board(
                         key: _full_text(reflection.get(key), default)
                         for key, default in fallback["reflection"].items()
                     },
-                    "facets": {
-                        key: default if key in skipped_facets or key == "unknowns_and_edges"
-                        else (_usable_board_detail(parsed["facets"].get(key)) or default)
-                        for key, default in fallback["facets"].items()
-                    },
+                    "dynamic_sections": dynamic_sections,
+                    # When the model produced usable dynamic_sections, facets is left empty so the
+                    # renderer doesn't double-render the same themes in both card styles.
+                    "facets": (
+                        dict.fromkeys(fallback["facets"], "") if dynamic_sections
+                        else {
+                            key: default if key in skipped_facets or key == "unknowns_and_edges"
+                            else (_usable_board_detail((parsed.get("facets") or {}).get(key)) or default)
+                            for key, default in fallback["facets"].items()
+                        }
+                    ),
                 })
     except Exception as exc:
         logger.warning("Could not initialize board synthesis (%s)", type(exc).__name__)
@@ -589,6 +634,25 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
     return items
 
 
+def _dynamic_goal_cards(board_data: Dict[str, Any], palette) -> List[tuple]:
+    """Conversation-specific heading/content cards, used instead of the fixed facet cards whenever
+    the synthesis step produced dynamic_sections. Width scales up for longer headings or content so
+    long, free-form headings don't overflow a card sized for the old short, fixed facet labels."""
+    scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
+    goals = [("My Vision", scene, 700)] if scene else []
+    for section in board_data.get("dynamic_sections") or []:
+        heading = _short_text(section.get("heading"), "", 80)
+        detail = _cap_lines(_usable_board_detail(section.get("content")))
+        if not heading or not detail:
+            continue
+        width = 700 if len(heading) > 28 or len(detail) > 180 else 560
+        goals.append((heading, detail, width))
+    return [
+        (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
+        for index, (title, detail, width) in enumerate(goals)
+    ]
+
+
 def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
     """Supported goal/reflection cards with their fill colors and content-aware widths, in display
     order. Content is capped to about 6-7 lines per card so the fixed-radius layout below stays
@@ -596,6 +660,8 @@ def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
     facets = board_data.get("facets") or {}
     editorial = board_data.get("editorial") or {}
     palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
+    if board_data.get("dynamic_sections"):
+        return _dynamic_goal_cards(board_data, palette)
     goals = [
         (title, detail, width)
         for title, text, width in (
@@ -618,6 +684,19 @@ def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
         (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
         for index, (title, detail, width) in enumerate(goals)
     ]
+
+
+def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple]]:
+    """Plain, already-sanitized strings for board_poster's pure rendering layer — reuses the exact
+    same card selection (_goal_cards) as the sticky-note fallback, so both layouts always agree on
+    which cards appear; only presentation differs."""
+    name = _short_text(board_data.get("user_name"), "Your", 30)
+    editorial = board_data.get("editorial") or {}
+    title_text = f"{name}’s Manifest 2027"
+    character_text = _cap_lines(board_data.get("character_name")) if editorial.get("identity_confirmed") else ""
+    affirmation_text = _cap_lines(board_data.get("affirmation") or DEFAULT_AFFIRMATION, AFFIRMATION_TEXT_BUDGET)
+    cards = [(card_title, detail) for card_title, detail, _, _ in _goal_cards(board_data)]
+    return title_text, character_text, affirmation_text, cards
 
 
 def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
@@ -769,6 +848,43 @@ def _add_board_images(
     return tuple(added), tuple(errors), illustrated
 
 
+POSTER_IMAGE_WIDTH = 3200  # fits within the frame's 3480-wide interior with side margins
+POSTER_TOP_Y = 1600  # clears the scene/avatar photographic images, which sit around y=690-1510
+
+
+def _publish_poster(session: requests.Session, board_path: str, frame_id: str, board_data: Dict[str, Any]) -> bool:
+    """Render board_data into one high-res PNG (Option B) and upload it as a single Miro image in
+    place of the many small sticky-note/text objects. Returns False (and posts nothing) on any
+    rendering or upload failure, so the caller can fall back to the original sticky-note layout —
+    the board must never end up with neither."""
+    title_text, character_text, affirmation_text, cards = _poster_payload(board_data)
+    try:
+        poster_png = board_poster.render_board_poster(
+            title_text=title_text, character_text=character_text, affirmation_text=affirmation_text, cards=cards,
+        )
+    except Exception as exc:
+        logger.warning("Poster rendering failed (%s); falling back to sticky-note layout", type(exc).__name__)
+        return False
+    with Image.open(BytesIO(poster_png)) as probe:
+        actual_width, actual_height = probe.size
+    poster_height = round(POSTER_IMAGE_WIDTH * actual_height / actual_width)
+    metadata = {
+        "data": {"title": "2027 Vision Board", "altText": "The full manifestation board poster"},
+        "position": {"x": CENTER_X, "y": POSTER_TOP_Y + poster_height / 2},
+        "geometry": {"width": POSTER_IMAGE_WIDTH},
+        "parent": {"id": frame_id},
+    }
+    try:
+        _miro_post(session, f"{board_path}/images", files={
+            "data": (None, json.dumps(metadata), "application/json"),
+            "resource": ("board_poster.png", poster_png, "image/png"),
+        })
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("Poster upload failed (%s); falling back to sticky-note layout", type(exc).__name__)
+        return False
+    return True
+
+
 def create_miro_board(
     miro_token: str, board_data: Dict[str, Any], api_key: str = "", *, illustration_fallback: bool = False
 ) -> BoardPublication:
@@ -811,10 +927,11 @@ def create_miro_board(
                 "position": {"x": 1740, "y": 160},
                 "parent": {"id": frame_id},
             })
-            for item in _board_items(board_data, frame_id):
-                endpoint = "texts" if item["type"] == "text" else "sticky_notes"
-                body = {key: value for key, value in item.items() if key != "type"}
-                _miro_post(session, f"{board_path}/{endpoint}", json=body)
+            if not _publish_poster(session, board_path, frame_id, board_data):
+                for item in _board_items(board_data, frame_id):
+                    endpoint = "texts" if item["type"] == "text" else "sticky_notes"
+                    body = {key: value for key, value in item.items() if key != "type"}
+                    _miro_post(session, f"{board_path}/{endpoint}", json=body)
             images_added, image_errors, illustrated = _add_board_images(
                 session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
             )
