@@ -246,8 +246,11 @@ _SCENIC_KEYWORDS = (
     ("music", r"\b(?:music|song|sing|singing|playlist|instrument|guitar|piano|concert)\w*\b"),
     ("art", r"\b(?:paint|painting|draw|drawing|sketch|creative|canvas|craft|artistic|art)\w*\b"),
     ("food", r"\b(?:cook|cooking|recipe|kitchen|meal|food|bake|baking|dinner)\w*\b"),
-    ("studio", r"\b(?:studio|construct|workshop|renovat|coworking|office space|design(?:ing)?)\w*\b"),
-    ("wealth", r"\b(?:money|financ|invest|saving|savings|budget|income|wealth|salary)\w*\b"),
+    ("studio", r"\b(?:studio|construct|workshop|renovat|coworking|office space|design(?:ing)?|"
+               r"hir(?:e|ing)|contractor|employ\w*|team|colleague|staff|job|career|work(?:ing)?|"
+               r"company|client)\w*\b"),
+    ("wealth", r"\b(?:money|financ|invest|saving|savings|budget|income|wealth|salary|business|"
+               r"revenue|profit)\w*\b"),
     ("runner", r"\b(?:run|running|fitness|health|gym|workout|exercise|marathon|train(?:ing)?|strength|body)\w*\b"),
     ("ocean", r"\b(?:beach|ocean|sea|sail|swim|swimming|surf|island)\w*\b"),
     ("nature", r"\b(?:garden|gardening|plant|tree|outdoors|forest|land|nature)\w*\b"),
@@ -256,7 +259,7 @@ _SCENIC_KEYWORDS = (
     ("friendship", r"\b(?:friend|partner|relationship|people|together|loved?)\w*\b"),
     ("journal", r"\b(?:journal|diary|gratitude|notebook)\w*\b"),
     ("moon", r"\b(?:mind|mindset|calm|rest|sleep|peace|reflect|meditat|clarity|quiet|still(?:ness)?)\w*\b"),
-    ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|career|business|courage|habit|calendar|schedule|year|new)\w*\b"),
+    ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|courage|habit|calendar|schedule|year|new)\w*\b"),
 )
 
 
@@ -482,13 +485,14 @@ def _build_html(board_data: Dict[str, Any]) -> str:
         box-shadow: 0 10px 22px rgba(0,0,0,0.26); overflow: hidden;
       }}
       .note .pin {{ position: absolute; top: -15px; left: 50%; transform: translateX(-50%); z-index: 2; }}
-      /* Short, punchy copy (capped upstream to ~18-25 words / 2 lines) sits in its own flex region
-         at the TOP of the note, above the corner illustration in the stacking order (z-index 1 vs.
-         the art's z-index 0) — belt-and-braces: the art is also confined to its own bottom-right
-         box well clear of the text's max-height, so the two never visually collide either way. */
+      /* Short, punchy copy (capped upstream to ~18-25 words / 2 lines) fills the note's entire
+         content box above the background illustration (z-index 1 vs. the art's z-index 0).
+         flex:1 (not a fixed max-height) means it claims the note's full available height, so the
+         autofit pass (see render_board_poster) always has the most room possible to shrink into
+         before anything could be clipped by this element's own overflow:hidden. */
       .note-text {{
-        position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; gap: 8px;
-        max-height: 55%; min-height: 0; overflow: hidden; text-align: left; align-items: flex-start;
+        position: relative; z-index: 1; flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px;
+        min-height: 0; overflow: hidden; text-align: left; align-items: flex-start;
       }}
       /* Editorial pairing: crisp serif heading over clean sans-serif body, both anchored top-left
          (the handwritten Caveat/PatrickHand voice stays on the header banner + affirmation note). */
@@ -501,13 +505,11 @@ def _build_html(board_data: Dict[str, Any]) -> str:
         font-size: 22px; line-height: 1.4; overflow-wrap: break-word; text-align: left;
         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
       }}
-      /* Colorful editorial illustration tucked into the note's own bottom-right corner — a
-         fraction of the note's size (not full-bleed) at a slightly softened opacity, sitting
-         behind the text layer (z-index 0) with its own inset so it never crowds the card border
-         or the copy above it. */
+      /* Colorful editorial illustration filling the note's entire background at a very soft
+         opacity, behind the text layer (z-index 0 vs. the text's z-index 1) — a subtle textured
+         backdrop rather than a competing corner graphic, so it never reduces text readability. */
       .art {{
-        position: absolute; right: 12px; bottom: 12px; width: 48%; height: 42%;
-        z-index: 0; opacity: 0.88; pointer-events: none;
+        position: absolute; inset: 0; z-index: 0; opacity: 0.14; pointer-events: none;
       }}
       .art svg {{ width: 100%; height: 100%; display: block; }}
     </style></head><body>
