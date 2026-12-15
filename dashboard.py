@@ -11,9 +11,11 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 import board_jobs
+import board_poster
 from dashboard_auth import COOKIE, SESSION_TTL_SECONDS, accept_dashboard_token, issue_session_token, revoke_dashboard_token
 import gemini_fallback
 from memory import load_user_memory
+from miro_board import _poster_payload
 import prompts
 from recommendations import daily_practice
 
@@ -53,7 +55,7 @@ def consume_coach_link(token: str, response: Response, request: Request):
         return RedirectResponse("/?link=expired")
     redirect = RedirectResponse("/dashboard")
     redirect.set_cookie(COOKIE, session_token, max_age=SESSION_TTL_SECONDS, httponly=True,
-                         samesite="strict", secure=request.url.scheme == "https")
+                         samesite="lax", secure=request.url.scheme == "https")
     return redirect
 
 
@@ -76,6 +78,26 @@ def dashboard_me(request: Request):
         "board_data": board_data,
         "daily_practice": daily_practice(board_data),
     }
+
+
+@router.get("/api/dashboard/board-image")
+def dashboard_board_image(request: Request):
+    """Renders the same poster the Miro board uses, straight from board_data — so the dashboard
+    shows the actual vision board inline instead of only linking out to Miro."""
+    profile_id = require_coach_profile(request)
+    board_data = _board_data_for(profile_id)
+    if not board_data or board_data.get("generation_mode") == "privacy_hold":
+        raise HTTPException(404, "Your board isn't ready yet.")
+    title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text = _poster_payload(board_data)
+    try:
+        png = board_poster.render_board_poster(
+            title_text=title_text, character_text=character_text, affirmation_text=affirmation_text,
+            cards=cards, ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
+        )
+    except Exception as exc:
+        logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)
+        raise HTTPException(503, "Your board couldn't be rendered right now.") from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/api/dashboard/logout")
