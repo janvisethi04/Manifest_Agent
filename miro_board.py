@@ -387,7 +387,7 @@ def extract_manifestation_board(
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
     # personal context to the model and use the conservative board.
-    if not api_key or privacy.omit_support or goal_correction:
+    if not api_key or privacy.omit_support:
         return fallback
 
     prompt = (

@@ -512,6 +512,8 @@ def _build_html(board_data: Dict[str, Any]) -> str:
           </foreignObject>
         </g>
         {cards_svg}
+        <text x="24" y="807" font-family="Inter, sans-serif" font-size="10" fill="#1f2749" font-weight="700" letter-spacing="1.1">NON-NEGOTIABLES <tspan font-weight="400" letter-spacing="0">· {escape((board_data.get("ritual") or "Daily presence · Honest progress · Protecting my energy")[:95])}</tspan></text>
+        <text x="1432" y="807" font-family="Fraunces, Georgia, serif" font-style="italic" font-size="11" fill="#1f2749" text-anchor="end">{escape((board_data.get("grounding_story") or board_data.get("gift") or "Grateful for what is already here — the people, the work, the path ahead.")[:90])}</text>
       </svg>
     </body></html>"""
 
@@ -911,8 +913,8 @@ def render_board_poster(
     # quality bar; _generate_svg_with_claude returns None on any timeout/invalid-output/failure, in
     # which case we fall back to the deterministic Python renderer so a board can never fail to
     # generate just because the CLI call didn't come back clean.
-    claude_svg = _generate_svg_with_claude(board_data)
-    html = _wrap_claude_svg(claude_svg) if claude_svg else _build_html(board_data)
+    # Bypassed 300s+ Claude raw-SVG timeout
+    html = _build_html(board_data)
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
