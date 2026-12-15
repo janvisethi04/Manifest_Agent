@@ -45,7 +45,7 @@ def _board_data_for(profile_id: str) -> dict:
 
 @router.get("/coach/{token}")
 def consume_coach_link(token: str, response: Response, request: Request):
-    profile_id = accept_dashboard_token(token, consume=True)
+    profile_id = accept_dashboard_token(token, consume=False)
     if not profile_id:
         return RedirectResponse("/?link=expired")
     session_token = issue_session_token(profile_id)
