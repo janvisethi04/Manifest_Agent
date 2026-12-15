@@ -34,9 +34,16 @@ from playwright.sync_api import sync_playwright
 logger = logging.getLogger(__name__)
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
+# Fraunces-Bold.ttf is actually the full upright variable family (wght 100-900, opsz 9-144) despite
+# its filename — its default named instance just happens to be Black. Fraunces-Italic.ttf is the
+# matching italic variable family (same axes), fetched separately since Google Fonts ships upright
+# and italic as two distinct variable files.
 FRAUNCES_FONT_PATH = ASSETS_DIR / "Fraunces-Bold.ttf"
-INTER_FONT_PATH = ASSETS_DIR / "Inter-Regular.ttf"
-INTER_SEMIBOLD_FONT_PATH = ASSETS_DIR / "Inter-SemiBold.ttf"
+FRAUNCES_ITALIC_FONT_PATH = ASSETS_DIR / "Fraunces-Italic.ttf"
+# Inter-Regular.ttf / Inter-SemiBold.ttf are mislabeled EOT files, not real TTFs (fail to parse as
+# fonts) — Inter-Variable.ttf is the only genuine TTF here, and its wght axis (100-900) already
+# covers both the 400 and 700 weights this module needs, so one @font-face entry is enough.
+INTER_FONT_PATH = ASSETS_DIR / "Inter-Variable.ttf"
 
 # Fixed 1456x819 editorial canvas (not a growth target — a hard boundary; card height is solved via
 # the bento grid's explicit row/col spans so content always fills it, see _grid_rect/_bento_layout).
@@ -309,15 +316,18 @@ def _font_data_uri(path: Path) -> str:
 
 def _font_face_css() -> str:
     """The @font-face block both the Python-built HTML and the Claude-generated SVG wrapper share,
-    so 'Fraunces'/'Inter' font-family references actually resolve to the real embedded fonts rather
-    than silently falling back to a generic serif/sans-serif in either render path."""
+    so 'Fraunces'/'Inter' font-family references actually resolve to the real embedded variable
+    fonts rather than silently falling back to a generic serif/sans-serif in either render path.
+    Each @font-face covers its full weight range (100-900) via the variable font's wght axis, so a
+    single entry per style serves every weight the CSS below asks for — 500 for headings/MANIFEST/
+    2027 (never the font's own heavy default instance), 700 for bold Inter labels, etc."""
     fraunces_uri = _font_data_uri(FRAUNCES_FONT_PATH)
+    fraunces_italic_uri = _font_data_uri(FRAUNCES_ITALIC_FONT_PATH)
     inter_uri = _font_data_uri(INTER_FONT_PATH)
-    inter_sb_uri = _font_data_uri(INTER_SEMIBOLD_FONT_PATH)
     return f"""
-      @font-face {{ font-family: 'Fraunces'; src: url('{fraunces_uri}') format('truetype'); font-weight: 100 900; }}
-      @font-face {{ font-family: 'Inter'; src: url('{inter_uri}') format('truetype'); font-weight: 400; }}
-      @font-face {{ font-family: 'Inter'; src: url('{inter_sb_uri}') format('truetype'); font-weight: 600; }}
+      @font-face {{ font-family: 'Fraunces'; src: url('{fraunces_uri}') format('truetype'); font-weight: 100 900; font-style: normal; }}
+      @font-face {{ font-family: 'Fraunces'; src: url('{fraunces_italic_uri}') format('truetype'); font-weight: 100 900; font-style: italic; }}
+      @font-face {{ font-family: 'Inter'; src: url('{inter_uri}') format('truetype'); font-weight: 100 900; font-style: normal; }}
     """
 
 
@@ -429,9 +439,34 @@ def _card_svg(index: int, rect, title: str, detail: str, theme: str) -> str:
       </g>"""
 
 
+def _kw_match(txt: str, *words: str) -> bool:
+    """Whole-word keyword match (word-boundary regex), not a bare substring check — so e.g. "run"
+    matches "I want to run a marathon" but never matches inside "running my own studio", and "art"
+    never matches inside "started" or "apartment"."""
+    pattern = r"\b(?:" + "|".join(words) + r")\b"
+    return bool(re.search(pattern, txt, re.I))
+
+
 def _pick_fullbleed_svg(heading: str, content: str) -> str:
     txt = f"{heading} {content}".lower()
-    if any(k in txt for k in ("health", "run", "marathon", "fitness", "gym", "yoga", "body", "sleep", "energy")):
+    # Checked before fitness so "running my own studio" / "architecture firm" etc. get the
+    # studio/architectural illustration rather than falling through to the runner one — matters
+    # because "running" on its own is NOT a fitness word-boundary match (see _kw_match), but an
+    # explicit studio branch makes that intent unambiguous rather than relying on fitness simply
+    # missing it by elimination.
+    if _kw_match(txt, "studio", "architect\\w*", "design\\w*", "build\\w*", "construct\\w*",
+                 "workshop", "office", "atelier"):
+        return """<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">
+      <rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />
+      <rect x="334" y="42" width="18" height="22" fill="#e5a93b" />
+      <rect x="373" y="42" width="18" height="22" fill="rgba(255,255,255,0.22)" />
+      <rect x="412" y="42" width="18" height="22" fill="#e5a93b" />
+      <rect x="334" y="80" width="18" height="22" fill="#e5a93b" />
+      <rect x="373" y="80" width="18" height="22" fill="#e5a93b" />
+      <rect x="412" y="80" width="18" height="22" fill="rgba(255,255,255,0.22)" />
+    </svg>"""
+    if _kw_match(txt, "health", "run", "marathon", "fitness", "gym", "yoga", "workout", "body",
+                 "sleep", "energy"):
         return """<svg class="svg-bg" viewBox="0 0 240 380" preserveAspectRatio="xMidYMid slice">
           <circle cx="178" cy="242" r="24" fill="#e5a93b" />
           <path d="M 0 310 Q 130 280 240 325" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
@@ -440,7 +475,7 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <circle cx="128" cy="238" r="7" fill="#fff" />
           <path d="M 126 247 L 118 272 L 100 292 M 118 272 L 136 286 L 130 304 M 123 254 L 106 262 M 123 254 L 140 250" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>"""
-    if any(k in txt for k in ("travel", "trip", "mountain", "leh", "kyoto", "goa", "japan", "adventure")):
+    if _kw_match(txt, "travel", "trip", "mountain\\w*", "leh", "kyoto", "goa", "japan", "adventure\\w*"):
         return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
           <circle cx="345" cy="128" r="27" fill="#f3d285" />
           <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="#7d8ca3" />
@@ -450,26 +485,30 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="#26324d" />
           <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="#d8c5a8" stroke-width="11" stroke-linecap="round" />
         </svg>"""
-    if any(k in txt for k in ("wealth", "money", "fund", "saving", "loan", "invest", "finance", "revenue")):
+    if _kw_match(txt, "wealth", "money", "fund\\w*", "saving\\w*", "loan\\w*", "invest\\w*",
+                 "finance\\w*", "revenue"):
         return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <rect x="155" y="138" width="15" height="28" rx="2" fill="#1b2642" />
           <rect x="176" y="118" width="15" height="48" rx="2" fill="#1b2642" />
           <rect x="197" y="92" width="15" height="74" rx="2" fill="#1b2642" />
         </svg>"""
-    if any(k in txt for k in ("book", "read", "learn", "study", "music", "write", "journal")):
+    if _kw_match(txt, "book\\w*", "read\\w*", "learn\\w*", "study", "studied", "studying", "music",
+                 "write\\w*", "journal\\w*"):
         return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
           <rect x="164" y="142" width="42" height="9" rx="1.5" fill="#5b684b" />
           <rect x="158" y="132" width="44" height="9" rx="1.5" fill="#a84e2b" />
         </svg>"""
-    if any(k in txt for k in ("mind", "calm", "still", "meditat", "morning", "peace", "spirit")):
+    if _kw_match(txt, "mind", "mindset", "calm\\w*", "still\\w*", "meditat\\w*", "morning\\w*",
+                 "peace\\w*", "spirit\\w*"):
         return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <path d="M 192 52 A 22 22 0 1 0 218 82 A 17 17 0 1 1 192 52 Z" fill="#f3e7cf" />
           <circle cx="162" cy="52" r="1.5" fill="#e5a93b" />
           <circle cx="218" cy="48" r="1.2" fill="#e5a93b" />
           <circle cx="170" cy="112" r="1.5" fill="rgba(255,255,255,0.5)" />
         </svg>"""
-    if any(k in txt for k in ("family", "friend", "home", "dinner", "love", "parent", "kid", "community")):
+    if _kw_match(txt, "famil\\w*", "friend\\w*", "home", "dinner", "love\\w*", "parent\\w*", "kid",
+                 "kids", "community"):
         return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="#8b9670" />
           <circle cx="145" cy="115" r="4.5" fill="#1b2642" />
@@ -479,14 +518,11 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <circle cx="174" cy="115" r="4.5" fill="#1b2642" />
           <rect x="170" y="121" width="8" height="22" rx="4" fill="#1b2642" />
         </svg>"""
-    return """<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">
-      <rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />
-      <rect x="334" y="42" width="18" height="22" fill="#e5a93b" />
-      <rect x="373" y="42" width="18" height="22" fill="rgba(255,255,255,0.22)" />
-      <rect x="412" y="42" width="18" height="22" fill="#e5a93b" />
-      <rect x="334" y="80" width="18" height="22" fill="#e5a93b" />
-      <rect x="373" y="80" width="18" height="22" fill="#e5a93b" />
-      <rect x="412" y="80" width="18" height="22" fill="rgba(255,255,255,0.22)" />
+    return """<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
+      <circle cx="48" cy="72" r="32" fill="rgba(255,255,255,0.14)" />
+      <circle cx="106" cy="48" r="24" fill="rgba(255,255,255,0.10)" />
+      <circle cx="154" cy="82" r="20" fill="#e5a93b" />
+      <path d="M0 112 Q100 94 200 112 V120 H0 Z" fill="rgba(255,255,255,0.10)" />
     </svg>"""
 
 
@@ -524,14 +560,24 @@ def _build_html(board_data: Dict[str, Any]) -> str:
 
     top_left = _card_html(0, sections[0]) if len(sections) > 0 else '<article class="card" style="background:#d9e4ea;color:#1b2642;"><div class="card-pad"><div class="eyebrow">2027 HORIZON</div><h2 class="serif-title">A Year Designed on Purpose</h2></div></article>'
     top_right = _card_html(1, sections[1]) if len(sections) > 1 else '<article class="card" style="background:#f3e7cf;color:#1b2642;"><div class="card-pad"><div class="eyebrow">NEXT STEP</div><h2 class="serif-title">Steady Daily Momentum</h2></div></article>'
-    bottom_cards = "".join(_card_html(i, sec) for i, sec in enumerate(sections[2:7], start=2))
+    bottom_sections = list(sections[2:7])
+    # With 3 or fewer total sections, the bottom-left bento area is left with 0-1 cards — either an
+    # empty gap or one card stretched to fill the whole row. Pulling ritual/grounding_story in as
+    # their own cards here (they're shown again, more tersely, in the footer below — duplication is
+    # fine, it's what keeps this row visually balanced) gives it 2-3 cards instead.
+    if len(sections) <= 3:
+        if ritual_text:
+            bottom_sections.append({"heading": "Daily Ritual", "content": ritual_text})
+        if grounding_text:
+            bottom_sections.append({"heading": "Grounded In", "content": grounding_text})
+    bottom_cards = "".join(_card_html(i, sec) for i, sec in enumerate(bottom_sections, start=2))
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
+  {_font_face_css()}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{ background: #efe9dc; color: #1e2433; font-family: "Inter", sans-serif; width: 1456px; height: 819px; padding: 16px 20px 12px; overflow: hidden; }}
   .board-wrapper {{ width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; }}
@@ -545,27 +591,29 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .badge-navy {{ background: #1b2642; color: #fff; }}
   .badge-light {{ background: rgba(255,255,255,0.22); color: #fff; }}
   .badge-gold {{ background: #e2a538; color: #1b2642; }}
-  h2.serif-title {{ font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 24px; line-height: 1.08; }}
-  .desc {{ font-size: 11px; line-height: 1.45; margin-top: 7px; opacity: 0.92; }}
-  .svg-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }}
+  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 24px; line-height: 1.08; }}
+  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 11px; line-height: 1.45; margin-top: 7px; opacity: 0.92; }}
+  /* Confined to the card's bottom-right quadrant (not a full-bleed inset:0) so it can never creep
+     under the text column, however long a card's heading/body happens to run. */
+  .svg-bg {{ position: absolute; right: 0; bottom: 0; width: 68%; height: 72%; z-index: 1; pointer-events: none; }}
   .card-manifest {{ background: #faf6ee; padding: 20px 26px 16px; text-align: center; justify-content: space-between; align-items: center; }}
-  .manifest-top-label {{ font-size: 8.5px; font-weight: 600; letter-spacing: 0.2em; color: #5c606b; text-transform: uppercase; }}
-  .manifest-word {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 28px; font-weight: 700; letter-spacing: 0.22em; color: #1b2642; margin-top: 4px; padding-left: 0.22em; }}
-  .manifest-year {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 68px; font-weight: 500; line-height: 0.92; color: #b8562e; }}
-  .word-of-year {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 20px; font-weight: 600; color: #1b2642; margin-top: 4px; }}
-  .manifest-quote {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 14px; line-height: 1.4; color: #2f3542; max-width: 360px; margin: 6px auto 0; }}
+  .manifest-top-label {{ font-family: "Inter", sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.2em; color: #5c606b; text-transform: uppercase; }}
+  .manifest-word {{ font-family: "Fraunces", Georgia, serif; font-size: 28px; font-weight: 500; font-style: normal; letter-spacing: 0.22em; color: #1b2642; margin-top: 4px; padding-left: 0.22em; }}
+  .manifest-year {{ font-family: "Fraunces", Georgia, serif; font-size: 68px; font-weight: 500; font-style: normal; line-height: 0.92; color: #b8562e; }}
+  .word-of-year {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-size: 20px; font-weight: 500; color: #1b2642; margin-top: 4px; }}
+  .manifest-quote {{ font-family: "Fraunces", Georgia, serif; font-weight: 400; font-style: normal; font-size: 14px; line-height: 1.4; color: #2f3542; max-width: 360px; margin: 6px auto 0; }}
   .card-mantra-col {{ background: #faf6ee; padding: 18px 18px 16px; justify-content: space-between; }}
-  .iam-label {{ font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #b8562e; text-transform: uppercase; margin-bottom: 8px; }}
-  .iam-list p {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 13px; line-height: 1.32; color: #232938; margin-bottom: 6px; }}
+  .iam-label {{ font-family: "Inter", sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #b8562e; text-transform: uppercase; margin-bottom: 8px; }}
+  .iam-list p {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 13px; line-height: 1.32; color: #232938; margin-bottom: 6px; }}
   .letting-go {{ border-top: 1px solid #e4ddd0; padding-top: 8px; margin-top: 8px; }}
-  .letting-go-label {{ font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; color: #5c606b; text-transform: uppercase; margin-bottom: 4px; }}
-  .letting-go-items {{ font-size: 10px; line-height: 1.4; color: #7c7a74; text-decoration: line-through; }}
+  .letting-go-label {{ font-family: "Inter", sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; color: #5c606b; text-transform: uppercase; margin-bottom: 4px; }}
+  .letting-go-items {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 10px; line-height: 1.4; color: #7c7a74; text-decoration: line-through; }}
   .mantra-box {{ background: #1b2642; color: #fff; border-radius: 7px; padding: 10px 12px; margin-top: 8px; }}
-  .mantra-box-label {{ font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: #e2a538; text-transform: uppercase; margin-bottom: 3px; }}
-  .mantra-box-text {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 15px; font-weight: 600; }}
-  .board-footer {{ display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #3f434e; padding: 0 4px; }}
-  .footer-left strong {{ letter-spacing: 0.08em; color: #1b2642; }}
-  .footer-right {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 12.5px; color: #3f434e; }}
+  .mantra-box-label {{ font-family: "Inter", sans-serif; font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: #e2a538; text-transform: uppercase; margin-bottom: 3px; }}
+  .mantra-box-text {{ font-family: "Fraunces", Georgia, serif; font-style: normal; font-size: 15px; font-weight: 600; }}
+  .board-footer {{ display: flex; justify-content: space-between; align-items: center; font-family: "Inter", sans-serif; font-weight: 400; font-size: 10px; color: #3f434e; padding: 0 4px; }}
+  .footer-left strong {{ font-weight: 700; letter-spacing: 0.08em; color: #1b2642; }}
+  .footer-right {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 400; font-size: 12.5px; color: #3f434e; }}
 </style>
 </head>
 <body>
