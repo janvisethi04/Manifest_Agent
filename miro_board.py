@@ -230,7 +230,7 @@ def _personal_affirmation(questionnaire: Dict[str, Any], stated_step: str) -> st
     anchor = questionnaire.get("future_self") or stated_step or questionnaire.get("next_prototype")
     anchor = _full_text(anchor)
     if not anchor:
-        anchor = _full_text(questionnaire.get("roar_2027") or questionnaire.get("meaning_2027"))
+        anchor = _full_text(questionnaire.get("roar_2027") or questionnaire.get("q_2027_goal"))
     if not anchor:
         return DEFAULT_AFFIRMATION
     anchor = re.split(r"[.!?]", anchor, maxsplit=1)[0]
@@ -277,7 +277,7 @@ def extract_manifestation_board(
         return {"generation_mode": "privacy_hold", "user_name": "Your", "facets": {}}
     user_name = privacy.clean_text(user_name)
     questionnaire = privacy.clean(questionnaire)
-    future_vision = questionnaire.get("roar_2027") or questionnaire.get("meaning_2027", "")
+    future_vision = questionnaire.get("roar_2027") or questionnaire.get("q_2027_goal", "")
     if privacy.omit_support:
         for key in SUPPORT_ANSWER_KEYS:
             questionnaire.pop(key, None)
@@ -299,7 +299,7 @@ def extract_manifestation_board(
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
-        questionnaire.get(key) for key in ("roar_2027", "meaning_2027", "future_self", "next_prototype")
+        questionnaire.get(key) for key in ("roar_2027", "q_2027_goal", "future_self", "next_prototype")
     ]
     design = design_preferences("\n".join([*(value for value in preference_lines if isinstance(value, str)), convo_text]))
     explicit_affirmation = _user_stated_detail(
@@ -313,7 +313,7 @@ def extract_manifestation_board(
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
     past_pride = [questionnaire[key] for key in (
-        "pride_after_july", "pride_before_july", "pride_2026"
+        "q_2026_highlight", "pride_2026"
     ) if questionnaire.get(key)]
     questionnaire_grounding = next(
         (_full_text(answer) for answer in past_pride if GROUNDING_ACTION.search(answer)),
@@ -637,6 +637,17 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
     return items
 
 
+def _closing_cta_card() -> tuple:
+    """Trailing soft call-to-action card appended last on every board, inviting a paid 1:1
+    follow-up without ever using the words "paid" or "entry" on the card itself."""
+    return (
+        "Go Deeper",
+        "Your board is the start. A short 1:1 check-in with Hero can help turn this into a plan "
+        "— look out for an invite.",
+        560,
+    )
+
+
 def _dynamic_goal_cards(board_data: Dict[str, Any], palette) -> List[tuple]:
     """Conversation-specific heading/content cards, used instead of the fixed facet cards whenever
     the synthesis step produced dynamic_sections. Width scales up for longer headings or content so
@@ -650,6 +661,7 @@ def _dynamic_goal_cards(board_data: Dict[str, Any], palette) -> List[tuple]:
             continue
         width = 700 if len(heading) > 28 or len(detail) > 180 else 560
         goals.append((heading, detail, width))
+    goals.append(_closing_cta_card())
     return [
         (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
         for index, (title, detail, width) in enumerate(goals)
@@ -659,7 +671,8 @@ def _dynamic_goal_cards(board_data: Dict[str, Any], palette) -> List[tuple]:
 def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
     """Supported goal/reflection cards with their fill colors and content-aware widths, in display
     order. Content is capped to about 6-7 lines per card so the fixed-radius layout below stays
-    overlap-free without needing to know Miro's actual rendered height in advance."""
+    overlap-free without needing to know Miro's actual rendered height in advance. A trailing soft
+    call-to-action card is always appended last, from both the dynamic and fixed-facet branches."""
     facets = board_data.get("facets") or {}
     editorial = board_data.get("editorial") or {}
     palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
@@ -683,13 +696,14 @@ def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
     scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
     if scene:
         goals.insert(0, ("My Vision", scene, 700))
+    goals.append(_closing_cta_card())
     return [
         (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
         for index, (title, detail, width) in enumerate(goals)
     ]
 
 
-def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple]]:
+def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple], str, str, str]:
     """Plain, already-sanitized strings for board_poster's pure rendering layer — reuses the exact
     same card selection (_goal_cards) as the sticky-note fallback, so both layouts always agree on
     which cards appear; only presentation differs."""
@@ -699,7 +713,10 @@ def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tup
     character_text = _cap_lines(board_data.get("character_name")) if editorial.get("identity_confirmed") else ""
     affirmation_text = _cap_lines(board_data.get("affirmation") or DEFAULT_AFFIRMATION, AFFIRMATION_TEXT_BUDGET)
     cards = [(card_title, detail) for card_title, detail, _, _ in _goal_cards(board_data)]
-    return title_text, character_text, affirmation_text, cards
+    ritual_text = _cap_lines(editorial.get("ritual"))
+    gift_text = _cap_lines(editorial.get("gift"))
+    grounding_text = _cap_lines(board_data.get("grounding_story"))
+    return title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text
 
 
 def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
@@ -858,10 +875,11 @@ def _render_poster(board_data: Dict[str, Any]) -> Optional[tuple[bytes, int, int
     """Render board_data into one high-res PNG (Option B). Returns (png_bytes, width, height) at the
     board's target resolution, or None on any rendering failure so the caller can fall back to the
     original sticky-note layout — the board must never end up with neither."""
-    title_text, character_text, affirmation_text, cards = _poster_payload(board_data)
+    title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text = _poster_payload(board_data)
     try:
         poster_png = board_poster.render_board_poster(
             title_text=title_text, character_text=character_text, affirmation_text=affirmation_text, cards=cards,
+            ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
         )
     except Exception as exc:
         logger.warning("Poster rendering failed (%s); falling back to sticky-note layout", type(exc).__name__)

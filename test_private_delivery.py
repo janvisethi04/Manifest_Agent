@@ -88,6 +88,8 @@ class PrivateDeliveryTests(unittest.TestCase):
             server.process_board_delivery(mail)
             self.assertIn("/?board=" + self.call, send.call_args.args[2])
             self.assertNotIn("miro.com", send.call_args.args[2])
+            self.assertIn("/coach/", send.call_args.args[2])
+            self.assertNotIn("theconverseai.com", send.call_args.args[2])
         self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "submitted")
         self.assertIsNone(board_jobs.claim_job(mail=True))
 
@@ -120,7 +122,7 @@ class PrivateDeliveryTests(unittest.TestCase):
                 response = self.client.put("/api/journey/notes/roar_2027/text",
                                            json={"text": "Foreign-origin reflection."}, headers={"Origin": origin})
                 self.assertEqual(response.status_code, 403)
-        response = self.client.delete("/api/journey/notes/meaning_2027", headers={"Origin": "https://testserver"})
+        response = self.client.delete("/api/journey/notes/q_2027_goal", headers={"Origin": "https://testserver"})
         self.assertEqual(response.status_code, 200)
 
     def test_sync_preview_is_withheld_if_owner_context_changes_during_generation(self):

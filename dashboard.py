@@ -1,0 +1,129 @@
+"""Voice Coach dashboard: a per-user page reached via the post-call email's magic link, showing
+the user's own vision board, recommendations, a daily practice checklist, and a text debrief chat
+with Hero about their own board. Separate cookie/auth from journey.py's onboarding flow — see
+dashboard_auth.py for why the two can't share journey.py's one-way-hash cookie scheme."""
+
+import logging
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
+from google.genai import types
+from pydantic import BaseModel, Field
+
+import board_jobs
+from dashboard_auth import COOKIE, SESSION_TTL_SECONDS, accept_dashboard_token, issue_session_token, revoke_dashboard_token
+import gemini_fallback
+from memory import load_user_memory
+import prompts
+from recommendations import daily_practice
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+STATIC_DIR = __import__("pathlib").Path(__file__).resolve().parent / "static"
+
+
+class ChatMessage(BaseModel):
+    message: str = Field(max_length=2000)
+    history: list[dict] = Field(default_factory=list, max_length=40)
+
+
+def require_coach_profile(request: Request) -> str:
+    token = request.cookies.get(COOKIE)
+    profile_id = accept_dashboard_token(token, consume=False) if token else None
+    if not profile_id:
+        raise HTTPException(401, "Your dashboard link has expired. Check your email for a fresh one.")
+    return profile_id
+
+
+def _board_data_for(profile_id: str) -> dict:
+    job = board_jobs.latest_for_profile(profile_id) if board_jobs.enabled() else None
+    if job and job.get("board_data"):
+        return job["board_data"]
+    return load_user_memory(profile_id).get("board_data") or {}
+
+
+@router.get("/coach/{token}")
+def consume_coach_link(token: str, response: Response, request: Request):
+    profile_id = accept_dashboard_token(token, consume=True)
+    if not profile_id:
+        return RedirectResponse("/?link=expired")
+    session_token = issue_session_token(profile_id)
+    if not session_token:
+        return RedirectResponse("/?link=expired")
+    redirect = RedirectResponse("/dashboard")
+    redirect.set_cookie(COOKIE, session_token, max_age=SESSION_TTL_SECONDS, httponly=True,
+                         samesite="strict", secure=request.url.scheme == "https")
+    return redirect
+
+
+@router.get("/dashboard")
+def dashboard_page(request: Request):
+    token = request.cookies.get(COOKIE)
+    if not token or not accept_dashboard_token(token, consume=False):
+        return RedirectResponse("/?link=expired")
+    return FileResponse(STATIC_DIR / "dashboard.html", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/dashboard/me")
+def dashboard_me(request: Request):
+    profile_id = require_coach_profile(request)
+    profile = load_user_memory(profile_id)
+    board_data = _board_data_for(profile_id)
+    return {
+        "user_name": profile.get("user_name", ""),
+        "questionnaire": profile.get("questionnaire", {}),
+        "board_data": board_data,
+        "daily_practice": daily_practice(board_data),
+    }
+
+
+@router.post("/api/dashboard/logout")
+def dashboard_logout(request: Request, response: Response):
+    token = request.cookies.get(COOKIE)
+    if token:
+        revoke_dashboard_token(token)
+    response.delete_cookie(COOKIE)
+    return {"logged_out": True}
+
+
+@router.post("/api/dashboard/chat")
+def dashboard_chat(payload: ChatMessage, request: Request):
+    profile_id = require_coach_profile(request)
+    profile = load_user_memory(profile_id)
+    board_data = _board_data_for(profile_id)
+    if not gemini_fallback.get_gemini_api_keys():
+        raise HTTPException(503, "The debrief chat is unavailable right now. Please try again later.")
+
+    system_instruction = "\n".join(prompts.build_context_parts(
+        user_name=profile.get("user_name"),
+        questionnaire=profile.get("questionnaire"),
+        board_data=board_data,
+        debrief=True,
+    ))
+    contents = [
+        types.Content(role="user" if turn.get("role") == "user" else "model",
+                      parts=[types.Part(text=str(turn.get("text", ""))[:2000])])
+        for turn in payload.history[-20:]
+        if turn.get("text")
+    ]
+    contents.append(types.Content(role="user", parts=[types.Part(text=payload.message.strip())]))
+
+    def _call(api_key: str, model: str) -> str:
+        from google import genai
+        with genai.Client(api_key=api_key) as client:
+            response = client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=system_instruction, max_output_tokens=500),
+            )
+        return (response.text or "").strip()
+
+    try:
+        reply, _meta = gemini_fallback.run_with_gemini_fallback("text", _call, max_retries_per_model=1)
+    except Exception as exc:
+        logger.warning("Dashboard chat generation failed: %s", type(exc).__name__)
+        raise HTTPException(502, "Hero couldn't respond just now. Please try again.") from exc
+    if not reply:
+        raise HTTPException(502, "Hero couldn't respond just now. Please try again.")
+    return {"reply": reply}

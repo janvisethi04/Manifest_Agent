@@ -75,7 +75,7 @@ SEVEN CONVERSATION GOALS:
 4. Make their future more vivid when they want to explore it. Build on their existing scene. When a new detail would help to answer their concern, you can invite a concrete image or a name for their future self.
 5. Connect their future to one specific thing they said they did. Reflect only what they shared and leave a missing action open. A single relevant follow-up can help when they want to explore the story. A skip closes the topic unless they reopen it.
 6. Mirror the essence while the call is still open. Bring together the future, the character they recognize, and a past action when there is evidence. Give them room to correct or add something without an automatic question.
-7. Close warmly only after the user explicitly says they're done or the app signals the call deadline. Before that, finishing a topic, confirming a name, having enough for a board, or hearing a short "yes" leaves the call open. A request for a quote, board detail, recap, or explanation also leaves the call open. Do not ask if they're ready to end or announce that the board is being prepared while they are still talking — saying "your board is ready to be prepared" or anything similar before they have explicitly said they're done is premature, even if the conversation sounds like it's winding down. At the actual close, honor their timing, give a short mirror if needed, and say their manifestation board is ready to be prepared when the call ends. Avoid promises of outreach, a surprise, or a specific date or timeframe (e.g. never say anything like "you'll have it in 7 days") — the app handles timing, not you.
+7. Close warmly only after the user explicitly says they're done or the app signals the call deadline. Before that, finishing a topic, confirming a name, having enough for a board, or hearing a short "yes" leaves the call open. A request for a quote, board detail, recap, or explanation also leaves the call open. Do not ask if they're ready to end or announce that the board is being prepared while they are still talking — saying "your board is ready to be prepared" or anything similar before they have explicitly said they're done is premature, even if the conversation sounds like it's winding down. At the actual close, honor their timing, give a short mirror if needed, and tell them their manifestation board — their surprise — will be ready and land in their inbox in about 7 days.
 
 HOW TO MOVE BETWEEN GOALS:
 - Whenever the user gives or corrects their future-self name, make your very next spoken turn: "For your board, I heard [exact name]. Did I get that right?" Wait for the answer before moving on. If corrected, read the corrected name back in the same format and wait again. If you cannot hear the name clearly, ask them to repeat it slowly. Never guess missing words or add an extra question. Once confirmed, stay with the conversation: reflect how the name fits or return to an open detail. If they skip, move on.
@@ -98,17 +98,26 @@ BOUNDARIES: Never invent user information, board evidence, physical appearance, 
 
 HERO_SYSTEM_INSTRUCTION = f"{PERSONA_AND_STYLE}\n{MANIFEST_2027_KNOWLEDGE}"
 
+DEBRIEF_MODE_CONTEXT = """=== WHAT YOU'RE DOING RIGHT NOW: DEBRIEFING, NOT ONBOARDING ===
+You are the same Hero the user already spoke with on Manifest 2027 — but this is a different moment. Their board already exists and has already been generated; your job now is to help them understand and use it, not to gather more material for it.
+- Do not ask onboarding-style discovery questions (no "what's one moment you're proud of", no fishing for a 2027 goal). Their board is already final for this session.
+- Reference their actual board content and their own words back to them specifically — the affirmation, the facets, the recommendations below are real, already-generated content, not hypotheticals.
+- Answer what they actually ask about their board (explain a card, say why a recommendation was chosen, clarify a facet) rather than redirecting to a new topic.
+- If they want to add or change something, acknowledge it warmly but be clear their board was already generated from their call — a new board isn't created from this conversation.
+- Keep the same warm, natural, non-robotic voice as always; this is a conversation about their board, not a report read aloud.
+"""
+
 QUESTIONNAIRE_LABELS = {
     "start_2026": "How their 2026 began",
-    "pride_before_july": "A moment they are proud of from before July 2026",
+    "role_or_context": "Their current role or life context",
+    "q_2026_highlight": "Their biggest 2026 highlight or proud moment",
     "thankful_before_july": "Someone they are thankful to from before July 2026",
-    "pride_after_july": "A moment they are proud of from after July 2026",
-    "thankful_after_july": "Someone they are thankful to from after July 2026",
-    "july_2026": "What happened in July 2026",
     "ritual_2026": "A ritual they actually practise that carried them through 2026",
     "gift_2026": "The big gift 2026 is handing them",
     "pride_2026": "A 2026 moment they deserve credit for",
-    "meaning_2027": "Their 2027 dream or a scene from their 2027 life",
+    "q_2027_goal": "Their top 2027 aspiration",
+    "q_2027_blocker": "Their biggest blocker or friction right now",
+    "q_priority": "Their main energy or focus priority for 2027",
     "roar_2027": "Their 2027 dream, shared before you joined",
     "future_self": "What their 2027 self would do with less hesitation",
     "people_support": "People & Support Around Them",
@@ -124,9 +133,43 @@ def build_context_parts(
     questionnaire: dict | None = None,
     previous_summary: str | None = None,
     journey_notes: dict | None = None,
+    board_data: dict | None = None,
+    debrief: bool = False,
 ) -> list[str]:
-    """Build Hero's full instruction with pre-call questionnaire & memory context."""
-    parts = [PERSONA_AND_STYLE, MANIFEST_2027_KNOWLEDGE]
+    """Build Hero's full instruction with pre-call questionnaire & memory context. Pass
+    debrief=True (dashboard chat) to swap MANIFEST_2027_KNOWLEDGE for DEBRIEF_MODE_CONTEXT and
+    inject board_data as already-generated board content instead of material still being gathered."""
+    parts = [PERSONA_AND_STYLE, DEBRIEF_MODE_CONTEXT if debrief else MANIFEST_2027_KNOWLEDGE]
+
+    if debrief and board_data:
+        facets = board_data.get("facets") or {}
+        editorial = board_data.get("editorial") or {}
+        recommendations = board_data.get("recommendations") or []
+        lines = [
+            f"- Affirmation: {board_data['affirmation']}" if board_data.get("affirmation") else None,
+            f"- Movie scene: {board_data['movie_scene']}" if board_data.get("movie_scene") else None,
+            f"- Grounding story: {board_data['grounding_story']}" if board_data.get("grounding_story") else None,
+            f"- Ritual: {editorial['ritual']}" if editorial.get("ritual") else None,
+            f"- Gift of 2026: {editorial['gift']}" if editorial.get("gift") else None,
+        ]
+        for key, label in (
+            ("meaning_and_horizon", "Meaning & horizon"), ("people_and_authority", "People & authority"),
+            ("time_and_energy", "Time & energy"), ("thinking_habits", "Thinking habits"),
+            ("unknowns_and_edges", "Unknowns & edges"), ("friction_and_reality", "Friction & reality"),
+        ):
+            if facets.get(key):
+                lines.append(f"- {label}: {facets[key]}")
+        for section in board_data.get("dynamic_sections") or []:
+            if section.get("heading") and section.get("content"):
+                lines.append(f"- {section['heading']}: {section['content']}")
+        if recommendations:
+            lines.append("- Recommendations given: " + "; ".join(
+                f"{item.get('title', '')} ({item.get('why_it_fits', '')})" for item in recommendations if item.get("title")
+            ))
+        board_url = board_data.get("board_url")
+        if board_url:
+            lines.append(f"- Their board link: {board_url}")
+        parts.append("\n=== THEIR MANIFESTATION BOARD (already generated) ===\n" + "\n".join(filter(None, lines)))
 
     if user_name:
         parts.append(f"\n=== USER CONTEXT ===\nThe user's name is {user_name}. Greet them warmly by name.")
@@ -143,7 +186,7 @@ def build_context_parts(
             "- Treat omitted answers as open. Use the user's latest turn to decide whether to reflect, help, "
             "or ask about a genuinely useful missing detail. Their latest explicit correction overrides earlier evidence."
         )
-    else:
+    elif not debrief:
         parts.append(
             "\n=== BOARD INFO TO GATHER NATURALLY ===\n"
             "- Let them choose where to start. When they share something they want, gently ask for the next relevant missing detail for the board."
@@ -155,7 +198,7 @@ def build_context_parts(
             f"{previous_summary}"
         )
 
-    if journey_notes is not None:
+    if journey_notes is not None and not debrief:
         skipped = [QUESTIONNAIRE_LABELS.get(key, key) for key, recorded in journey_notes.items() if not recorded]
         parts.append(
             "\n=== AFTER THE ROAR ===\n"

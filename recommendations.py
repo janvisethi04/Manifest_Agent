@@ -86,3 +86,29 @@ def recommend(
         ))
 
     return [resource for _, _, resource in sorted(ranked, key=lambda row: (-row[0], row[1]))[:limit]]
+
+
+def daily_practice(board_data: dict) -> list[dict]:
+    """A small, deterministic checklist derived from fields board_data already has — no new
+    persisted state, no separate subsystem. Client-side localStorage handles check/uncheck."""
+    editorial = board_data.get("editorial") or {}
+    facets = board_data.get("facets") or {}
+    items = []
+
+    ritual = (editorial.get("ritual") or "").strip()
+    if ritual:
+        items.append({"id": "ritual", "title": "Today's ritual", "detail": ritual})
+
+    time_and_energy = (facets.get("time_and_energy") or "").strip()
+    if time_and_energy:
+        items.append({"id": "time", "title": "Protect your time", "detail": time_and_energy})
+
+    top_recommendation = next(iter(board_data.get("recommendations") or []), None)
+    if top_recommendation and top_recommendation.get("title"):
+        items.append({
+            "id": "recommendation",
+            "title": "Try this",
+            "detail": top_recommendation["title"],
+        })
+
+    return items

@@ -43,6 +43,8 @@ from conversation_context import (
     conversation_context, live_text_context, needs_spoken_context_refresh, PREMATURE_BOARD_READY,
 )
 from recommendations import recommend
+import dashboard_auth
+from dashboard import router as dashboard_router
 from journey import COOKIE, browser_profile, require_browser_profile, router as journey_router
 from dashboard_capture import capture, capture_enabled, valid_email
 import board_jobs
@@ -75,6 +77,7 @@ VOICE_WRAP_UP_PROMPT = (
     "We're nearing the end of this call. Please close with a short spoken mirror now. "
     "Connect the future I described and who I'm becoming to one concrete thing I already did, "
     "if I shared one. Use my words and let it land. "
+    "Tell me my manifestation board — my surprise — will be ready and land in my inbox in about 7 days. "
     "Leave any missing parts open and finish without a new question."
 )
 VOICE_CHECKIN_PROMPT = (
@@ -104,6 +107,31 @@ FALLBACK_LIVE_MODELS = [
     "gemini-2.5-flash-native-audio-latest",
 ]
 
+# --- Simple per-IP rate limiting for /ws/voice connection attempts (sliding window, in-memory) ---
+_WS_RATE_LIMIT_WINDOW_SECONDS = 60
+_WS_RATE_LIMIT_MAX_ATTEMPTS = 8
+_WS_RATE_LIMIT_MAX_TRACKED_KEYS = 5000
+_ws_connect_attempts: dict[str, list[float]] = {}
+
+
+def _ws_rate_limited(key: str) -> bool:
+    """True if `key` (client IP) has exceeded _WS_RATE_LIMIT_MAX_ATTEMPTS connection attempts in the
+    trailing window — each Gemini Live session is a metered cost, so repeated reconnect attempts from
+    one client need a cap independent of the origin/cookie checks."""
+    now = time.monotonic()
+    cutoff = now - _WS_RATE_LIMIT_WINDOW_SECONDS
+    attempts = _ws_connect_attempts.setdefault(key, [])
+    while attempts and attempts[0] < cutoff:
+        attempts.pop(0)
+    if len(attempts) >= _WS_RATE_LIMIT_MAX_ATTEMPTS:
+        return True
+    attempts.append(now)
+    if len(_ws_connect_attempts) > _WS_RATE_LIMIT_MAX_TRACKED_KEYS:
+        stale = [ip for ip, ts in _ws_connect_attempts.items() if not ts or ts[-1] < cutoff]
+        for ip in stale:
+            _ws_connect_attempts.pop(ip, None)
+    return False
+
 @asynccontextmanager
 async def lifespan(_app):
     workers = []
@@ -121,6 +149,7 @@ async def lifespan(_app):
 
 app = FastAPI(title="Hero — Manifest 2027 Speech-to-Speech", lifespan=lifespan)
 app.include_router(journey_router)
+app.include_router(dashboard_router)
 
 
 def browser_origin_allowed(origin: str, host: str) -> bool:
@@ -487,6 +516,11 @@ def process_board_delivery(job: dict):
             os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/?board=" + job["call_id"]
         )
         key = hashlib.sha256(f"{job['profile_id']}:{job['call_id']}:{job['mail_sequence']}".encode()).hexdigest()
+        coach_token = dashboard_auth.issue_dashboard_token(job["profile_id"])
+        coach_link = (
+            os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/coach/" + coach_token
+            if coach_token else "https://theconverseai.com/"
+        )
         html_body = f"""
         <div style="background:#F9FAFB;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
           <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;padding:32px;border:1px solid #E5E7EB;">
@@ -500,9 +534,9 @@ def process_board_delivery(job: dict):
             <a href="{link}" style="display:inline-block;background:#111827;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:15px;">Open Your Vision Board</a>
             <hr style="border:none;border-top:1px solid #E5E7EB;margin:28px 0;" />
             <p style="margin:0 0 14px;font-size:14px;color:#4B5563;">Ready to keep building momentum?</p>
-            <a href="https://theconverseai.com/" style="display:inline-block;background:linear-gradient(135deg,#7C3AED,#DB2777);color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;letter-spacing:0.4px;">VOICE COACH</a>
+            <a href="{coach_link}" style="display:inline-block;background:linear-gradient(135deg,#7C3AED,#DB2777);color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;letter-spacing:0.4px;">VOICE COACH</a>
             <p style="margin:28px 0 0;font-size:12px;color:#9CA3AF;">
-              <a href="https://theconverseai.com/" style="color:#7C3AED;text-decoration:none;">https://theconverseai.com/</a>
+              <a href="{coach_link}" style="color:#7C3AED;text-decoration:none;">{coach_link}</a>
             </p>
           </div>
         </div>
@@ -511,7 +545,7 @@ def process_board_delivery(job: dict):
             email, "Your 2027 Manifestation Surprise",
             "Open the private preview in the browser where you started your reflection.\n\n"
             + link
-            + "\n\nReady to keep building momentum?\nVOICE COACH: https://theconverseai.com/",
+            + f"\n\nReady to keep building momentum?\nVOICE COACH: {coach_link}",
             "board-" + key,
             html_body=html_body,
         )
@@ -782,6 +816,11 @@ def with_voice_history(config, transcript, notes=None):
 
 @app.websocket("/ws/voice")
 async def voice_ws(websocket: WebSocket):
+    client_ip = websocket.client.host if websocket.client else "unknown"
+    if _ws_rate_limited(client_ip):
+        await websocket.close(code=1013)  # "try again later"
+        return
+
     origin = websocket.headers.get("origin")
     browser = browser_profile(websocket.cookies.get(COOKIE))
     origin_rejected = (not browser_origin_allowed(origin, websocket.headers.get("host", ""))

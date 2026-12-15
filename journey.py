@@ -21,9 +21,8 @@ from questionnaire import usable_questionnaire
 router = APIRouter(prefix="/api/journey")
 COOKIE = "hero_journey"
 PROMPTS = {
-    "name", "start_2026", "pride_before_july", "thankful_before_july",
-    "pride_after_july", "thankful_after_july", "july_2026", "ritual_2026",
-    "gift_2026", "meaning_2027", "roar_2027",
+    "name", "start_2026", "role_or_context", "q_2026_highlight", "thankful_before_july",
+    "ritual_2026", "gift_2026", "q_2027_goal", "q_2027_blocker", "q_priority", "roar_2027",
 }
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/m4a", "audio/wav"}

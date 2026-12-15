@@ -13,253 +13,259 @@ dynamic_sections) and renders straight from it — nothing here is ever hardcode
 board is driven entirely by whatever board_data the caller hands in. render_board_poster assembles
 that dict from its own (title_text, character_text, affirmation_text, cards) keyword arguments so
 callers (miro_board.py) don't need to change how they call it.
+
+Visual style: an "Editorial Bento" vision board — warm paper background, Fraunces display serif for
+headings paired with Inter for body copy, an asymmetric bento grid of tall/wide/square borderless
+cards (one of seven bold editorial colors each) around a top-center MANIFEST 2027 hero card, each
+card carrying a topic-matched, full-opacity flat-vector illustration tucked into its bottom-right
+corner so it never competes with the top-left text column.
 """
 import base64
-import math
+import json
+import logging
 import re
+import subprocess
 from html import escape
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from playwright.sync_api import sync_playwright
 
+logger = logging.getLogger(__name__)
+
 ASSETS_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
-CAVEAT_FONT_PATH = ASSETS_DIR / "Caveat-Bold.ttf"
-BODY_FONT_PATH = ASSETS_DIR / "PatrickHand-Regular.ttf"
-# Editorial pairing used for each note's own heading/body (the handwritten Caveat/PatrickHand pair
-# above stays on the header banner and the affirmation note, which keep their scrapbook voice).
-CARD_SERIF_FONT_PATH = ASSETS_DIR / "PlayfairDisplay-Bold.ttf"
-CARD_SANS_FONT_PATH = ASSETS_DIR / "Inter-Regular.ttf"
+FRAUNCES_FONT_PATH = ASSETS_DIR / "Fraunces-Bold.ttf"
+INTER_FONT_PATH = ASSETS_DIR / "Inter-Regular.ttf"
+INTER_SEMIBOLD_FONT_PATH = ASSETS_DIR / "Inter-SemiBold.ttf"
 
-CORK_BACKGROUND = "#8A5A3B"
-HEADER_PAPER = "#F6EFE2"
-AFFIRMATION_COLOR = "#FDE05C"
-CARD_COLORS = ("#FADBE8", "#D9F0DA", "#E2DAF2", "#FBE8A6")
-PIN_COLORS = ("#E2574C", "#F4C64C", "#4C8BE2", "#4CAF6E")
-INK = "#3B2F2F"
-BORDER = "#C9A989"
-WOOD_FRAME_DARK = "#5A3A22"
-WOOD_FRAME_LIGHT = "#8A5A33"
-DEFAULT_SUBTITLE = "A Year of Becoming"
+# Fixed 1456x819 editorial canvas (not a growth target — a hard boundary; card height is solved via
+# the bento grid's explicit row/col spans so content always fills it, see _grid_rect/_bento_layout).
+POSTER_WIDTH = 1456
+POSTER_HEIGHT = 819
 
-# Fixed 3:2 framed-canvas size (not a growth target anymore — the frame/cork area is a hard
-# boundary; note height is solved via CSS grid fr-rows so content always fills it, see _build_html).
-POSTER_WIDTH = 1800
-POSTER_HEIGHT = 1200
-FRAME_THICKNESS = 46
+BG = "#efe6d6"
+INK = "#2b241c"
+MUTED = "#857a6c"
+ACCENT = "#b5532a"
 
-# Small, deterministic per-note tilts so the collage reads as handmade rather than printed, while
-# staying well within each note's own padding so a rotated corner never visually clips against a
-# neighbor or the page edge (box size is unaffected by transform, only its rendered position).
-TILTS = (-1.5, 1.5, -1.3, 1.6, -1.6, 1.3, -1.4, 1.5)
+# Exact bold, borderless editorial palette — (background, text color) pairs, picked per card so dark
+# backgrounds always pair with the cream text and light backgrounds always pair with the ink text.
+NAVY = "#1f2749"
+TERRACOTTA = "#b5532a"
+MUSTARD = "#e3a23a"
+SAGE = "#5d6e50"
+SKY = "#dce5ec"
+SAND = "#f7e3c4"
+CREAM = "#fbf6ed"
+CARD_PALETTE = (
+    (NAVY, CREAM),
+    (TERRACOTTA, CREAM),
+    (MUSTARD, INK),
+    (SAGE, CREAM),
+    (SKY, INK),
+    (SAND, INK),
+    (CREAM, INK),
+)
+CARD_RADIUS = 22
+
+HEADER_HEIGHT = 108
+GRID_GAP = 20
+MARGIN_X = 56
+MARGIN_BOTTOM = 40
+# The bento grid itself: 4 columns wide, 3 rows tall (12 units). The hero (MANIFEST 2027 +
+# affirmation) card sits as a compact 2x2 block in the top-left corner of the grid, same as any
+# other bento card, instead of a full-width banner; any dynamic cards fill the remaining L-shaped
+# area (top-right 2x2 + the full bottom row) — see _BENTO_TEMPLATES.
+GRID_COLS = 4
+GRID_ROWS = 3
+HERO_COLSPAN = 2
+HERO_ROWSPAN = 2
 
 
-def _pushpin_svg(color: str) -> str:
-    return f"""<svg class="pin" width="34" height="34" viewBox="0 0 34 34">
-      <ellipse cx="17" cy="30" rx="7" ry="2.4" fill="#000" opacity="0.18"/>
-      <circle cx="17" cy="15" r="11" fill="{color}"/>
-      <circle cx="13.5" cy="11.5" r="3.4" fill="#ffffff" opacity="0.55"/>
-      <circle cx="17" cy="15" r="11" fill="none" stroke="#00000022" stroke-width="1"/>
-    </svg>"""
-
-
-def _heart_svg(size: int = 26, color: str = "#D9697A") -> str:
+def _heart_svg(size: int = 22, color: str = "#D9697A") -> str:
     return (
-        f'<svg class="heart" width="{size}" height="{size}" viewBox="0 0 32 29">'
+        f'<svg width="{size}" height="{size}" viewBox="0 0 32 29">'
         f'<path d="M16 28 C 3 19, 0 12, 4 7 C 8 2, 15 3, 16 9 C 17 3, 24 2, 28 7 '
         f'C 32 12, 29 19, 16 28 Z" fill="{color}"/></svg>'
     )
 
 
-def _sparkle_svg(size: int = 30, color: str = "#D9A94C") -> str:
+def _sparkle_svg(size: int = 22, color: str = ACCENT) -> str:
     return (
-        f'<svg class="sparkle" width="{size}" height="{size}" viewBox="0 0 24 24">'
+        f'<svg width="{size}" height="{size}" viewBox="0 0 24 24">'
         f'<path d="M12 0 L14 10 L24 12 L14 14 L12 24 L10 14 L0 12 L10 10 Z" fill="{color}"/></svg>'
     )
 
 
-# Rich library of 15 distinct, colorful editorial flat-vector SVGs (plus a neutral "abstract"
-# fallback below), one per life-theme, each sized to sit inside a corner ".art" box on a note
-# (see .art / .art svg). mountains/runner/studio/books/moon keep the exact full-bleed markup from
-# an earlier revision (including their own preserveAspectRatio="xMidYMax slice"); the rest use a
-# plain 160x90 viewBox scaled by the surrounding box via CSS, which is simpler for a small corner
-# composition that doesn't need edge-to-edge cropping.
+# Rich library of flat-vector, multi-layer editorial illustrations, one per life-theme, each a
+# self-contained <svg viewBox="0 0 200 120"> so it can be nested directly inside the poster's root
+# <svg> (no foreignObject needed for pure vector shapes) and scaled into any card's illustration box.
 _SCENIC_SVGS = {
-    # mountains / travel
-    "mountains": """<svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
-  <circle cx="320" cy="45" r="24" fill="#F3D393"/>
-  <path d="M0 140 L90 75 L165 125 L255 60 L350 130 L400 100 L400 180 L0 180 Z" fill="#8C99AD"/>
-  <path d="M0 155 L110 100 L210 145 L300 85 L400 140 L400 180 L0 180 Z" fill="#46546D"/>
-  <path d="M0 165 Q120 140 240 165 T400 155 L400 180 L0 180 Z" fill="#1D2B44"/>
-  <path d="M165 180 Q180 155 225 148 Q245 144 235 136" stroke="#E9DFCE" stroke-width="8" fill="none" stroke-linecap="round"/>
-  <rect x="195" y="146" width="12" height="7" rx="2" fill="#B85328"/>
-</svg>""",
-    # running / fitness
-    "runner": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
-  <circle cx="290" cy="42" r="22" fill="#E5A93B"/>
-  <path d="M0 130 Q200 100 400 130" stroke="#D99B78" stroke-width="3" fill="none"/>
-  <path d="M0 148 Q200 118 400 148" stroke="#D99B78" stroke-width="3" fill="none"/>
-  <circle cx="230" cy="64" r="9" fill="#FAF6EE"/>
-  <path d="M230 75 L224 102 L205 125 M224 102 L246 118 M230 82 L210 92 M230 82 L250 88" stroke="#FAF6EE" stroke-width="5" stroke-linecap="round" fill="none"/>
-</svg>""",
-    # studio / career (lit windows)
-    "studio": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
-  <rect x="210" y="20" width="160" height="140" rx="4" fill="#2A3A57"/>
-  <rect x="228" y="38" width="24" height="24" rx="2" fill="#E5A93B"/>
-  <rect x="268" y="38" width="24" height="24" rx="2" fill="#5D6B82"/>
-  <rect x="308" y="38" width="24" height="24" rx="2" fill="#E5A93B"/>
-  <rect x="228" y="76" width="24" height="24" rx="2" fill="#5D6B82"/>
-  <rect x="268" y="76" width="24" height="24" rx="2" fill="#E5A93B"/>
-  <rect x="308" y="76" width="24" height="24" rx="2" fill="#5D6B82"/>
-</svg>""",
-    # books / learning
-    "books": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
-  <rect x="220" y="128" width="110" height="16" rx="3" fill="#46546D"/>
-  <rect x="232" y="110" width="95" height="16" rx="3" fill="#5A6E4E"/>
-  <rect x="225" y="92" width="102" height="16" rx="3" fill="#B85328"/>
-  <line x1="210" y1="68" x2="345" y2="38" stroke="#7A4B2A" stroke-width="7" stroke-linecap="round"/>
-</svg>""",
-    # moon / calm / mindfulness
-    "moon": """<svg viewBox="0 0 400 160" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;display:block">
-  <circle cx="315" cy="52" r="24" fill="#FAF6EE"/>
-  <circle cx="326" cy="48" r="21" fill="#1D2B44"/>
-  <circle cx="240" cy="42" r="2.5" fill="#FAF6EE"/>
-  <circle cx="275" cy="82" r="2" fill="#FAF6EE"/>
-  <circle cx="355" cy="95" r="2.5" fill="#FAF6EE"/>
-</svg>""",
+    # travel / mountains / trip
+    "mountains": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="158" cy="26" r="13" fill="#F3D393"/>
+      <path d="M0 86 L46 46 L84 74 L128 36 L176 80 L200 62 L200 120 L0 120 Z" fill="#8C99AD"/>
+      <path d="M0 96 L56 60 L106 90 L150 52 L200 86 L200 120 L0 120 Z" fill="#46546D"/>
+      <path d="M0 104 Q60 90 120 104 T200 98 L200 120 L0 120 Z" fill="#1D2B44"/>
+      <path d="M84 120 Q92 106 112 102 Q122 100 117 95" stroke="#E9DFCE" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </svg>""",
+    # running / fitness / health
+    "runner": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="146" cy="28" r="12" fill="#E5A93B"/>
+      <path d="M0 96 Q100 80 200 96" stroke="#D99B78" stroke-width="2.4" fill="none"/>
+      <path d="M0 108 Q100 92 200 108" stroke="#D99B78" stroke-width="2.4" fill="none"/>
+      <circle cx="114" cy="42" r="7" fill="#FAF6EE"/>
+      <path d="M114 50 L110 68 L98 82 M110 68 L124 78 M114 56 L102 62 M114 56 L128 60"
+        stroke="#FAF6EE" stroke-width="4" stroke-linecap="round" fill="none"/>
+    </svg>""",
+    # career / studio / team / hiring
+    "studio": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <rect x="104" y="12" width="84" height="100" rx="4" fill="#2A3A57"/>
+      <rect x="116" y="26" width="16" height="16" rx="2" fill="#E5A93B"/>
+      <rect x="140" y="26" width="16" height="16" rx="2" fill="#5D6B82"/>
+      <rect x="164" y="26" width="16" height="16" rx="2" fill="#E5A93B"/>
+      <rect x="116" y="52" width="16" height="16" rx="2" fill="#5D6B82"/>
+      <rect x="140" y="52" width="16" height="16" rx="2" fill="#E5A93B"/>
+      <rect x="164" y="52" width="16" height="16" rx="2" fill="#5D6B82"/>
+      <rect x="116" y="78" width="16" height="16" rx="2" fill="#E5A93B"/>
+      <rect x="140" y="78" width="16" height="16" rx="2" fill="#5D6B82"/>
+    </svg>""",
+    # books / reading / learning
+    "books": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <rect x="108" y="92" width="76" height="12" rx="2" fill="#46546D"/>
+      <rect x="118" y="78" width="66" height="12" rx="2" fill="#5A6E4E"/>
+      <rect x="112" y="64" width="70" height="12" rx="2" fill="#B85328"/>
+      <line x1="100" y1="48" x2="194" y2="26" stroke="#7A4B2A" stroke-width="5" stroke-linecap="round"/>
+    </svg>""",
+    # mind / calm / morning / stillness
+    "moon": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="156" cy="36" r="16" fill="#FAF6EE"/>
+      <circle cx="164" cy="32" r="14" fill="#EFE6D6"/>
+      <circle cx="110" cy="28" r="1.8" fill="#C9A989"/>
+      <circle cx="132" cy="56" r="1.4" fill="#C9A989"/>
+      <circle cx="176" cy="64" r="1.8" fill="#C9A989"/>
+    </svg>""",
     # family / home
-    "family": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="130" cy="16" r="9" fill="#F4C64C"/>
-        <path d="M30 80 V46 L60 26 L90 46 V80 Z" fill="#D9A769"/>
-        <path d="M24 46 L60 20 L96 46 Z" fill="#B9794A"/>
-        <rect x="52" y="58" width="16" height="22" fill="#7A5438"/>
-        <rect x="36" y="50" width="12" height="12" fill="#E8D7B8"/>
-        <circle cx="118" cy="68" r="9" fill="#E2574C"/>
-        <circle cx="132" cy="72" r="6" fill="#F4A4A4"/>
-        <rect x="0" y="80" width="160" height="10" fill="#B9D6A8"/>
-      </svg>""",
-    # sunrise / fresh-start / calendar
-    "sunrise": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="80" cy="54" r="22" fill="#F4C64C"/>
-        <path d="M80 18 V28 M80 80 V90 M44 54 H34 M126 54 H136 M53 27 L46 20 M107 27 L114 20"
-          stroke="#F4C64C" stroke-width="4" stroke-linecap="round"/>
-        <path d="M0 80 H160" stroke="#8FBB86" stroke-width="10"/>
-        <rect x="108" y="10" width="34" height="30" rx="3" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <rect x="108" y="10" width="34" height="9" fill="#E2574C"/>
-        <circle cx="117" cy="28" r="2.4" fill="#C9A989"/>
-        <circle cx="125" cy="28" r="2.4" fill="#C9A989"/>
-        <circle cx="133" cy="28" r="2.4" fill="#C9A989"/>
-      </svg>""",
-    # wealth / growth (finance)
-    "wealth": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <rect x="18" y="56" width="20" height="30" rx="2" fill="#9BC8A0"/>
-        <rect x="46" y="42" width="20" height="44" rx="2" fill="#5A6E4E"/>
-        <rect x="74" y="26" width="20" height="60" rx="2" fill="#B85328"/>
-        <circle cx="122" cy="30" r="18" fill="#E5A93B"/>
-        <path d="M122 22 V38 M115 30 H129" stroke="#7A4B2A" stroke-width="3" stroke-linecap="round"/>
-        <path d="M84 36 Q90 20 100 24" stroke="#5A6E4E" stroke-width="3" fill="none" stroke-linecap="round"/>
-      </svg>""",
+    "family": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="162" cy="22" r="11" fill="#F4C64C"/>
+      <path d="M38 106 V62 L76 36 L114 62 V106 Z" fill="#D9A769"/>
+      <path d="M30 62 L76 30 L122 62 Z" fill="#B9794A"/>
+      <rect x="66" y="78" width="20" height="28" fill="#7A5438"/>
+      <rect x="46" y="68" width="14" height="14" fill="#E8D7B8"/>
+      <circle cx="148" cy="88" r="11" fill="#E2574C"/>
+      <circle cx="166" cy="94" r="7" fill="#F4A4A4"/>
+    </svg>""",
+    # fresh start / growth / goals / calendar
+    "sunrise": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="100" cy="68" r="26" fill="#F4C64C"/>
+      <path d="M100 24 V36 M100 100 V112 M56 68 H44 M156 68 H168 M64 36 L56 28 M136 36 L144 28"
+        stroke="#F4C64C" stroke-width="4" stroke-linecap="round"/>
+      <path d="M0 100 H200" stroke="#8FBB86" stroke-width="10"/>
+      <rect x="136" y="12" width="40" height="34" rx="3" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+      <rect x="136" y="12" width="40" height="10" fill="#E2574C"/>
+    </svg>""",
+    # money / fund / savings / wealth
+    "wealth": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <rect x="20" y="72" width="22" height="36" rx="2" fill="#9BC8A0"/>
+      <rect x="52" y="54" width="22" height="54" rx="2" fill="#5A6E4E"/>
+      <rect x="84" y="32" width="22" height="76" rx="2" fill="#B85328"/>
+      <circle cx="154" cy="36" r="20" fill="#E5A93B"/>
+      <path d="M154 26 V46 M146 36 H162" stroke="#7A4B2A" stroke-width="3" stroke-linecap="round"/>
+      <path d="M110 46 Q118 26 132 32" stroke="#5A6E4E" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>""",
     # creative / art
-    "art": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <path d="M30 50 A40 32 0 1 1 100 76 Q92 70 96 62 Q100 54 112 56 A40 32 0 0 1 30 50 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <circle cx="48" cy="42" r="6" fill="#B85328"/>
-        <circle cx="66" cy="34" r="6" fill="#5A6E4E"/>
-        <circle cx="84" cy="38" r="6" fill="#4C8BE2"/>
-        <circle cx="94" cy="52" r="6" fill="#E5A93B"/>
-        <path d="M118 30 L140 8" stroke="#7A4B2A" stroke-width="7" stroke-linecap="round"/>
-        <path d="M112 36 L118 30 L124 36 Z" fill="#B85328"/>
-      </svg>""",
+    "art": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <path d="M30 62 A48 38 0 1 1 118 94 Q108 86 113 76 Q118 66 132 68 A48 38 0 0 1 30 62 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+      <circle cx="52" cy="52" r="7" fill="#B85328"/>
+      <circle cx="74" cy="42" r="7" fill="#5A6E4E"/>
+      <circle cx="96" cy="47" r="7" fill="#4C8BE2"/>
+      <circle cx="108" cy="64" r="7" fill="#E5A93B"/>
+      <path d="M140 34 L166 6" stroke="#7A4B2A" stroke-width="6" stroke-linecap="round"/>
+    </svg>""",
     # food / cooking
-    "food": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="70" cy="58" r="30" fill="#F6EFE2" stroke="#C9A989" stroke-width="3"/>
-        <circle cx="70" cy="58" r="18" fill="none" stroke="#C9A989" stroke-width="2"/>
-        <path d="M118 30 V58 M112 30 V46 M124 30 V46 M112 46 Q118 50 124 46" stroke="#46546D" stroke-width="3" fill="none" stroke-linecap="round"/>
-        <path d="M140 30 V58 M140 30 Q134 34 140 40 Q146 44 140 48" stroke="#46546D" stroke-width="3" fill="none" stroke-linecap="round"/>
-        <path d="M50 22 Q46 14 52 8 M64 22 Q60 12 66 6 M78 22 Q74 14 80 8" stroke="#D99B78" stroke-width="3" fill="none" stroke-linecap="round"/>
-      </svg>""",
-    # nature / land
-    "nature": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <path d="M0 80 Q40 55 80 72 T160 68 V90 H0 Z" fill="#B9D6A8"/>
-        <rect x="112" y="48" width="8" height="32" fill="#7A5438"/>
-        <circle cx="116" cy="38" r="22" fill="#5A6E4E"/>
-        <circle cx="96" cy="50" r="13" fill="#6FA06A"/>
-        <circle cx="136" cy="52" r="13" fill="#6FA06A"/>
-        <path d="M30 70 Q36 58 46 60 Q40 68 30 70 Z" fill="#6FA06A"/>
-      </svg>""",
-    # ocean / water travel
-    "ocean": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="128" cy="24" r="16" fill="#F4C64C"/>
-        <path d="M60 80 L60 40 L92 58 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <path d="M44 80 V66 L108 66 V80 Z" fill="#B85328"/>
-        <path d="M0 80 Q20 70 40 80 T80 80 T120 80 T160 80 V90 H0 Z" fill="#4C8BE2"/>
-        <path d="M0 68 Q20 60 40 68 T80 68 T120 68 T160 68" stroke="#DCE6EC" stroke-width="3" fill="none"/>
-      </svg>""",
+    "food": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="86" cy="72" r="34" fill="#F6EFE2" stroke="#C9A989" stroke-width="3"/>
+      <circle cx="86" cy="72" r="20" fill="none" stroke="#C9A989" stroke-width="2"/>
+      <path d="M146 34 V70 M139 34 V52 M153 34 V52 M139 52 Q146 57 153 52" stroke="#46546D" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M174 34 V70 M174 34 Q167 39 174 46 Q181 50 174 55" stroke="#46546D" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>""",
+    # nature / outdoors
+    "nature": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0 100 Q50 70 100 92 T200 86 V120 H0 Z" fill="#B9D6A8"/>
+      <rect x="140" y="60" width="10" height="40" fill="#7A5438"/>
+      <circle cx="145" cy="48" r="26" fill="#5A6E4E"/>
+      <circle cx="120" cy="62" r="16" fill="#6FA06A"/>
+      <circle cx="170" cy="64" r="16" fill="#6FA06A"/>
+    </svg>""",
+    # beach / ocean / water travel
+    "ocean": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="160" cy="30" r="18" fill="#F4C64C"/>
+      <path d="M75 100 L75 50 L115 72 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+      <path d="M55 100 V82 L135 82 V100 Z" fill="#B85328"/>
+      <path d="M0 100 Q25 88 50 100 T100 100 T150 100 T200 100 V120 H0 Z" fill="#4C8BE2"/>
+      <path d="M0 86 Q25 76 50 86 T100 86 T150 86 T200 86" stroke="#DCE6EC" stroke-width="3" fill="none"/>
+    </svg>""",
     # music
-    "music": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="34" cy="66" r="12" fill="#B85328"/>
-        <circle cx="96" cy="74" r="12" fill="#5A6E4E"/>
-        <path d="M46 66 V22 L112 10 V62" stroke="#46546D" stroke-width="5" fill="none" stroke-linecap="round"/>
-        <path d="M46 34 L112 22" stroke="#46546D" stroke-width="5" fill="none" stroke-linecap="round"/>
-        <circle cx="132" cy="26" r="14" fill="#E5A93B"/>
-      </svg>""",
-    # friendship / people
-    "friendship": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="62" cy="34" r="16" fill="#D99B78"/>
-        <path d="M30 82 C30 58 46 50 62 50 C78 50 94 58 94 82 Z" fill="#B85328"/>
-        <circle cx="106" cy="40" r="14" fill="#8C99AD"/>
-        <path d="M78 84 C78 64 92 56 106 56 C120 56 134 64 134 84 Z" fill="#46546D"/>
-        <path d="M82 20 C84 12 94 10 97 17 C100 10 110 12 111 20 C112 28 97 36 97 36 C97 36 81 28 82 20 Z" fill="#E2574C"/>
-      </svg>""",
-    # journal / reflection
-    "journal": """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-        <path d="M20 20 Q50 10 78 20 V78 Q50 68 20 78 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <path d="M136 20 Q106 10 78 20 V78 Q106 68 136 78 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
-        <path d="M30 34 H62 M30 46 H60 M30 58 H56" stroke="#C9A989" stroke-width="3" stroke-linecap="round"/>
-        <path d="M118 22 L140 2" stroke="#7A4B2A" stroke-width="6" stroke-linecap="round"/>
-        <path d="M112 28 L118 22 L124 28 Z" fill="#B85328"/>
-      </svg>""",
+    "music": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="42" cy="88" r="15" fill="#B85328"/>
+      <circle cx="120" cy="98" r="15" fill="#5A6E4E"/>
+      <path d="M57 88 V28 L135 14 V82" stroke="#46546D" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M57 44 L135 30" stroke="#46546D" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <circle cx="164" cy="34" r="17" fill="#E5A93B"/>
+    </svg>""",
+    # friendship / people / relationships
+    "friendship": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="78" cy="44" r="20" fill="#D99B78"/>
+      <path d="M38 108 C38 78 58 68 78 68 C98 68 118 78 118 108 Z" fill="#B85328"/>
+      <circle cx="132" cy="52" r="17" fill="#8C99AD"/>
+      <path d="M98 110 C98 85 115 75 132 75 C149 75 166 85 166 110 Z" fill="#46546D"/>
+      <path d="M102 24 C104 14 117 12 120 20 C123 12 136 14 137 24 C138 34 120 44 120 44 C120 44 101 34 102 24 Z" fill="#E2574C"/>
+    </svg>""",
+    # journal / reflection / gratitude
+    "journal": """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+      <path d="M24 26 Q62 12 98 26 V98 Q62 86 24 98 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+      <path d="M172 26 Q134 12 98 26 V98 Q134 86 172 98 Z" fill="#F6EFE2" stroke="#C9A989" stroke-width="2"/>
+      <path d="M36 44 H78 M36 58 H76 M36 72 H70" stroke="#C9A989" stroke-width="3" stroke-linecap="round"/>
+    </svg>""",
 }
-# Neutral editorial fallback used only when a card's own text matches none of the 15 themes above
-# — a warm abstract composition rather than reusing (and thus misrepresenting) a literal scene.
-_ABSTRACT_SCENIC = """<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg">
-    <circle cx="40" cy="54" r="26" fill="#E9DFCE"/>
-    <circle cx="86" cy="36" r="20" fill="#DCE6EC"/>
-    <circle cx="124" cy="62" r="16" fill="#F3D393"/>
-    <path d="M0 84 Q80 70 160 84 V90 H0 Z" fill="#C9A989"/>
+_ABSTRACT_SCENIC = """<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="48" cy="72" r="32" fill="#E9DFCE"/>
+    <circle cx="106" cy="48" r="24" fill="#DCE6EC"/>
+    <circle cx="154" cy="82" r="20" fill="#F3D393"/>
+    <path d="M0 112 Q100 94 200 112 V120 H0 Z" fill="#C9A989"/>
   </svg>"""
 _DEFAULT_SCENIC = "abstract"
 
-# Fixed rotation order used only as a fallback source of *distinct* themes once a card's preferred
-# theme is already taken on this board — "abstract" sits last since it's meant to appear at most
-# once (a second non-matching card should get a real theme instead of repeating the generic one).
 _SCENIC_THEME_ORDER = (
     "mountains", "runner", "studio", "books", "moon", "family", "sunrise", "wealth", "art",
     "food", "nature", "ocean", "music", "friendship", "journal", "abstract",
 )
 
-# Checked in order against a card's own heading+content text; first match wins, so a more specific
-# theme outranks a broader one if a card happens to mention both. This is only the *preferred*
-# theme per card — _assign_scenic_themes below re-resolves collisions so no two cards on the same
-# board ever end up with the same illustration.
+# Checked in order against a card's own heading+content text; first match wins, so more specific /
+# higher-priority themes outrank broader ones when a card happens to mention more than one — in
+# particular "family"/"home" outranks "mountains"/"travel", which in turn outranks "food"/"cooking".
+# _assign_scenic_themes below re-resolves collisions so no two cards on the same board ever end up
+# with the same illustration.
 _SCENIC_KEYWORDS = (
-    ("books", r"\b(?:book|read|reading|learn|study|studying|studied|course|podcast)\w*\b"),
-    ("music", r"\b(?:music|song|sing|singing|playlist|instrument|guitar|piano|concert)\w*\b"),
-    ("art", r"\b(?:paint|painting|draw|drawing|sketch|creative|canvas|craft|artistic|art)\w*\b"),
+    ("family", r"\b(?:famil|kid|child|parent|home)\w*\b"),
+    ("mountains", r"\b(?:travel|trip|journey|mountain|hike|hiking|explore|adventure|abroad|wander|vision)\w*\b"),
     ("food", r"\b(?:cook|cooking|recipe|kitchen|meal|food|bake|baking|dinner)\w*\b"),
+    ("wealth", r"\b(?:money|financ|invest|saving|savings|fund(?:ing)?|budget|income|wealth|salary|"
+               r"business|revenue|profit)\w*\b"),
+    # Deliberately no bare "work"/"company"/"client" here — those are too generic and were
+    # stealing matches from more specific themes (e.g. "wealth") elsewhere in a card's text.
     ("studio", r"\b(?:studio|construct|workshop|renovat|coworking|office space|design(?:ing)?|"
-               r"hir(?:e|ing)|contractor|employ\w*|team|colleague|staff|job|career|work(?:ing)?|"
-               r"company|client)\w*\b"),
-    ("wealth", r"\b(?:money|financ|invest|saving|savings|budget|income|wealth|salary|business|"
-               r"revenue|profit)\w*\b"),
+               r"hir(?:e|ing)|contractor|employ\w*|team|colleague|staff|job|career)\w*\b"),
+    ("books", r"\b(?:book|read|reading|learn|study|studying|studied|course|podcast)\w*\b"),
+    ("music", r"\b(?:music|songs?|sings?|singing|sang|sung|playlists?|instruments?|guitars?|pianos?|concerts?)\b"),
+    ("art", r"\b(?:paint|painting|draw|drawing|sketch|creative|canvas|craft|artistic|art)\w*\b"),
     ("runner", r"\b(?:run|running|fitness|health|gym|workout|exercise|marathon|train(?:ing)?|strength|body)\w*\b"),
     ("ocean", r"\b(?:beach|ocean|sea|sail|swim|swimming|surf|island)\w*\b"),
     ("nature", r"\b(?:garden|gardening|plant|tree|outdoors|forest|land|nature)\w*\b"),
-    ("mountains", r"\b(?:travel|trip|journey|mountain|hike|hiking|explore|adventure|abroad|wander|vision)\w*\b"),
-    ("family", r"\b(?:famil|kid|child|parent|home)\w*\b"),
+    ("moon", r"\b(?:mind|mindset|calm|rest|sleep|peace|reflect|meditat|clarity|quiet|still(?:ness)?|morning)\w*\b"),
+    ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|courage|habit|calendar|schedule|year|new)\w*\b"),
     ("friendship", r"\b(?:friend|partner|relationship|people|together|loved?)\w*\b"),
     ("journal", r"\b(?:journal|diary|gratitude|notebook)\w*\b"),
-    ("moon", r"\b(?:mind|mindset|calm|rest|sleep|peace|reflect|meditat|clarity|quiet|still(?:ness)?)\w*\b"),
-    ("sunrise", r"\b(?:grow|growth|progress|step|goal|plan|courage|habit|calendar|schedule|year|new)\w*\b"),
 )
 
 
@@ -272,11 +278,9 @@ def _match_scenic(heading: str, detail: str) -> str:
 
 
 def _assign_scenic_themes(cards: List[Tuple[str, str]]) -> List[str]:
-    """One theme per card, keyword-matched where possible but never repeated on the same board
-    while a distinct theme remains available. A card whose preferred theme is already taken gets
-    the next not-yet-used theme (fixed rotation order) instead; only once every one of the 16
-    themes is in use does a board with more cards than that start reusing them, round-robin, since
-    at that point a true one-theme-per-card board is no longer possible."""
+    """One theme per card, keyword-matched where possible but never repeated on the same board while
+    a distinct theme remains available (fixed rotation order), only reusing once every theme is in
+    use (more cards than themes)."""
     preferred = [_match_scenic(title, detail) for title, detail in cards]
     used: List[str] = []
     assigned: List[str] = []
@@ -296,20 +300,6 @@ def _scenic_svg(theme: str) -> str:
     return _SCENIC_SVGS.get(theme, _ABSTRACT_SCENIC)
 
 
-def _note_html(title: str, detail: str, color: str, tilt: float, pin_color: str, theme: str, span: int = 1) -> str:
-    span_style = f" grid-column: span {span};" if span > 1 else ""
-    return (
-        f'<div class="note" style="background:{color}; transform: rotate({tilt}deg);{span_style}">'
-        f'{_pushpin_svg(pin_color)}'
-        f'<div class="art">{_scenic_svg(theme)}</div>'
-        f'<div class="note-text">'
-        f'<div class="note-title">{escape(title)}</div>'
-        f'<div class="note-body">{escape(detail)}</div>'
-        f'</div>'
-        f"</div>"
-    )
-
-
 def _font_data_uri(path: Path) -> str:
     # Chromium refuses file:// font loads on a page set via set_content (a different-origin
     # restriction, not a permissions issue) — embedding the font inline sidesteps that entirely.
@@ -317,47 +307,133 @@ def _font_data_uri(path: Path) -> str:
     return f"data:font/ttf;base64,{encoded}"
 
 
-def _trailing_span(num_cards: int, rows: int, affirmation_cells: frozenset) -> int:
-    """How many grid columns the last note should span so a trailing, less-than-full last row
-    (e.g. 7 notes + 1 affirmation leaving one lone note in row 3) stretches to fill the row instead
-    of leaving bare cork showing. 1 (no stretch) whenever the row is already full or the only gap
-    would overlap a cell the affirmation itself already occupies (affirmation_cells has more than
-    one entry when it's spanning multiple columns, e.g. the 5-total-note balance case)."""
-    slots = [i for i in range(rows * 3) if i not in affirmation_cells][:num_cards]
-    if not slots:
-        return 1
-    last_slot = slots[-1]
-    row, col = divmod(last_slot, 3)
-    row_cells = range(row * 3, row * 3 + 3)
-    # Cells to the right of the last note, in its row, that nothing else (a note or the
-    # affirmation) occupies.
-    free_right = [c for c in row_cells if c % 3 > col and c not in affirmation_cells and c not in slots]
-    if len(free_right) != (2 - col):
-        return 1  # something else (the affirmation) sits in the gap — don't span over it
-    return 1 + len(free_right)
+def _font_face_css() -> str:
+    """The @font-face block both the Python-built HTML and the Claude-generated SVG wrapper share,
+    so 'Fraunces'/'Inter' font-family references actually resolve to the real embedded fonts rather
+    than silently falling back to a generic serif/sans-serif in either render path."""
+    fraunces_uri = _font_data_uri(FRAUNCES_FONT_PATH)
+    inter_uri = _font_data_uri(INTER_FONT_PATH)
+    inter_sb_uri = _font_data_uri(INTER_SEMIBOLD_FONT_PATH)
+    return f"""
+      @font-face {{ font-family: 'Fraunces'; src: url('{fraunces_uri}') format('truetype'); font-weight: 100 900; }}
+      @font-face {{ font-family: 'Inter'; src: url('{inter_uri}') format('truetype'); font-weight: 400; }}
+      @font-face {{ font-family: 'Inter'; src: url('{inter_sb_uri}') format('truetype'); font-weight: 600; }}
+    """
 
 
-def _notes_html(cards: List[Tuple[str, str]], rows: int, affirmation_cells: frozenset) -> str:
-    span = _trailing_span(len(cards), rows, affirmation_cells)
-    themes = _assign_scenic_themes(cards)
-    return "".join(
-        _note_html(
-            title, detail,
-            CARD_COLORS[index % len(CARD_COLORS)],
-            TILTS[index % len(TILTS)],
-            PIN_COLORS[index % len(PIN_COLORS)],
-            themes[index],
-            span=span if index == len(cards) - 1 else 1,
-        )
-        for index, (title, detail) in enumerate(cards)
+# Hand-tuned asymmetric bento templates (col, row, colspan, rowspan), absolute within the GRID_COLS
+# x GRID_ROWS (4x3) grid, keyed by dynamic-card count — each one an exact tiling of the area left
+# over once the hero's block is removed (the hero is a wide 2x3 left half for count==1, otherwise a
+# compact 2x2 top-left block leaving the top-right 2x2 plus the full bottom row), mixing tall/wide/
+# square shapes for visual variety so no card ever ends up in a single skinny row and nothing is ever
+# left as a dead empty gap.
+_BENTO_TEMPLATES: Dict[int, List[Tuple[int, int, int, int]]] = {
+    1: [(2, 0, 2, 3)],
+    2: [(2, 0, 2, 2), (0, 2, 4, 1)],
+    3: [(2, 0, 2, 2), (0, 2, 2, 1), (2, 2, 2, 1)],
+    4: [(2, 0, 2, 1), (2, 1, 2, 1), (0, 2, 2, 1), (2, 2, 2, 1)],
+    5: [(2, 0, 1, 1), (3, 0, 1, 1), (2, 1, 1, 1), (3, 1, 1, 1), (0, 2, 4, 1)],
+    6: [(2, 0, 1, 1), (3, 0, 1, 1), (2, 1, 1, 1), (3, 1, 1, 1), (0, 2, 2, 1), (2, 2, 2, 1)],
+    7: [
+        (2, 0, 1, 1), (3, 0, 1, 1), (2, 1, 1, 1), (3, 1, 1, 1),
+        (0, 2, 2, 1), (2, 2, 1, 1), (3, 2, 1, 1),
+    ],
+    # 8 = the 7-count template with its one wide (2-col) bottom cell split into two 1x1 cells, since
+    # a full 8 cards (content cards + the trailing CTA card) exactly fills all 8 free grid cells with
+    # no room left for size variety.
+    8: [
+        (2, 0, 1, 1), (3, 0, 1, 1), (2, 1, 1, 1), (3, 1, 1, 1),
+        (0, 2, 1, 1), (1, 2, 1, 1), (2, 2, 1, 1), (3, 2, 1, 1),
+    ],
+}
+
+
+def _grid_rect(col: int, row: int, colspan: int, rowspan: int, x0: float, y0: float, w: float, h: float):
+    """Pixel (x, y, width, height) for a (col, row, colspan, rowspan) cell in a GRID_COLS x
+    GRID_ROWS unit grid filling the (x0, y0, w, h) area, gapped evenly in both directions."""
+    col_w = (w - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS
+    row_h = (h - GRID_GAP * (GRID_ROWS - 1)) / GRID_ROWS
+    x = x0 + col * (col_w + GRID_GAP)
+    y = y0 + row * (row_h + GRID_GAP)
+    width = colspan * col_w + (colspan - 1) * GRID_GAP
+    height = rowspan * row_h + (rowspan - 1) * GRID_GAP
+    return x, y, width, height
+
+
+def _bento_layout(count: int, x0: float, y0: float, w: float, h: float):
+    """(hero_rect, [card_rect, ...]) for `count` dynamic cards (0-7+). With zero cards the hero fills
+    the whole grid; otherwise the hero sits as a compact 2x2 block in the top-left corner and the
+    cards tile the remaining 8-unit L-shaped area with zero empty gaps. Counts beyond the hand-tuned
+    templates (count > 7, which shouldn't happen per the 0-7 dynamic_sections contract, but kept as a
+    safety net) fall back to a uniform row-packed grid in the leftover area instead of a bento mix."""
+    if count <= 0:
+        return _grid_rect(0, 0, GRID_COLS, GRID_ROWS, x0, y0, w, h), []
+    # With exactly one dynamic card the hero widens to a full-height left half (a clean 2x3/2x3
+    # split) instead of its usual compact 2x2 top-left corner, so the lone card never has to share
+    # an L-shaped leftover region with nothing else to pair it with.
+    hero_rect = (
+        _grid_rect(0, 0, HERO_COLSPAN, GRID_ROWS, x0, y0, w, h)
+        if count == 1
+        else _grid_rect(0, 0, HERO_COLSPAN, HERO_ROWSPAN, x0, y0, w, h)
     )
+    template = _BENTO_TEMPLATES.get(count)
+    if template is None:
+        # Safety-net fallback: pack 1x1 cells left-to-right/top-to-bottom through every grid cell
+        # not covered by the hero's 2x2 block.
+        hero_cells = {(c, r) for c in range(HERO_COLSPAN) for r in range(HERO_ROWSPAN)}
+        open_cells = [
+            (c, r) for r in range(GRID_ROWS) for c in range(GRID_COLS) if (c, r) not in hero_cells
+        ]
+        template = [(c, r, 1, 1) for c, r in open_cells[:count]]
+    card_rects = [
+        _grid_rect(col, row, colspan, rowspan, x0, y0, w, h)
+        for col, row, colspan, rowspan in template
+    ]
+    return hero_rect, card_rects
+
+
+def _card_svg(index: int, rect, title: str, detail: str, theme: str) -> str:
+    x, y, w, h = rect
+    bg, text_color = CARD_PALETTE[index % len(CARD_PALETTE)]
+    pad = 22
+    # Illustration confined to a bottom-right box at full opacity; the text column is confined to
+    # the remaining top-left area (full height, narrower width) so the two never overlap. Capped to
+    # an absolute size (not a flat % of card width) so narrow bento columns still leave the text
+    # column enough room to wrap words cleanly instead of breaking mid-word.
+    ill_w = min(w * 0.4, 110)
+    ill_h = min(h * 0.55, 110)
+    ill_x = x + w - ill_w
+    ill_y = y + h - ill_h
+    show_illustration = w >= 150
+    text_w = (w - ill_w - pad - 14) if show_illustration else (w - pad)
+    text_w = max(text_w, w * 0.45)
+    illustration_svg = (
+        f"""<g transform="translate({ill_x:.1f},{ill_y:.1f})">
+          <svg width="{ill_w:.1f}" height="{ill_h:.1f}" viewBox="0 0 200 120" preserveAspectRatio="xMidYMax slice">{_scenic_svg(theme)}</svg>
+        </g>""" if show_illustration else ""
+    )
+    # Narrow bento columns start the heading smaller so a single long word is less likely to force
+    # an awkward multi-line mid-word break (the JS autofit pass still has room to shrink further).
+    head_font = 22 if text_w >= 230 else (18 if text_w >= 150 else 16)
+    return f"""
+      <clipPath id="cardClip{index}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{CARD_RADIUS}"/></clipPath>
+      <g clip-path="url(#cardClip{index})">
+        <rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{CARD_RADIUS}" fill="{bg}"/>
+        {illustration_svg}
+        <foreignObject x="{x + pad:.1f}" y="{y + pad:.1f}" width="{max(text_w, 1):.1f}" height="{max(h - 2 * pad, 1):.1f}">
+          <div xmlns="http://www.w3.org/1999/xhtml" class="card-text" style="color:{text_color}">
+            <div class="card-head" style="font-size:{head_font}px">{escape(title)}</div>
+            <div class="card-body">{escape(detail)}</div>
+          </div>
+        </foreignObject>
+      </g>"""
 
 
 def _build_html(board_data: Dict[str, Any]) -> str:
     """Renders straight from board_data — user_name, character_name, affirmation, and
-    dynamic_sections (0-7 {"heading", "content"} dicts) — so every board is unique to whoever it
-    was generated for. Nothing here is ever a hardcoded sample name or sentence; an empty/missing
-    field just falls back to a generic label (e.g. "Your", the default subtitle)."""
+    dynamic_sections (0-7 {"heading", "content"} dicts) — so every board is unique to whoever it was
+    generated for. Nothing here is ever a hardcoded sample name or sentence; an empty/missing field
+    just falls back to a generic label."""
     user_name = (board_data.get("user_name") or "").strip() or "Your"
     character_name = (board_data.get("character_name") or "").strip()
     affirmation_text = (board_data.get("affirmation") or "").strip()
@@ -369,178 +445,80 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     ]
 
     title_text = user_name if "Manifest" in user_name else f"{user_name}’s Manifest 2027"
-    subtitle_text = character_name or DEFAULT_SUBTITLE
 
-    caveat_uri = _font_data_uri(CAVEAT_FONT_PATH)
-    body_uri = _font_data_uri(BODY_FONT_PATH)
-    serif_uri = _font_data_uri(CARD_SERIF_FONT_PATH)
-    sans_uri = _font_data_uri(CARD_SANS_FONT_PATH)
-
-    # Place the affirmation note in the middle row of column 2 of the 3-column grid, so the
-    # surrounding pastel notes balance it on every side rather than pushing it to one edge.
-    rows = max(1, math.ceil((len(cards) + 1) / 3))
-    middle_row = rows // 2 + 1
-    affirmation_col = 2  # 1-based CSS grid-column
-
-    # Special case: exactly 4 notes + 1 affirmation (5 total) fills a 3x2 grid with one cell of
-    # slack left over after 4 single-cell notes. Rather than stretching the last note over that
-    # gap, the affirmation itself spans 2 columns in the final row, so there's no empty corner and
-    # the affirmation reads as the deliberately bigger, bottom-right anchor of the board.
-    if len(cards) == 4:
-        affirmation_row = rows
-        affirmation_span = 2
-    else:
-        affirmation_row = middle_row
-        affirmation_span = 1
-    affirmation_start = (affirmation_row - 1) * 3 + (affirmation_col - 1)
-    affirmation_cells = frozenset(range(affirmation_start, affirmation_start + affirmation_span))
-    affirmation_grid_column = (
-        f"{affirmation_col} / span {affirmation_span}" if affirmation_span > 1 else str(affirmation_col)
+    content_x0 = MARGIN_X
+    content_w = POSTER_WIDTH - 2 * MARGIN_X
+    grid_y0 = HEADER_HEIGHT + GRID_GAP
+    grid_h = POSTER_HEIGHT - grid_y0 - MARGIN_BOTTOM
+    hero_rect, card_rects = _bento_layout(len(cards), content_x0, grid_y0, content_w, max(grid_h, 1))
+    themes = _assign_scenic_themes(cards)
+    cards_svg = "".join(
+        _card_svg(index, rect, title, detail, theme)
+        for index, (rect, (title, detail), theme) in enumerate(zip(card_rects, cards, themes))
     )
-    notes_markup = _notes_html(cards, rows, affirmation_cells)
+
+    hx, hy, hw, hh = hero_rect
 
     return f"""<html><head><style>
-      @font-face {{ font-family: 'Caveat'; src: url('{caveat_uri}') format('truetype'); font-weight: 700; }}
-      @font-face {{ font-family: 'PatrickHand'; src: url('{body_uri}') format('truetype'); font-weight: 400; }}
-      @font-face {{ font-family: 'PlayfairDisplay'; src: url('{serif_uri}') format('truetype'); font-weight: 700; }}
-      @font-face {{ font-family: 'Inter'; src: url('{sans_uri}') format('truetype'); font-weight: 400; }}
+      {_font_face_css()}
       * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-      html, body {{ width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; overflow: hidden; }}
-      body {{
-        font-family: 'PatrickHand', 'Segoe UI', sans-serif; color: {INK};
+      html, body {{ width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; overflow: hidden; background: {BG}; }}
+      body {{ font-family: 'Inter', 'Segoe UI', sans-serif; color: {INK}; }}
+      .card-text {{
+        width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px;
+        overflow: hidden; text-align: left; position: relative; z-index: 1;
       }}
-      /* Outer warm wooden frame — a hard 3:2 boundary the cork canvas sits inside, never grown past. */
-      .frame {{
-        width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; padding: {FRAME_THICKNESS}px;
-        background:
-          repeating-linear-gradient(115deg, rgba(0,0,0,0.08) 0 3px, transparent 3px 9px),
-          linear-gradient(135deg, {WOOD_FRAME_LIGHT} 0%, {WOOD_FRAME_DARK} 55%, {WOOD_FRAME_LIGHT} 100%);
-        box-shadow: inset 0 0 0 4px rgba(0,0,0,0.25), 0 0 40px rgba(0,0,0,0.5);
+      .card-head {{
+        font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 22px; line-height: 1.2;
+        flex: none; overflow-wrap: break-word;
       }}
-      .board {{
-        width: 100%; height: 100%; border-radius: 4px;
-        background-color: {CORK_BACKGROUND};
-        background-image:
-          radial-gradient(circle at 15% 20%, rgba(0,0,0,0.10) 0, transparent 3px),
-          radial-gradient(circle at 65% 45%, rgba(0,0,0,0.10) 0, transparent 3px),
-          radial-gradient(circle at 40% 80%, rgba(0,0,0,0.10) 0, transparent 3px),
-          radial-gradient(circle at 85% 15%, rgba(0,0,0,0.08) 0, transparent 3px),
-          radial-gradient(circle at 25% 60%, rgba(0,0,0,0.08) 0, transparent 3px),
-          repeating-linear-gradient(0deg, rgba(0,0,0,0.05) 0 2px, transparent 2px 7px),
-          repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 9px);
-        background-size: 70px 70px, 90px 90px, 80px 80px, 110px 110px, 95px 95px, auto, auto;
-        box-shadow: inset 0 0 50px rgba(0,0,0,0.35);
-        display: flex; flex-direction: column; align-items: center; padding: 34px 40px 36px;
-      }}
-      .header-wrap {{ position: relative; margin-bottom: 26px; flex: none; }}
-      .header {{
-        background: {HEADER_PAPER}; padding: 18px 46px; text-align: center;
-        transform: rotate(-1deg);
-        clip-path: polygon(
-          1% 6%, 8% 1%, 20% 4%, 33% 0%, 48% 3%, 60% 0%, 74% 4%, 88% 1%, 99% 5%,
-          97% 40%, 100% 60%, 96% 78%, 99% 94%, 86% 99%, 70% 96%, 55% 100%,
-          40% 97%, 25% 100%, 10% 96%, 2% 92%
-        );
-        box-shadow: 0 10px 26px rgba(0,0,0,0.35);
-      }}
-      .header .pin {{ position: absolute; top: -16px; left: 50%; transform: translateX(-50%); }}
-      .doodle-left {{ position: absolute; left: -36px; top: 10px; }}
-      .doodle-right {{ position: absolute; right: -34px; bottom: 6px; }}
-      .title {{ font-family: 'Caveat', cursive; font-weight: 700; font-size: 64px; line-height: 1.05; }}
-      .subtitle {{
-        font-family: 'Caveat', cursive; font-weight: 700; font-size: 28px; margin-top: 4px;
-        text-decoration: underline; text-decoration-color: {BORDER}; text-underline-offset: 5px;
-      }}
-      /* Tight 3-column collage that fills the remaining board height evenly: fr-sized rows mean
-         every note stretches to a full, tall tile instead of a thin strip hugging its own text,
-         and dense packing + small gaps keep the canvas from ever showing big empty gaps. */
-      .grid {{
-        width: 100%; flex: 1; min-height: 0; display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        grid-template-rows: repeat({rows}, 1fr);
-        grid-auto-flow: row dense; gap: 22px 22px; align-items: stretch;
-      }}
-      .affirmation {{
-        grid-column: {affirmation_grid_column}; grid-row: {affirmation_row};
-        position: relative; background: {AFFIRMATION_COLOR}; border: 3px solid {BORDER};
-        border-radius: 10px; padding: 24px 28px; text-align: center; z-index: 2;
-        transform: rotate(-1.2deg);
-        box-shadow: 0 16px 34px rgba(0,0,0,0.32);
-        display: flex; flex-direction: column; justify-content: center; overflow: hidden;
-      }}
-      .affirmation .pin {{ position: absolute; top: -17px; left: 50%; transform: translateX(-50%); }}
-      .affirmation .heart {{ position: absolute; right: 14px; bottom: 12px; }}
-      /* Wrapped together so the autofit pass (see render_board_poster) can shrink label+text as
-         one unit without the label and the sentence drifting out of proportion with each other. */
-      .affirmation-fit {{ display: flex; flex-direction: column; min-height: 0; }}
-      .affirmation-label {{
-        font-family: 'Caveat', cursive; font-weight: 700; font-size: 26px; margin-bottom: 10px;
-        text-decoration: underline; text-decoration-color: {BORDER}; text-underline-offset: 5px;
-        flex: none;
-      }}
-      .affirmation-text {{ font-size: 26px; line-height: 1.35; }}
-      .note {{
-        position: relative; border: 2px solid {BORDER}; border-radius: 6px; padding: 22px 24px 18px;
-        display: flex; flex-direction: column; justify-content: flex-start;
-        box-shadow: 0 10px 22px rgba(0,0,0,0.26); overflow: hidden;
-      }}
-      .note .pin {{ position: absolute; top: -15px; left: 50%; transform: translateX(-50%); z-index: 2; }}
-      /* Short, punchy copy (capped upstream to ~18-25 words / 2 lines) fills the note's entire
-         content box above the background illustration (z-index 1 vs. the art's z-index 0).
-         flex:1 (not a fixed max-height) means it claims the note's full available height, so the
-         autofit pass (see render_board_poster) always has the most room possible to shrink into
-         before anything could be clipped by this element's own overflow:hidden. */
-      .note-text {{
-        position: relative; z-index: 1; flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px;
-        min-height: 0; overflow: hidden; text-align: left; align-items: flex-start;
-      }}
-      /* Editorial pairing: crisp serif heading over clean sans-serif body, both anchored top-left
-         (the handwritten Caveat/PatrickHand voice stays on the header banner + affirmation note). */
-      .note-title {{
-        font-family: 'PlayfairDisplay', Georgia, serif; font-weight: 700; font-size: 26px; flex: none;
-        line-height: 1.2; text-align: left;
-      }}
-      .note-body {{
-        font-family: 'Inter', 'Segoe UI', sans-serif;
-        font-size: 22px; line-height: 1.4; overflow-wrap: break-word; text-align: left;
+      .card-body {{
+        font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.42;
+        overflow-wrap: break-word; flex: 1 1 auto; min-height: 0; overflow: hidden; opacity: 0.92;
         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
       }}
-      /* Colorful editorial illustration filling the note's entire background at a very soft
-         opacity, behind the text layer (z-index 0 vs. the text's z-index 1) — a subtle textured
-         backdrop rather than a competing corner graphic, so it never reduces text readability. */
-      .art {{
-        position: absolute; inset: 0; z-index: 0; opacity: 0.14; pointer-events: none;
+      .center-text {{
+        width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; text-align: center; overflow: hidden; gap: 6px;
       }}
-      .art svg {{ width: 100%; height: 100%; display: block; }}
+      .center-label {{
+        font-family: 'Inter', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: 0.2em;
+        text-transform: uppercase; color: {ACCENT}; flex: none;
+      }}
+      .center-affirmation {{
+        font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-style: italic; font-size: 26px;
+        line-height: 1.28; overflow: hidden; flex: 1 1 auto; min-height: 0; color: {INK};
+        display: flex; align-items: center; justify-content: center;
+      }}
+      .center-character {{
+        font-family: 'Inter', sans-serif; font-size: 15px; color: {MUTED}; flex: none;
+      }}
     </style></head><body>
-      <div class="frame"><div class="board">
-        <div class="header-wrap">
-          <div class="header">
-            {_pushpin_svg(PIN_COLORS[0])}
-            <div class="doodle-left">{_sparkle_svg(28)}</div>
-            <div class="title">{escape(title_text)}</div>
-            <div class="subtitle">{escape(subtitle_text)}</div>
-            <div class="doodle-right">{_heart_svg(24)}</div>
-          </div>
-        </div>
-        <div class="grid">
-          {notes_markup}
-          <div class="affirmation">
-            {_pushpin_svg(PIN_COLORS[2])}
-            <div class="affirmation-fit">
-              <div class="affirmation-label">My 2027 Affirmation</div>
-              <div class="affirmation-text">{escape(affirmation_text)}</div>
+      <svg width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" viewBox="0 0 {POSTER_WIDTH} {POSTER_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+        <defs></defs>
+        <rect x="0" y="0" width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" fill="{BG}"/>
+        <g font-family="Fraunces" fill="{INK}">
+          <text x="{POSTER_WIDTH / 2}" y="54" font-size="38" font-weight="700" text-anchor="middle">{escape(title_text)}</text>
+        </g>
+        <clipPath id="centerClip"><rect x="{hx:.1f}" y="{hy:.1f}" width="{hw:.1f}" height="{hh:.1f}" rx="{CARD_RADIUS}"/></clipPath>
+        <g clip-path="url(#centerClip)">
+          <rect x="{hx:.1f}" y="{hy:.1f}" width="{hw:.1f}" height="{hh:.1f}" rx="{CARD_RADIUS}" fill="{CREAM}"/>
+          <foreignObject x="{hx + 28:.1f}" y="{hy + 16:.1f}" width="{hw - 56:.1f}" height="{hh - 32:.1f}">
+            <div xmlns="http://www.w3.org/1999/xhtml" class="center-text">
+              <div class="center-label">Manifest 2027</div>
+              <div class="center-affirmation">{escape(affirmation_text)}</div>
+              {f'<div class="center-character">Becoming {escape(character_name)}</div>' if character_name else ''}
             </div>
-            {_heart_svg(22)}
-          </div>
-        </div>
-      </div></div>
+          </foreignObject>
+        </g>
+        {cards_svg}
+      </svg>
     </body></html>"""
 
 
-# Shrinks font-size on any element whose content overflows its box, one pixel at a time, down to
-# a readable floor — run after fonts are loaded and before the screenshot so neither a note's text
-# nor the affirmation sentence is ever clipped at the bottom, however long the underlying copy is.
+# Shrinks font-size on any element whose content overflows its box, one pixel at a time, down to a
+# readable floor — run after fonts are loaded and before the screenshot so neither a card's body
+# text nor the affirmation sentence is ever clipped, however long the underlying copy is.
 _AUTOFIT_JS = """
 () => {
   const shrink = (el, minPx) => {
@@ -553,28 +531,388 @@ _AUTOFIT_JS = """
       guard += 1;
     }
   };
-  document.querySelectorAll('.note-text').forEach((el) => shrink(el, 15));
-  document.querySelectorAll('.affirmation-fit').forEach((el) => shrink(el, 16));
+  document.querySelectorAll('.card-body').forEach((el) => shrink(el, 11));
+  document.querySelectorAll('.card-head').forEach((el) => shrink(el, 15));
+  document.querySelectorAll('.center-affirmation').forEach((el) => shrink(el, 16));
 }
 """
 
 
+# Generation time scales with card count (each card needs its own rich 6-12+ shape illustration),
+# so the timeout is scaled too: 5-7 card boards reliably take well over 90s (measured up to ~135s at
+# 5 cards), so the large-board ceiling is raised to 180s to leave headroom.
+CLAUDE_SVG_TIMEOUT_SECONDS_DEFAULT = 90
+CLAUDE_SVG_TIMEOUT_SECONDS_LARGE = 180
+CLAUDE_SVG_LARGE_BOARD_CARD_THRESHOLD = 5
+
+
+def _claude_svg_timeout_seconds(card_count: int) -> int:
+    return (
+        CLAUDE_SVG_TIMEOUT_SECONDS_LARGE
+        if card_count >= CLAUDE_SVG_LARGE_BOARD_CARD_THRESHOLD
+        else CLAUDE_SVG_TIMEOUT_SECONDS_DEFAULT
+    )
+
+_CLAUDE_SVG_PROMPT_TEMPLATE = """You are the art director of a glossy print magazine, laying out a
+one-page "Editorial Bento" vision-board feature. Produce ONE complete, valid inline SVG — and
+nothing else, no markdown fences, no commentary before or after it — at magazine-cover quality, for
+the exact person described by this JSON (and ONLY this person — every word of copy, every topic, and
+every illustration must be derived fresh from these specific fields; never reuse a name, scene, or
+illustration idea from any other board, and never fall back to generic stock imagery when a field
+gives you something specific to draw instead):
+
+{board_json}
+
+Note: `ritual`, `gift`, and `grounding_story` are plain already-sanitized strings (any of which may be
+empty) used later below by the reserved footer bar and sidebar card — they are not extra
+dynamic_sections and must never be turned into their own bento card.
+
+Note: the LAST entry in dynamic_sections is always a closing call-to-action card (heading "Go
+Deeper"), not a reflection card — give it a visibly distinct, lighter treatment (e.g. a subtle
+accent border, a small "→" mark, or slightly muted card background) so it reads as an invitation
+rather than another piece of personal content, while still drawing from the same CARD_PALETTE
+rotation as every other card.
+
+STRUCTURE — must match 1:1, nothing invented, nothing dropped:
+- Root element must be exactly: <svg viewBox="0 0 1456 819" xmlns="http://www.w3.org/2000/svg" ...>
+  and the very last characters of your output must be </svg>.
+- Create exactly one non-hero card per entry in dynamic_sections, using that entry's heading/content
+  verbatim — never invent, merge, split, duplicate, or drop a card, and never add extra decorative
+  cards that aren't in dynamic_sections. If dynamic_sections is empty, create ZERO non-hero bento
+  cards: the hero card alone fills the entire leftover area (the canvas minus the always-present
+  reserved footer bar and sidebar card described under RESERVED LAYOUT ZONES below) — do not invent
+  placeholder content to fill the space.
+- Lay out an asymmetric bento grid sized cleanly for however many dynamic_sections are given (0-7)
+  plus one center/hero card, inside the leftover rectangle once the reserved footer bar and sidebar
+  card (see RESERVED LAYOUT ZONES below) are carved out. No card may be a narrow sliver, no two cards
+  may overlap, and every card must tile the available space with zero dead empty gaps.
+- Top row: three roughly equal-width columns. The hero card ("MANIFEST 2027") sits in the top-center
+  (or top-left) column of that row, flanked by two large scenic dynamic-section cards (if at least
+  two dynamic_sections exist) — the hero must NEVER be a giant ~50%-width box with a mostly-empty
+  interior; it is sized the same as its row neighbors, just enough for its centered title block.
+- Remaining rows below: an asymmetric editorial bento grid mixing wide, tall, and square cards for
+  the rest of the dynamic_sections, so every card reads as a deliberately proportioned magazine
+  layout rather than a uniform spreadsheet grid. If there are too few dynamic_sections to fill a top
+  row of three, use your judgement to size the hero and the available cards so the row still tiles
+  cleanly with zero gaps (e.g. hero + 1 card split the row in two, or hero alone spans the full row
+  when dynamic_sections is empty).
+
+GRID & SPACING:
+- Canvas background fill: #efe6d6 (warm paper) — flat, no texture, no frame, no border around the
+  canvas edge.
+- Outer margin from the canvas edge to the grid: 21px. Gutter between every adjacent card: 10px.
+- Every card is a <clipPath> + <rect rx="6"> (small, crisp magazine-grid corners, not pill-shaped) —
+  borderless, no <rect stroke>, no drop shadows, no pins, no paperclips, no decorative frame elements
+  of any kind anywhere on the canvas.
+- Every card's background is exactly ONE flat solid-color rect filling the card edge-to-edge — never
+  add a second plain-colored rect, panel, strip, or block anywhere inside a card (e.g. a stray empty
+  colored rectangle along an edge or in a corner with nothing drawn on it). Any additional rect inside
+  a card must be an actual illustration shape (a building, a capsule limb, a book, a star, etc.) that
+  is part of the scene, not an unlabeled filler block of color. If you find yourself drawing a plain
+  rect that isn't text, isn't the card's one background fill, and isn't a deliberate illustration
+  shape, delete it.
+- Use this exact bold editorial palette, one solid color per card: navy #1f2749, terracotta #b5532a,
+  mustard #e3a23a, sage #5d6e50, sky #dce5ec, sand #f7e3c4, cream #fbf6ed, and a warm neutral
+  #ead5c3 for extra variety on text-heavy cards. Ink color #1f2749 (headings) / #2b241c (body), muted
+  label color #7a6a55.
+- High-contrast text pairing is mandatory: #fbf6ed text on navy/terracotta/sage; #1f2749 or #2b241c
+  text on mustard/sky/sand/cream/#ead5c3.
+
+HERO CARD ("MANIFEST 2027") — pure, crisp, centered typography, nothing else:
+- Background is the warm cream #fbf6ed.
+- Do NOT draw any illustration, icon, decorative shape, or scene inside the hero card — it contains
+  text only, centered, with generous breathing room around it. This is the one card on the whole
+  board with zero illustration.
+- Every line inside it uses text-anchor="middle" at the card's horizontal center, in this order,
+  all vertically stacked with no horizontal overlap between any two lines:
+  1. "{{USER_NAME}} · A YEAR DESIGNED ON PURPOSE" (substitute the real user_name) — Inter,
+     font-weight 700, font-size 8px, uppercase, letter-spacing 1.3px, fill #7a6a55.
+  2. "M A N I F E S T" (literally letter-spaced like that, as separate tracked glyphs or one <text>
+     with letter-spacing) — Fraunces, font-weight 500 (regular/medium serif — never heavy bold),
+     font-size 36px, fill #1f2749, letter-spacing 7px.
+  3. "2027" — Fraunces, font-weight 500 (same medium weight as line 2, never heavy bold even though
+     it's large), font-size 72px, fill #b5532a, at a baseline at least 70px below line 2's baseline
+     so the two never overlap.
+  4. The affirmation text — Fraunces, font-size 13px, fill #1f2749, italic is fine for emphasis,
+     wrapped with hand-placed centered <tspan> lines (each with its own x equal to the card's
+     horizontal center) so it never overflows the card.
+  5. If character_name is present, a small italic subtitle beneath the affirmation (e.g. "Becoming
+     {{character_name}}"), centered, fill #7a6a55.
+
+EVERY NON-HERO CARD'S TYPOGRAPHY (in this exact order, top to bottom):
+1. An uppercase tracked micro-label at the very top of the card, e.g. "01 · WELLNESS" or
+   "02 · CREATIVITY" (zero-padded two-digit index · the card's own heading in caps) — Inter,
+   font-weight 700, font-size 8px, letter-spacing 1.3px, using the card's high-contrast label tint.
+2. The card's heading in Fraunces, font-weight 500 (regular/medium serif — never heavy bold, even
+   at this size), font-size 20-24px (pick within that range based on how much room the heading needs
+   to stay on one or two lines without crowding the illustration).
+3. The card's body/content in Inter, font-size 9.5px, line-height 1.4 (set via tspan dy ≈ 13.3px),
+   wrapped by hand into short lines that stay inside the reserved text column.
+
+RESERVED LAYOUT ZONES — two structural elements that are ALWAYS present, exactly like the hero card,
+regardless of how many dynamic_sections exist. Carve both of these out of the 1456x819 canvas FIRST;
+only the leftover rectangle is what the hero + asymmetric bento grid of dynamic cards (described
+above) gets to tile:
+
+1. BOTTOM FOOTER BAR — a plain text strip, NOT a card (no background rect, no clip-path, no border):
+   spans the full content width (from the 21px left margin to the 21px right margin) at the very
+   bottom of the canvas, roughly y 776 to 819 (reserve ~40-43px of canvas height for it, i.e. the
+   grid/sidebar above it must end by y≈770 instead of y≈798).
+   - Left-aligned, baseline around y=800: "NON-NEGOTIABLES · " followed by 3-6 short concrete
+     commitments joined by " · " (e.g. daily/weekly habits), separated by middle-dots — Inter,
+     font-weight 700, font-size 9px, uppercase, letter-spacing 1.2px, fill #2b241c. Derive every
+     commitment strictly from board_data's `ritual` field and/or concrete recurring commitments
+     already stated in `dynamic_sections`/`affirmation` — never invent a specific number, day, or
+     habit that isn't already present somewhere in the JSON. If `ritual` is empty and no
+     dynamic_sections content yields anything concrete, omit this left-hand line entirely rather than
+     inventing content.
+   - Right-aligned (text-anchor="end" at x = 1456-21), same baseline: one single-line italic
+     gratitude/grounding sentence — Fraunces, font-style italic (synthesized oblique is fine, there is
+     no separate italic font file), font-size 13px, fill #2b241c. Paraphrase it from board_data's
+     `grounding_story` field, or `gift` if grounding_story is empty — never fabricate a sentence with
+     no basis in either field. If both are empty, omit this right-hand line entirely.
+
+2. RIGHT-HAND SIDEBAR CARD ("I AM · I HAVE · I GIVE") — a real card like any other (clip-path + rect
+   rx="6", one flat solid fill, cream #fbf6ed background, ink #2b241c text), positioned flush against
+   the canvas's right edge, spanning the full height of the content area from directly below the top
+   hero row down to the top of the footer bar (so it is visually the tallest card on the board,
+   roughly 230-260px wide). This card's content is ALWAYS present and is never one of the
+   dynamic_sections cards — it is a fourth structural element alongside the hero, the dynamic bento
+   grid, and the footer bar. Lay it out top to bottom as:
+   a. Micro-label "I AM · I HAVE · I GIVE" — Inter, font-weight 700, font-size 8px, uppercase,
+      letter-spacing 1.3px, fill #b5532a (terracotta accent).
+   b. 4-6 short first-person present-tense statements, one per line, each its own <text>, Fraunces,
+      font-style italic, font-weight 500, font-size 13px, line-height ~1.5, fill #1f2749. Paraphrase
+      these from the `affirmation` field and the throughlines of `dynamic_sections` — every statement
+      must be traceable to something actually present in board_data; never invent a fact, number, or
+      relationship status that isn't there.
+   c. Micro-label "LETTING GO OF" — Inter, font-weight 700, font-size 8px, uppercase,
+      letter-spacing 1.3px, fill #7a6a55 (muted).
+   d. A short list (3-5 items) of strikethrough phrases — Inter, font-size 9.5-10px, fill #7a6a55,
+      text-decoration="line-through" (or an equivalent manually-drawn strike line if your renderer
+      doesn't support the attribute). Each item must be the plausible, named opposite/contrast of
+      something the user explicitly wants to build in `dynamic_sections`/`affirmation` (e.g. a card
+      about showing up daily implies "Skipping Days"; a card about calm implies "Doomscrolling") —
+      never invent an unrelated specific behavior, name, or number with no basis in board_data.
+   e. A dark navy (#1f2749) rounded sub-box near the bottom of this card (its own small <rect rx="6">
+      inset a few px from the sidebar card's edges) containing: a "MANTRA" micro-label in mustard
+      #e3a23a (Inter, font-weight 700, font-size 8px, uppercase, letter-spacing 1.3px) and, below it,
+      a single bold 3-5 word mantra phrase in cream #fbf6ed (Fraunces, font-weight 600, font-size
+      15px) — condensed from the user's own `affirmation`/dynamic_sections wording, never a generic
+      stock phrase invented from nothing.
+   If 4-6 affirmation statements or a 3-5 word mantra genuinely cannot be derived from a near-empty
+   board_data, use fewer lines / the most literal possible condensation rather than fabricating
+   specifics — but never drop the sidebar card itself, and never leave it visually empty.
+
+TEXT ZONE — treat this as a hard, strict rule, not a guideline:
+- For every non-hero card, compute its own text bounding box: x from the card's left edge (card_x) to
+  card_x + 55% of the card's width; y from the card's top edge (card_y) down to text_bottom + 14px,
+  where text_bottom is the y-coordinate directly below the last line of that card's body text (after
+  you've laid out the micro-label, heading, and wrapped body).
+- NOTHING may be drawn inside or overlapping that rectangle — not one shape, path, circle, star, dot,
+  book, building, or any part of any illustration, not even a "sparse accent." Zero exceptions, zero
+  overlap, not even by a pixel. Treat that rectangle as if it had an extra 8px safety margin on every
+  side (i.e. keep every illustration shape's bounding box at least 8px clear of it) — if you are
+  unsure whether a shape reaches into the zone plus this margin, move or shrink the shape until it
+  clearly does not.
+- Every illustration must be fully anchored in the bottom half of the card (any y below card_y + 50%
+  of the card's height) and/or the right half of the card (any x to the right of card_x + 50% of the
+  card's width) — i.e. entirely outside the text zone above. It is fine (encouraged) for the scene to
+  still reach the card's bottom/right/top-right edges for a full-bleed look — just never its top-left.
+
+ILLUSTRATIONS — this is the single most important bar to hit:
+- Every non-hero card gets a real EDITORIAL SCENE confined to the bottom-half/right-half area defined
+  above, not a tiny icon and not text-zone-safe clip-art — build it from at least 6-12 distinct SVG
+  shapes/paths (layered polygons, overlapping silhouettes, gentle horizon lines, scattered accent
+  dots/stars, all kept inside the allowed area) so it reads as one cohesive scene, filling that area
+  generously rather than floating as a small cluster surrounded by empty flat color.
+- BANNED — never draw any of these, they read as crude placeholder clip-art, not magazine
+  illustration: stick figures with triangular/conical bodies, any "lightbulb" shape (circle + rays or
+  circle + base), generic bar-chart-with-arrow "growth diagrams", lollipop shapes (a plain circle on a
+  stick), vague abstract blobs with no recognizable form, or any other flat geometric diagram icon. If
+  a topic is about progress/achievement, illustrate it as a real scene (see below), never as an
+  abstract chart or icon.
+- Use clean, mid-century editorial flat-vector art, matching this vocabulary by topic family — adapt
+  it to the card's literal heading/content/movie_scene/grounding_story rather than copying it verbatim,
+  but stay within this clean, confident style, and keep every shape fully inside the allowed
+  bottom-half/right-half area:
+  * Landscapes/travel/adventure: layered mountain ridges (2-4 overlapping soft peaks in receding
+    tones) with crisp, flush-fitting snow caps — each snow cap is its own small polygon whose outline
+    sits exactly along the upper portion of its peak's own silhouette edges (share the same slope
+    angles as the peak so it reads as a cap dusted on the tip, never a separate floating shape or a
+    round blob sitting on top), a winding road or river line threading through, and a sun or moon
+    tucked behind a ridge — OR rolling hill bands + a low sun + a small architectural silhouette.
+  * Japan/Torii-gate scenes specifically: draw ONE complete, well-proportioned torii gate sized large
+    enough to be the clear focal point (roughly 60-80% of the allowed area's height) — two vertical
+    upright posts (slightly tapered, spaced apart by about half the gate's total height), a lower
+    horizontal crossbeam (a thin rectangle spanning nearly the full width between the two posts, placed
+    about 2/3 of the way up the posts), and a longer top lintel beam (a thicker rectangle, wider than
+    the crossbeam, sitting on top of the posts) with slightly upturned/curved ends extending a little
+    past each post on both sides — both beams must be parallel, horizontal, and clearly two distinct
+    beams (never a single bar, never a lopsided or one-sided fragment, never beams that cross or
+    overlap the posts at the wrong height). Place a few scattered petal/leaf accent shapes near the
+    gate's base and layered mountain ridges with flush snow caps behind/below it, all still fully
+    inside the allowed bottom-half/right-half area.
+  * Work/startup/career/finance: clean architectural forms — a building facade with a grid of evenly
+    spaced rectangular windows (some lit in an accent color), or a simple skyline of flat rounded-top
+    towers/bars of varying height along a horizon, or a clean desk-and-chair silhouette against a flat
+    wall. No arrows, no "chart" iconography.
+  * Mindset/calm/spirituality/night routines: a deep flat-color sky, a clean crescent or full moon
+    (simple circle or two overlapping circles), a sprinkle of small star dots, and a soft horizon line
+    low in the card.
+  * Health/fitness/movement: build the runner entirely from SOLID FILLED shapes, at correct human
+    proportions (torso roughly 2x the head's diameter tall, limb segments roughly as long as the
+    torso) — never from thin stroked outlines, single straight lines, or one long robe/cone shape
+    covering the whole body. Required parts, each a SEPARATE small shape: one filled circle head; one
+    filled capsule or rounded-rectangle torso (narrow, not a wide robe); exactly two upper-leg
+    capsules and two lower-leg capsules (four leg segments total, each short and distinct); exactly
+    two upper-arm and two forearm capsules (four arm segments total). Every limb capsule must be
+    chunky, not a thin stick: give each one a width of roughly 35-45% of its own length (draw it as a
+    short, thick rounded-rectangle or stroked line with stroke-width set that wide and stroke-linecap
+    "round", or an equivalent filled capsule path) — thin wiry limbs are a failure, the figure should
+    read as a solid, confident paper-cutout silhouette up close, not a wireframe. Join the segments at
+    hip/knee/shoulder/elbow points so the bent-knee stride is unmistakable at a glance: the front leg's
+    upper-leg angles forward and its lower-leg angles sharply back underneath it at the knee (a clear
+    angle between the two segments, never a straight line from hip to foot), the back leg trails
+    extended behind at a shallower angle, the forward arm bends across the chest at the elbow, and the
+    back arm trails behind, also visibly bent at the elbow. No single segment should be wider than it
+    is long. Place this compact, proportionate figure on a smooth curved track arc or road line in the
+    card's bottom-right, with a low sun and a distance marker if relevant — never let any limb or the
+    torso balloon into a shapeless robe/blob silhouette, and never let the limbs thin out into
+    hairline strokes.
+  * Learning/books/creativity: a crisp stack of exactly 3-4 books, each a clean rounded-corner
+    rectangle roughly 2.5-3.5x wider than it is tall (a believable book spine proportion, never a
+    square or near-square block), in varied palette tones, each clearly offset/rotated a few degrees
+    from the one below so individual spines are visible, stacked tightly with no gaps between books,
+    placed entirely in the card's bottom-right corner (bottom edge flush or near-flush with the card's
+    bottom edge, right edge flush or near-flush with the card's right edge), topped with a small
+    bookmark ribbon — the whole stack's bounding box must sit fully in the bottom-right quadrant,
+    never behind, above, or overlapping the text zone.
+  * Family/home/relationships/community: a clean house or table silhouette (simple gable roofline or
+    tabletop with slim legs), soft seated-figure silhouettes (rounded head + simple rounded torso, no
+    geometric triangles), set against a rolling hill or soft flat horizon.
+  * Anything else (pets, hobbies, specific objects named in the content): invent an equally clean,
+    silhouette-based scene in this same flat mid-century style — simple rounded/soft shapes, a horizon
+    or ground plane, generous negative space, never a crude diagram, never an abstract blob.
+- Give every illustration a grounded horizon/base layer underneath its main subject so nothing ever
+  reads as floating in empty space: a running figure sits on 2-3 concentric curved track-arc lines
+  (not a single bare line), a table or seated-figure scene sits on a soft hill or ground band under it,
+  and a skyline/building scene sits in front of layered sky/horizon bands behind it. This base layer is
+  always a background element added behind/under the main subject — it never substitutes for the
+  subject itself, never grows large enough to intrude into the card's text zone, and follows the same
+  bottom-right placement and bounding-box rules as everything else in that illustration.
+- Never reuse the same illustration idea across two different cards on the same board, and never
+  reuse an illustration idea verbatim from one user's board for a different user's board with a
+  different topic.
+- Illustrations are full, flat opacity (fill-opacity="1") — no photos, no raster images, no gradients,
+  no emoji, no drop shadows.
+
+FINAL CHECKS before you output:
+- For every non-hero card, re-check every single illustration shape's bounding box against that
+  card's text zone (card_x to card_x+55% width, card_y to text_bottom+14px) — if anything overlaps,
+  move or resize it before outputting. Every line of text is fully inside its own card and does not
+  collide with that card's illustration or any neighboring card.
+- Card count and content match dynamic_sections exactly, in the same order.
+- Nothing is a hardcoded sample from these instructions (no literal "Aarav", "Priya", pottery/retreat/
+  marathon example text, etc.) unless that literally is this user's own data.
+- "MANIFEST" / "2027" in the hero card are stacked on two separate centered lines with no horizontal
+  overlap, and the hero card contains text only — no illustration, no frame, no corkboard texture, no
+  pins or paperclips anywhere on the canvas, and the hero is not a giant mostly-empty box.
+- "MANIFEST" / "2027" and every card heading use Fraunces at a regular/medium weight (around 500) —
+  never a heavy black/900 weight, even though "2027" is large.
+- The right-hand "I AM · I HAVE · I GIVE" sidebar card is present exactly once, spans the full height
+  of the content area, and contains its italic affirmation lines, its strikethrough "LETTING GO OF"
+  list, and its dark MANTRA sub-box — none of that content duplicates or contradicts anything already
+  said in the hero or any dynamic card.
+- The bottom footer bar exists below the grid/sidebar (not overlapping them), is plain text with no
+  background card, and every word in it is traceable to board_data's `ritual`/`grounding_story`/
+  `gift`/`affirmation`/`dynamic_sections` fields — nothing invented.
+
+Output ONLY the raw <svg>...</svg> markup, starting with <svg and ending with </svg>."""
+
+
+def _generate_svg_with_claude(board_data: Dict[str, Any]) -> Optional[str]:
+    """Asks the Claude CLI to design and hand-write the entire poster as one inline SVG straight
+    from board_data (including the richer movie_scene/grounding_story/editorial context the Python
+    renderer doesn't use), for Aarav-Mehta-PDF-quality bespoke illustrations per card. Returns the
+    raw <svg>...</svg> markup, or None on any timeout/failure/invalid output so the caller always has
+    a safe path to the existing deterministic _build_html renderer — this must never be the only way
+    a board can be produced."""
+    prompt = _CLAUDE_SVG_PROMPT_TEMPLATE.format(board_json=json.dumps(board_data, ensure_ascii=False))
+    card_count = len(board_data.get("dynamic_sections") or [])
+    timeout_seconds = _claude_svg_timeout_seconds(card_count)
+    try:
+        result = subprocess.run(
+            ["claude", "-p", prompt, "--strict-mcp-config", "--disallowedTools", "*"],
+            capture_output=True, text=True, timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning("Claude SVG generation timed out after %ss; falling back", timeout_seconds)
+        return None
+    except Exception as exc:  # noqa: BLE001 - any CLI launch failure must fall back, not raise
+        logger.warning("Claude SVG generation failed to run (%s); falling back", type(exc).__name__)
+        return None
+
+    if result.returncode != 0:
+        logger.warning("Claude SVG generation exited %s; falling back", result.returncode)
+        return None
+
+    output = (result.stdout or "").strip()
+    # Strip an accidental ```svg / ``` markdown fence (despite the prompt asking for raw markup
+    # only, the model occasionally wraps it anyway) before looking for the <svg>...</svg> block.
+    output = re.sub(r"^```(?:svg|xml|html)?\s*", "", output)
+    output = re.sub(r"\s*```$", "", output).strip()
+    match = re.search(r"<svg[\s\S]*</svg>", output)
+    svg = match.group(0) if match else output
+    if svg.startswith("<svg") and svg.endswith("</svg>") and len(svg) > len("<svg></svg>"):
+        return svg
+    logger.warning("Claude SVG generation returned invalid output; falling back")
+    return None
+
+
+def _wrap_claude_svg(svg: str) -> str:
+    """Embeds Claude's raw <svg> in the same fixed 1456x819 HTML frame _build_html uses, with the
+    real Fraunces/Inter font data so the SVG's font-family references actually resolve instead of
+    silently falling back to a generic serif/sans-serif."""
+    return f"""<html><head><style>
+      {_font_face_css()}
+      * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+      html, body {{ width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; overflow: hidden; background: {BG}; }}
+    </style></head><body>{svg}</body></html>"""
+
+
 def render_board_poster(
     *, title_text: str, character_text: str, affirmation_text: str, cards: List[Tuple[str, str]],
+    ritual_text: str = "", gift_text: str = "", grounding_text: str = "",
 ) -> bytes:
     """Render the poster to PNG bytes. Assembles a board_data dict from these keyword arguments
-    (so existing callers don't need to change) and hands it straight to _build_html, which does
-    all the actual per-user rendering. The canvas is a hard fixed 3:2 frame (POSTER_WIDTH x
-    POSTER_HEIGHT) — note count never grows the page; the grid's fr-sized rows stretch notes to
-    fill that fixed area evenly instead (see _build_html), so we capture the exact viewport rather
-    than a full-page (growing) screenshot."""
+    (so existing callers don't need to change) and hands it straight to _build_html, which does all
+    the actual per-user rendering. The canvas is a hard fixed 1456x819 frame — card count never
+    grows the page; the bento grid's rect-packing stretches cards to fill that fixed area evenly
+    instead (see _bento_layout), so we capture the exact viewport rather than a full-page (growing)
+    screenshot.
+
+    ritual_text/gift_text/grounding_text are optional already-sanitized strings (same plain-string
+    contract as title_text/affirmation_text) that feed the editorial sidebar's "LETTING GO OF"/
+    "MANTRA" content and the bottom footer bar's "NON-NEGOTIABLES"/gratitude line in the
+    Claude-generated SVG path — never required, and never anything other than already-sanitized
+    strings the caller derived from board_data (this module still knows nothing about
+    questionnaires/privacy rules itself)."""
     board_data = {
         "user_name": title_text,
         "character_name": character_text,
         "affirmation": affirmation_text,
         "dynamic_sections": [{"heading": title, "content": detail} for title, detail in cards],
+        "ritual": ritual_text,
+        "gift": gift_text,
+        "grounding_story": grounding_text,
     }
-    html = _build_html(board_data)
+    # Try the Claude-hand-designed SVG first for the richer, bespoke-illustration "Aarav Mehta"
+    # quality bar; _generate_svg_with_claude returns None on any timeout/invalid-output/failure, in
+    # which case we fall back to the deterministic Python renderer so a board can never fail to
+    # generate just because the CLI call didn't come back clean.
+    claude_svg = _generate_svg_with_claude(board_data)
+    html = _wrap_claude_svg(claude_svg) if claude_svg else _build_html(board_data)
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -583,9 +921,9 @@ def render_board_poster(
             # set_content's "load" doesn't wait for @font-face downloads, so without this the
             # screenshot races the font and silently falls back to a serif font for the title.
             page.evaluate("document.fonts.ready")
-            # Auto-shrinks any note/affirmation text that would otherwise overflow and get clipped
-            # by the note's own overflow:hidden — must run after fonts are ready (accurate text
-            # metrics) and before the screenshot.
+            # Auto-shrinks any card/affirmation text that would otherwise overflow and get clipped
+            # by its own overflow:hidden — must run after fonts are ready (accurate text metrics)
+            # and before the screenshot.
             page.evaluate(_AUTOFIT_JS)
             return page.screenshot(type="png", full_page=False)
         finally:

@@ -108,7 +108,6 @@ def facets_touched(transcript: list[dict]) -> dict:
 REFLECTION_INTENTS = {
     "name": re.compile(r"\b(?:what should i call you|what (?:is|was) your name|what name do you (?:go by|prefer))\b", re.I),
     "start_2026": re.compile(r"\b(?:how (?:did|was) (?:your )?2026 (?:start|begin)|how did you (?:start|begin) 2026)\b", re.I),
-    "july_2026": re.compile(r"\bwhat happened (?:to you )?in july\b", re.I),
     "ritual_2026": re.compile(r"\b(?:what (?:daily )?(?:habit|ritual) (?:carried|helped|grounded) you|what kept you grounded)\b", re.I),
     "gift_2026": re.compile(r"\bwhat (?:gift|lesson) (?:did 2026 give you|are you taking from 2026)\b", re.I),
     "roar_2027": re.compile(r"\b(?:what(?:'s| is) your (?:dream|vision|goal) for 2027|what do you want (?:to achieve )?in 2027)\b", re.I),
@@ -133,8 +132,8 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
         "close_on_user_or_deadline": {"state": "open"},
     }
     for objective, prompts in (
-        ("2026_proud_moment", ("pride_before_july", "pride_after_july")),
-        ("2027_meaning", ("meaning_2027", "roar_2027")),
+        ("2026_proud_moment", ("q_2026_highlight",)),
+        ("2027_meaning", ("q_2027_goal", "roar_2027")),
     ):
         answered = next((prompt for prompt in prompts if notes.get(prompt)), None)
         if answered:
