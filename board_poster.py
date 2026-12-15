@@ -429,98 +429,192 @@ def _card_svg(index: int, rect, title: str, detail: str, theme: str) -> str:
       </g>"""
 
 
+def _pick_fullbleed_svg(heading: str, content: str) -> str:
+    txt = f"{heading} {content}".lower()
+    if any(k in txt for k in ("health", "run", "marathon", "fitness", "gym", "yoga", "body", "sleep", "energy")):
+        return """<svg class="svg-bg" viewBox="0 0 240 380" preserveAspectRatio="xMidYMid slice">
+          <circle cx="178" cy="242" r="24" fill="#e5a93b" />
+          <path d="M 0 310 Q 130 280 240 325" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
+          <path d="M 0 332 Q 130 302 240 347" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
+          <path d="M 0 354 Q 130 324 240 369" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
+          <circle cx="128" cy="238" r="7" fill="#fff" />
+          <path d="M 126 247 L 118 272 L 100 292 M 118 272 L 136 286 L 130 304 M 123 254 L 106 262 M 123 254 L 140 250" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>"""
+    if any(k in txt for k in ("travel", "trip", "mountain", "leh", "kyoto", "goa", "japan", "adventure")):
+        return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
+          <circle cx="345" cy="128" r="27" fill="#f3d285" />
+          <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="#7d8ca3" />
+          <polygon points="95,185 78,207 95,202 108,210" fill="#eef3f6" />
+          <polygon points="255,165 235,189 253,184 272,191" fill="#eef3f6" />
+          <polygon points="0,320 60,240 165,270 295,205 410,275 460,245 460,360 0,360" fill="#4d5e7a" />
+          <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="#26324d" />
+          <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="#d8c5a8" stroke-width="11" stroke-linecap="round" />
+        </svg>"""
+    if any(k in txt for k in ("wealth", "money", "fund", "saving", "loan", "invest", "finance", "revenue")):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <rect x="155" y="138" width="15" height="28" rx="2" fill="#1b2642" />
+          <rect x="176" y="118" width="15" height="48" rx="2" fill="#1b2642" />
+          <rect x="197" y="92" width="15" height="74" rx="2" fill="#1b2642" />
+        </svg>"""
+    if any(k in txt for k in ("book", "read", "learn", "study", "music", "write", "journal")):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
+          <rect x="164" y="142" width="42" height="9" rx="1.5" fill="#5b684b" />
+          <rect x="158" y="132" width="44" height="9" rx="1.5" fill="#a84e2b" />
+        </svg>"""
+    if any(k in txt for k in ("mind", "calm", "still", "meditat", "morning", "peace", "spirit")):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <path d="M 192 52 A 22 22 0 1 0 218 82 A 17 17 0 1 1 192 52 Z" fill="#f3e7cf" />
+          <circle cx="162" cy="52" r="1.5" fill="#e5a93b" />
+          <circle cx="218" cy="48" r="1.2" fill="#e5a93b" />
+          <circle cx="170" cy="112" r="1.5" fill="rgba(255,255,255,0.5)" />
+        </svg>"""
+    if any(k in txt for k in ("family", "friend", "home", "dinner", "love", "parent", "kid", "community")):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="#8b9670" />
+          <circle cx="145" cy="115" r="4.5" fill="#1b2642" />
+          <rect x="141" y="121" width="8" height="22" rx="4" fill="#1b2642" />
+          <circle cx="160" cy="124" r="3.5" fill="#1b2642" />
+          <rect x="157" y="129" width="6" height="14" rx="3" fill="#1b2642" />
+          <circle cx="174" cy="115" r="4.5" fill="#1b2642" />
+          <rect x="170" y="121" width="8" height="22" rx="4" fill="#1b2642" />
+        </svg>"""
+    return """<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">
+      <rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />
+      <rect x="334" y="42" width="18" height="22" fill="#e5a93b" />
+      <rect x="373" y="42" width="18" height="22" fill="rgba(255,255,255,0.22)" />
+      <rect x="412" y="42" width="18" height="22" fill="#e5a93b" />
+      <rect x="334" y="80" width="18" height="22" fill="#e5a93b" />
+      <rect x="373" y="80" width="18" height="22" fill="#e5a93b" />
+      <rect x="412" y="80" width="18" height="22" fill="rgba(255,255,255,0.22)" />
+    </svg>"""
+
+
 def _build_html(board_data: Dict[str, Any]) -> str:
-    """Renders straight from board_data — user_name, character_name, affirmation, and
-    dynamic_sections (0-7 {"heading", "content"} dicts) — so every board is unique to whoever it was
-    generated for. Nothing here is ever a hardcoded sample name or sentence; an empty/missing field
-    just falls back to a generic label."""
-    user_name = (board_data.get("user_name") or "").strip() or "Your"
-    character_name = (board_data.get("character_name") or "").strip()
-    affirmation_text = (board_data.get("affirmation") or "").strip()
-    dynamic_sections = board_data.get("dynamic_sections") or []
-    cards: List[Tuple[str, str]] = [
-        (str(section.get("heading") or "").strip(), str(section.get("content") or "").strip())
-        for section in dynamic_sections
-        if section.get("heading") and section.get("content")
+    user_name = (board_data.get("user_name") or "Your").strip()
+    character_name = (board_data.get("character_name") or "Grounded Builder").strip()
+    affirmation_text = (board_data.get("affirmation") or "I build steady, honest progress every day.").strip()
+    ritual_text = (board_data.get("ritual") or "Daily presence · Honest progress · Protecting my energy").strip()
+    grounding_text = (board_data.get("grounding_story") or board_data.get("gift") or "Grateful for what is already here — the people, the work, the path ahead.").strip()
+    sections = list(board_data.get("dynamic_sections") or [])
+
+    themes = [
+        ("#d9e4ea", "#1b2642", "badge-navy"),
+        ("#f3e7cf", "#1b2642", "badge-navy"),
+        ("#a84e2b", "#ffffff", "badge-light"),
+        ("#1b2642", "#ffffff", "badge-gold"),
+        ("#e2a538", "#1b2642", "badge-navy"),
+        ("#5b684b", "#ffffff", "badge-light"),
+        ("#ebe2d0", "#1b2642", "badge-navy"),
     ]
 
-    title_text = user_name if "Manifest" in user_name else f"{user_name}’s Manifest 2027"
+    def _card_html(idx: int, sec: Dict[str, Any], extra_cls: str = "") -> str:
+        bg, fg, bcls = themes[idx % len(themes)]
+        head = escape(str(sec.get("heading") or "Vision"))
+        body = escape(str(sec.get("content") or ""))
+        svg = _pick_fullbleed_svg(head, body)
+        return (
+            f'<article class="card {extra_cls}" style="background:{bg};color:{fg};">'
+            f'<div class="card-pad">'
+            f'<div class="eyebrow"><span class="badge {bcls}">0{idx+1}</span><span>{head.upper()}</span></div>'
+            f'<h2 class="serif-title card-head">{head}</h2>'
+            f'<p class="desc card-body">{body}</p>'
+            f'</div>{svg}</article>'
+        )
 
-    content_x0 = MARGIN_X
-    content_w = POSTER_WIDTH - 2 * MARGIN_X
-    grid_y0 = HEADER_HEIGHT + GRID_GAP
-    grid_h = POSTER_HEIGHT - grid_y0 - MARGIN_BOTTOM
-    hero_rect, card_rects = _bento_layout(len(cards), content_x0, grid_y0, content_w, max(grid_h, 1))
-    themes = _assign_scenic_themes(cards)
-    cards_svg = "".join(
-        _card_svg(index, rect, title, detail, theme)
-        for index, (rect, (title, detail), theme) in enumerate(zip(card_rects, cards, themes))
-    )
+    top_left = _card_html(0, sections[0]) if len(sections) > 0 else '<article class="card" style="background:#d9e4ea;color:#1b2642;"><div class="card-pad"><div class="eyebrow">2027 HORIZON</div><h2 class="serif-title">A Year Designed on Purpose</h2></div></article>'
+    top_right = _card_html(1, sections[1]) if len(sections) > 1 else '<article class="card" style="background:#f3e7cf;color:#1b2642;"><div class="card-pad"><div class="eyebrow">NEXT STEP</div><h2 class="serif-title">Steady Daily Momentum</h2></div></article>'
+    bottom_cards = "".join(_card_html(i, sec) for i, sec in enumerate(sections[2:7], start=2))
 
-    hx, hy, hw, hh = hero_rect
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{ background: #efe9dc; color: #1e2433; font-family: "Inter", sans-serif; width: 1456px; height: 819px; padding: 16px 20px 12px; overflow: hidden; }}
+  .board-wrapper {{ width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; }}
+  .top-row {{ display: grid; grid-template-columns: 1fr 1.04fr 1fr; gap: 10px; height: 345px; }}
+  .bottom-row {{ display: grid; grid-template-columns: 1fr 275px; gap: 10px; flex: 1; min-height: 0; }}
+  .bento-left {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; height: 100%; }}
+  .card {{ border-radius: 10px; position: relative; overflow: hidden; display: flex; flex-direction: column; }}
+  .card-pad {{ padding: 18px 20px; position: relative; z-index: 2; }}
+  .eyebrow {{ display: flex; align-items: center; gap: 8px; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }}
+  .badge {{ width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }}
+  .badge-navy {{ background: #1b2642; color: #fff; }}
+  .badge-light {{ background: rgba(255,255,255,0.22); color: #fff; }}
+  .badge-gold {{ background: #e2a538; color: #1b2642; }}
+  h2.serif-title {{ font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 24px; line-height: 1.08; }}
+  .desc {{ font-size: 11px; line-height: 1.45; margin-top: 7px; opacity: 0.92; }}
+  .svg-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }}
+  .card-manifest {{ background: #faf6ee; padding: 20px 26px 16px; text-align: center; justify-content: space-between; align-items: center; }}
+  .manifest-top-label {{ font-size: 8.5px; font-weight: 600; letter-spacing: 0.2em; color: #5c606b; text-transform: uppercase; }}
+  .manifest-word {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 28px; font-weight: 700; letter-spacing: 0.22em; color: #1b2642; margin-top: 4px; padding-left: 0.22em; }}
+  .manifest-year {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 68px; font-weight: 500; line-height: 0.92; color: #b8562e; }}
+  .word-of-year {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 20px; font-weight: 600; color: #1b2642; margin-top: 4px; }}
+  .manifest-quote {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 14px; line-height: 1.4; color: #2f3542; max-width: 360px; margin: 6px auto 0; }}
+  .card-mantra-col {{ background: #faf6ee; padding: 18px 18px 16px; justify-content: space-between; }}
+  .iam-label {{ font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #b8562e; text-transform: uppercase; margin-bottom: 8px; }}
+  .iam-list p {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 13px; line-height: 1.32; color: #232938; margin-bottom: 6px; }}
+  .letting-go {{ border-top: 1px solid #e4ddd0; padding-top: 8px; margin-top: 8px; }}
+  .letting-go-label {{ font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; color: #5c606b; text-transform: uppercase; margin-bottom: 4px; }}
+  .letting-go-items {{ font-size: 10px; line-height: 1.4; color: #7c7a74; text-decoration: line-through; }}
+  .mantra-box {{ background: #1b2642; color: #fff; border-radius: 7px; padding: 10px 12px; margin-top: 8px; }}
+  .mantra-box-label {{ font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: #e2a538; text-transform: uppercase; margin-bottom: 3px; }}
+  .mantra-box-text {{ font-family: "Cormorant Garamond", Georgia, serif; font-size: 15px; font-weight: 600; }}
+  .board-footer {{ display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #3f434e; padding: 0 4px; }}
+  .footer-left strong {{ letter-spacing: 0.08em; color: #1b2642; }}
+  .footer-right {{ font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-size: 12.5px; color: #3f434e; }}
+</style>
+</head>
+<body>
+  <main class="board-wrapper">
+    <section class="top-row">
+      {top_left}
+      <article class="card card-manifest">
+        <div>
+          <div class="manifest-top-label">{escape(user_name.upper())} · A YEAR DESIGNED ON PURPOSE</div>
+          <div class="manifest-word">MANIFEST</div>
+          <div class="manifest-year">2027</div>
+          <div class="word-of-year">{escape(character_name)}</div>
+          <p class="manifest-quote center-affirmation">{escape(affirmation_text)}</p>
+        </div>
+      </article>
+      {top_right}
+    </section>
+    <section class="bottom-row">
+      <div class="bento-left">{bottom_cards}</div>
+      <aside class="card card-mantra-col">
+        <div>
+          <div class="iam-label">I AM · I HAVE · I GIVE</div>
+          <div class="iam-list">
+            <p>{escape(affirmation_text)}</p>
+            <p>I honor my rhythm and keep my promises to myself.</p>
+            <p>I build with calm focus and share what I learn.</p>
+          </div>
+        </div>
+        <div>
+          <div class="letting-go">
+            <div class="letting-go-label">LETTING GO OF</div>
+            <div class="letting-go-items">Overthinking · Rushing · Comparison</div>
+          </div>
+          <div class="mantra-box">
+            <div class="mantra-box-label">MANTRA</div>
+            <div class="mantra-box-text">Steady, honest progress.</div>
+          </div>
+        </div>
+      </aside>
+    </section>
+    <footer class="board-footer">
+      <div class="footer-left"><strong>NON-NEGOTIABLES</strong> · {escape(ritual_text[:95])}</div>
+      <div class="footer-right">{escape(grounding_text[:90])}</div>
+    </footer>
+  </main>
+</body>
+</html>"""
 
-    return f"""<html><head><style>
-      {_font_face_css()}
-      * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-      html, body {{ width: {POSTER_WIDTH}px; height: {POSTER_HEIGHT}px; overflow: hidden; background: {BG}; }}
-      body {{ font-family: 'Inter', 'Segoe UI', sans-serif; color: {INK}; }}
-      .card-text {{
-        width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px;
-        overflow: hidden; text-align: left; position: relative; z-index: 1;
-      }}
-      .card-head {{
-        font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 22px; line-height: 1.2;
-        flex: none; overflow-wrap: break-word;
-      }}
-      .card-body {{
-        font-family: 'Inter', 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.42;
-        overflow-wrap: break-word; flex: 1 1 auto; min-height: 0; overflow: hidden; opacity: 0.92;
-        -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
-      }}
-      .center-text {{
-        width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center;
-        justify-content: center; text-align: center; overflow: hidden; gap: 6px;
-      }}
-      .center-label {{
-        font-family: 'Inter', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: 0.2em;
-        text-transform: uppercase; color: {ACCENT}; flex: none;
-      }}
-      .center-affirmation {{
-        font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-style: italic; font-size: 26px;
-        line-height: 1.28; overflow: hidden; flex: 1 1 auto; min-height: 0; color: {INK};
-        display: flex; align-items: center; justify-content: center;
-      }}
-      .center-character {{
-        font-family: 'Inter', sans-serif; font-size: 15px; color: {MUTED}; flex: none;
-      }}
-    </style></head><body>
-      <svg width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" viewBox="0 0 {POSTER_WIDTH} {POSTER_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-        <defs></defs>
-        <rect x="0" y="0" width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" fill="{BG}"/>
-        <g font-family="Fraunces" fill="{INK}">
-          <text x="{POSTER_WIDTH / 2}" y="54" font-size="38" font-weight="700" text-anchor="middle">{escape(title_text)}</text>
-        </g>
-        <clipPath id="centerClip"><rect x="{hx:.1f}" y="{hy:.1f}" width="{hw:.1f}" height="{hh:.1f}" rx="{CARD_RADIUS}"/></clipPath>
-        <g clip-path="url(#centerClip)">
-          <rect x="{hx:.1f}" y="{hy:.1f}" width="{hw:.1f}" height="{hh:.1f}" rx="{CARD_RADIUS}" fill="{CREAM}"/>
-          <foreignObject x="{hx + 28:.1f}" y="{hy + 16:.1f}" width="{hw - 56:.1f}" height="{hh - 32:.1f}">
-            <div xmlns="http://www.w3.org/1999/xhtml" class="center-text">
-              <div class="center-label">Manifest 2027</div>
-              <div class="center-affirmation">{escape(affirmation_text)}</div>
-              {f'<div class="center-character">Becoming {escape(character_name)}</div>' if character_name else ''}
-            </div>
-          </foreignObject>
-        </g>
-        {cards_svg}
-        <text x="24" y="807" font-family="Inter, sans-serif" font-size="10" fill="#1f2749" font-weight="700" letter-spacing="1.1">NON-NEGOTIABLES <tspan font-weight="400" letter-spacing="0">· {escape((board_data.get("ritual") or "Daily presence · Honest progress · Protecting my energy")[:95])}</tspan></text>
-        <text x="1432" y="807" font-family="Fraunces, Georgia, serif" font-style="italic" font-size="11" fill="#1f2749" text-anchor="end">{escape((board_data.get("grounding_story") or board_data.get("gift") or "Grateful for what is already here — the people, the work, the path ahead.")[:90])}</text>
-      </svg>
-    </body></html>"""
 
-
-# Shrinks font-size on any element whose content overflows its box, one pixel at a time, down to a
-# readable floor — run after fonts are loaded and before the screenshot so neither a card's body
-# text nor the affirmation sentence is ever clipped, however long the underlying copy is.
 _AUTOFIT_JS = """
 () => {
   const shrink = (el, minPx) => {
