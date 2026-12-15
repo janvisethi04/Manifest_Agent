@@ -25,6 +25,7 @@ import json
 import logging
 import re
 import subprocess
+import zlib
 from html import escape
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -447,8 +448,27 @@ def _kw_match(txt: str, *words: str) -> bool:
     return bool(re.search(pattern, txt, re.I))
 
 
+def _content_variant(txt: str, modulo: int) -> int:
+    """Deterministic (not random — same text always maps to the same variant, across restarts and
+    processes) 0..modulo-1 index derived from the card's own text, so e.g. two 'studio' cards with
+    different content don't render pixel-identical illustrations."""
+    return zlib.crc32(txt.encode("utf-8")) % modulo
+
+
 def _pick_fullbleed_svg(heading: str, content: str) -> str:
     txt = f"{heading} {content}".lower()
+    # Checked first and narrowly so specific service/mentorship language wins over the broader
+    # family/friend bucket below (e.g. "mentor first-time founders" is contribution, not family,
+    # even though both can mention people/community).
+    if _kw_match(txt, "mentor\\w*", "volunteer\\w*", "contribut\\w*", "legacy", "give back",
+                 "open doors", "govern\\w* school", "first-time founder\\w*"):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <rect x="145" y="118" width="76" height="40" rx="2" fill="rgba(255,255,255,0.14)" />
+          <rect x="180" y="158" width="6" height="22" fill="rgba(255,255,255,0.14)" />
+          <line x1="158" y1="132" x2="206" y2="132" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+          <line x1="158" y1="142" x2="195" y2="142" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+          <line x1="158" y1="152" x2="200" y2="152" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+        </svg>"""
     # Checked before fitness so "running my own studio" / "architecture firm" etc. get the
     # studio/architectural illustration rather than falling through to the runner one — matters
     # because "running" on its own is NOT a fitness word-boundary match (see _kw_match), but an
@@ -456,15 +476,21 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
     # missing it by elimination.
     if _kw_match(txt, "studio", "architect\\w*", "design\\w*", "build\\w*", "construct\\w*",
                  "workshop", "office", "atelier"):
-        return """<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">
-      <rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />
-      <rect x="334" y="42" width="18" height="22" fill="#e5a93b" />
-      <rect x="373" y="42" width="18" height="22" fill="rgba(255,255,255,0.22)" />
-      <rect x="412" y="42" width="18" height="22" fill="#e5a93b" />
-      <rect x="334" y="80" width="18" height="22" fill="#e5a93b" />
-      <rect x="373" y="80" width="18" height="22" fill="#e5a93b" />
-      <rect x="412" y="80" width="18" height="22" fill="rgba(255,255,255,0.22)" />
-    </svg>"""
+        # Which of the 9 grid windows read as "lit" varies with the card's own text (not fixed,
+        # not random) so repeated studio/office cards on one board don't look identical.
+        lit = {(i + _content_variant(txt, 9)) % 9 for i in (0, 3, 4, 7)}
+        cells = []
+        idx = 0
+        for row in (42, 80, 118):
+            for col in (334, 373, 412):
+                fill = "#e5a93b" if idx in lit else "rgba(255,255,255,0.22)"
+                cells.append(f'<rect x="{col}" y="{row}" width="18" height="22" fill="{fill}" />')
+                idx += 1
+        return (
+            '<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">'
+            '<rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />'
+            + "".join(cells) + "</svg>"
+        )
     if _kw_match(txt, "health", "run", "marathon", "fitness", "gym", "yoga", "workout", "body",
                  "sleep", "energy"):
         return """<svg class="svg-bg" viewBox="0 0 240 380" preserveAspectRatio="xMidYMid slice">
@@ -475,15 +501,40 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <circle cx="128" cy="238" r="7" fill="#fff" />
           <path d="M 126 247 L 118 272 L 100 292 M 118 272 L 136 286 L 130 304 M 123 254 L 106 262 M 123 254 L 140 250" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>"""
-    if _kw_match(txt, "travel", "trip", "mountain\\w*", "leh", "kyoto", "goa", "japan", "adventure\\w*"):
+    # Narrow Japan/temple travel sub-theme, checked before the generic mountains/trip illustration
+    # below so it wins when the card is specifically about this kind of trip.
+    if _kw_match(txt, "kyoto", "japan\\w*", "torii", "shrine\\w*", "temple\\w*"):
+        # Cream/gold, not the reference's red-on-red torii — our CARD_PALETTE cycles independently
+        # of theme, so a card about Kyoto can land on a terracotta/orange background too, and a
+        # same-hue gate would disappear against it. Cream+gold reads against every card color this
+        # board uses, matching the convention the other icons (runner, moon, wealth bars) already
+        # follow for exactly this reason.
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <circle cx="132" cy="70" r="2.2" fill="#e5a93b" />
+          <circle cx="175" cy="60" r="2.5" fill="#f3e7cf" />
+          <circle cx="195" cy="78" r="2" fill="#e5a93b" />
+          <path d="M 122 102 L 218 102 L 214 110 L 126 110 Z" fill="#fbf6ed" />
+          <rect x="132" y="118" width="76" height="6" fill="#fbf6ed" />
+          <rect x="142" y="108" width="8" height="72" fill="#fbf6ed" />
+          <rect x="190" y="108" width="8" height="72" fill="#fbf6ed" />
+        </svg>"""
+    if _kw_match(txt, "travel", "trip", "mountain\\w*", "leh", "goa", "hike", "hiking", "trek\\w*",
+                 "adventure\\w*"):
         return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
           <circle cx="345" cy="128" r="27" fill="#f3d285" />
+          <path d="M 240 60 Q 320 82 405 62" fill="none" stroke="#4d5e7a" stroke-width="1.5" />
+          <rect x="260" y="65" width="12" height="14" fill="#3a6ea5" transform="rotate(6 260 65)" />
+          <rect x="278" y="69" width="12" height="14" fill="#f8f4ec" transform="rotate(4 278 69)" />
+          <rect x="296" y="72" width="12" height="14" fill="#c94c38" transform="rotate(2 296 72)" />
+          <rect x="314" y="73" width="12" height="14" fill="#4f7752" />
+          <rect x="332" y="72" width="12" height="14" fill="#e5a93b" transform="rotate(-2 332 72)" />
           <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="#7d8ca3" />
           <polygon points="95,185 78,207 95,202 108,210" fill="#eef3f6" />
           <polygon points="255,165 235,189 253,184 272,191" fill="#eef3f6" />
           <polygon points="0,320 60,240 165,270 295,205 410,275 460,245 460,360 0,360" fill="#4d5e7a" />
           <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="#26324d" />
           <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="#d8c5a8" stroke-width="11" stroke-linecap="round" />
+          <rect x="190" y="302" width="16" height="9" rx="2" fill="#c94c38" transform="rotate(-18 190 302)" />
         </svg>"""
     if _kw_match(txt, "wealth", "money", "fund\\w*", "saving\\w*", "loan\\w*", "invest\\w*",
                  "finance\\w*", "revenue"):
@@ -492,7 +543,23 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <rect x="176" y="118" width="15" height="48" rx="2" fill="#1b2642" />
           <rect x="197" y="92" width="15" height="74" rx="2" fill="#1b2642" />
         </svg>"""
-    if _kw_match(txt, "book\\w*", "read\\w*", "learn\\w*", "study", "studied", "studying", "music",
+    # Music sub-theme (a flute above the book stack), checked before the plain books/learning
+    # illustration so genuinely musical content gets its own distinct look instead of just books.
+    if _kw_match(txt, "music", "song\\w*", "sing\\w*", "sang", "sung", "instrument\\w*", "guitar\\w*",
+                 "piano\\w*", "bansuri", "flute\\w*", "concert\\w*"):
+        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+          <g transform="rotate(-18 190 95)">
+            <rect x="135" y="88" width="110" height="7" rx="3.5" fill="#8b5a2b" />
+            <circle cx="165" cy="91.5" r="1.5" fill="#ebe2d0" />
+            <circle cx="176" cy="91.5" r="1.5" fill="#ebe2d0" />
+            <circle cx="187" cy="91.5" r="1.5" fill="#ebe2d0" />
+            <circle cx="198" cy="91.5" r="1.5" fill="#ebe2d0" />
+          </g>
+          <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
+          <rect x="164" y="142" width="42" height="9" rx="1.5" fill="#5b684b" />
+          <rect x="158" y="132" width="44" height="9" rx="1.5" fill="#a84e2b" />
+        </svg>"""
+    if _kw_match(txt, "book\\w*", "read\\w*", "learn\\w*", "study", "studied", "studying",
                  "write\\w*", "journal\\w*"):
         return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
@@ -507,10 +574,37 @@ def _pick_fullbleed_svg(heading: str, content: str) -> str:
           <circle cx="218" cy="48" r="1.2" fill="#e5a93b" />
           <circle cx="170" cy="112" r="1.5" fill="rgba(255,255,255,0.5)" />
         </svg>"""
+    # Farm/land, checked before family/friend so e.g. "a patch of earth of our own, first monsoon
+    # crop" reads as land/legacy rather than falling into the generic home/family bucket.
+    if _kw_match(txt, "farm\\w*", "land", "crop\\w*", "harvest\\w*", "borewell", "soil", "acre\\w*",
+                 "monsoon", "village", "garden\\w*"):
+        return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
+          <circle cx="95" cy="135" r="36" fill="#e5a93b" />
+          <polygon points="0,245 75,180 155,215 245,165 340,210 430,175 460,195 460,360 0,360" fill="#d29b68" />
+          <polygon points="0,260 110,205 210,245 310,195 460,245 460,360 0,360" fill="#b56e43" />
+          <polygon points="0,275 460,255 460,360 0,360" fill="#7f8c66" />
+          <polygon points="0,310 460,285 460,360 0,360" fill="#697652" />
+          <line x1="150" y1="270" x2="40" y2="360" stroke="#96a37c" stroke-width="1.5" />
+          <line x1="210" y1="268" x2="150" y2="360" stroke="#96a37c" stroke-width="1.5" />
+          <line x1="270" y1="265" x2="265" y2="360" stroke="#96a37c" stroke-width="1.5" />
+          <line x1="330" y1="262" x2="380" y2="360" stroke="#96a37c" stroke-width="1.5" />
+          <rect x="332" y="232" width="28" height="19" fill="#1b2642" />
+          <polygon points="328,232 346,219 364,232" fill="#a84e2b" />
+        </svg>"""
     if _kw_match(txt, "famil\\w*", "friend\\w*", "home", "dinner", "love\\w*", "parent\\w*", "kid",
-                 "kids", "community"):
-        return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+                 "kids", "community", "sunday\\w*", "weekend\\w*", "date night\\w*"):
+        # A kite in the sky when the card itself is about shared unhurried time (weekends,
+        # Sundays, date nights) — a subtle variant of the same family illustration, not a whole
+        # separate theme, since both are the same "home" visual family.
+        kite = (
+            '<polygon points="190,42 204,58 190,78 176,58" fill="#e5a93b" />'
+            '<line x1="190" y1="78" x2="178" y2="128" stroke="#8b9670" stroke-width="1" />'
+            if _kw_match(txt, "sunday\\w*", "weekend\\w*", "date night\\w*", "kite", "unhurried")
+            else ""
+        )
+        return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
           <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="#8b9670" />
+          {kite}
           <circle cx="145" cy="115" r="4.5" fill="#1b2642" />
           <rect x="141" y="121" width="8" height="22" rx="4" fill="#1b2642" />
           <circle cx="160" cy="124" r="3.5" fill="#1b2642" />
