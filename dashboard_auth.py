@@ -62,7 +62,7 @@ def issue_dashboard_token(profile_id: str, *, ttl_seconds: int = LINK_TTL_SECOND
     return token
 
 
-def accept_dashboard_token(token: str, *, consume: bool = True) -> str | None:
+def accept_dashboard_token(token: str, *, consume: bool = False) -> str | None:
     """Look up profile_id for token if it exists, hasn't expired, and (for single-use link
     tokens) hasn't already been used. consume=True marks it used (one-shot email link);
     consume=False just validates without mutating (ongoing session-cookie checks)."""
