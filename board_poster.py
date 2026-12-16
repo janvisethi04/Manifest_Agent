@@ -786,6 +786,8 @@ def _pick_fullbleed_svg(
     if used_themes is None:
         used_themes = set()
     txt = f"{heading} {content}".lower()
+    if any(k in txt for k in ("cafe", "coffee", "tea", "bakery", "bistro", "kitchen", "cook", "restaurant")):
+        return '<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice"><path d="M 0 300 L 460 285 L 460 360 L 0 360 Z" fill="#e5d5bc" /><rect x="275" y="215" width="90" height="72" rx="14" fill="#a84e2b" /><path d="M 365 232 C 392 232, 392 268, 365 268" fill="none" stroke="#a84e2b" stroke-width="8" /><ellipse cx="320" cy="292" rx="68" ry="10" fill="#1b2642" /><path d="M 298 196 Q 290 178 302 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 320 192 Q 312 172 324 155" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 342 196 Q 334 178 346 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /></svg>'
     matched = [name for name, words, _builder in _THEME_REGISTRY if _kw_match(txt, *words)]
     builders = {name: builder for name, _words, builder in _THEME_REGISTRY}
     chosen = next((name for name in matched if name not in used_themes), None)
