@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manifest 2027 — Sign in</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    @font-face { font-family: 'Fraunces'; src: url('/static/fonts/Fraunces-Bold.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('/static/fonts/Inter-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+    :root {
+      --bg: #0d1222; --ink: #1b2642; --muted: #6b7180; --terracotta: #b8562e;
+      --ochre: #e2a538; --cream: #faf6ee; --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: var(--bg); color: var(--ink); font-family: "Inter", -apple-system, sans-serif;
+      padding: 24px;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: var(--cream); border-radius: var(--radius);
+      padding: clamp(24px, 4vw, 40px); box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+    }
+    h1 { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 26px; margin-bottom: 8px; }
+    h1 em { font-style: italic; color: var(--terracotta); }
+    p.sub { color: var(--muted); font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
+    input {
+      width: 100%; padding: 12px 14px; border: 1px solid rgba(27,38,66,0.18); border-radius: 10px;
+      font-size: 15px; font-family: inherit; margin-bottom: 16px; background: #fff; color: var(--ink);
+    }
+    input:focus { outline: 2px solid var(--ochre); }
+    button {
+      width: 100%; padding: 13px; border: none; border-radius: 999px; background: var(--terracotta);
+      color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; transition: opacity 0.15s ease;
+    }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .msg { font-size: 13px; margin-top: 14px; line-height: 1.5; }
+    .msg.error { color: var(--terracotta); }
+    .msg.ok { color: #5b684b; }
+    .back { display: inline-block; margin-top: 18px; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: underline; background: none; border: none; width: auto; padding: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Sign in to your <em>Sanctuary</em></h1>
+    <p class="sub" id="subtext">Enter the email you used with Hero. We'll send a 6-digit code to get you back to your vision board.</p>
+
+    <form id="email-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required placeholder="you@email.com" />
+      <button type="submit" id="email-submit">Send code</button>
+      <div class="msg" id="email-msg" hidden></div>
+    </form>
+
+    <form id="code-form" hidden>
+      <label for="code">6-digit code</label>
+      <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="123456" />
+      <button type="submit" id="code-submit">Continue</button>
+      <div class="msg" id="code-msg" hidden></div>
+      <button type="button" class="back" id="back-btn">Use a different email</button>
+    </form>
+  </div>
+
+  <script>
+    const emailForm = document.getElementById('email-form');
+    const codeForm = document.getElementById('code-form');
+    const emailInput = document.getElementById('email');
+    const codeInput = document.getElementById('code');
+    const emailMsg = document.getElementById('email-msg');
+    const codeMsg = document.getElementById('code-msg');
+    const subtext = document.getElementById('subtext');
+    let currentEmail = '';
+
+    function showMsg(el, text, kind) {
+      el.textContent = text;
+      el.className = 'msg ' + kind;
+      el.hidden = false;
+    }
+
+    emailForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('email-submit');
+      currentEmail = emailInput.value.trim().toLowerCase();
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch('/api/dashboard/login/request', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: currentEmail }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          showMsg(emailMsg, body.detail || 'Something went wrong. Try again.', 'error');
+          return;
+        }
+        emailForm.hidden = true;
+        codeForm.hidden = false;
+        subtext.textContent = 'If that email has a board with us, a code just landed in its inbox.';
+        codeInput.focus();
+      } catch {
+        showMsg(emailMsg, 'Network error. Try again.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    codeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('code-submit');
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch('/api/dashboard/login/verify', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: currentEmail, code: codeInput.value.trim() }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showMsg(codeMsg, body.detail || 'That code is invalid or expired.', 'error');
+          return;
+        }
+        window.location.href = body.redirect || '/';
+      } catch {
+        showMsg(codeMsg, 'Network error. Try again.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('back-btn').addEventListener('click', () => {
+      codeForm.hidden = true;
+      emailForm.hidden = false;
+      subtext.textContent = "Enter the email you used with Hero. We'll send a 6-digit code to get you back to your vision board.";
+      codeMsg.hidden = true;
+    });
+  </script>
+</body>
+</html>

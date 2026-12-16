@@ -493,9 +493,37 @@ async def process_board_job(job: dict):
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
         }, photos)
+        await report_board_to_dashboard(job["call_id"], profile.get("email"), board)
     except Exception as exc:
         logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
         await asyncio.to_thread(board_jobs.fail_job, job)
+        await report_board_to_dashboard(job["call_id"], None, {"status": "failed"})
+
+
+def _miro_board_id(url: str | None) -> str | None:
+    if not url:
+        return None
+    return (urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]) or None
+
+
+async def report_board_to_dashboard(call_id: str, email: str | None, board: dict):
+    """Tells the separate admin dashboard (manifest-agent-dashboard-zxiu.vercel.app) that a board
+    reached a terminal state — previously never called, so that dashboard always showed every
+    session's board as permanently 'Pending' regardless of whether it actually finished."""
+    if not capture_enabled():
+        return
+    dashboard_email = email if valid_email(email) else None
+    if board.get("status") == "failed" or (not board.get("board_url") and board.get("generation_mode") != "privacy_hold"):
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed")
+        return
+    if board.get("generation_mode") == "privacy_hold":
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked")
+        return
+    board_url = board.get("board_url")
+    board_id = _miro_board_id(board_url)
+    if board_url and board_id:
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email,
+                      boardId=board_id, url=board_url, status="public")
 
 
 def process_board_delivery(job: dict):
