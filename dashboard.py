@@ -143,7 +143,7 @@ def dashboard_me(request: Request):
     return {
         "user_name": profile.get("user_name", ""),
         "questionnaire": profile.get("questionnaire", {}),
-        "board_data": board_data,
+        "board_data": {**board_data, "recommendations": board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)},
         "daily_practice": _merged_daily_practice(profile_id, board_data),
         "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"]} for b in _all_boards_for(profile_id)],
     }

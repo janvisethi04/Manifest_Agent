@@ -784,6 +784,20 @@
     });
 
     loadDashboard();
-  </script>
+  
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'addPracticeForm') return;
+    e.preventDefault();
+    const inp = document.getElementById('newPracticeInput');
+    const title = (inp && inp.value || '').trim();
+    if (!title) return;
+    const res = await fetch('/api/dashboard/practice', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title, duration: '5 min'})
+    });
+    if (res.ok) { inp.value = ''; location.reload(); }
+  });
+
+</script>
 </body>
 </html>
