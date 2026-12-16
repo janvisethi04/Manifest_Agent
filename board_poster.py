@@ -637,6 +637,55 @@ def _family_svg(txt: str, card_bg: Optional[str] = None) -> str:
     </svg>"""
 
 
+# The four fixed-role bottom panels (Go Deeper / Daily Ritual / Letting Go / Affirmations) each
+# always use one of these, rather than the keyword-matched _THEME_REGISTRY below — their role on
+# the board is fixed by position, not by what the card's own text happens to mention, so they need
+# a dedicated, always-on-theme illustration instead of a generic topic match.
+def _archway_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <path d="M140 170 V110 A40 40 0 0 0 60 110 V170" fill="none" stroke="{highlight}" stroke-width="5" stroke-linecap="round" />
+      <path d="M126 170 V112 A26 26 0 0 0 74 112 V170" fill="none" stroke="{primary}" stroke-width="3" />
+      <rect x="54" y="170" width="92" height="6" rx="2" fill="{secondary}" />
+      <rect x="62" y="162" width="76" height="6" rx="2" fill="{secondary}" />
+      <rect x="70" y="154" width="60" height="6" rx="2" fill="{secondary}" />
+    </svg>"""
+
+
+def _sunrise_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <path d="M 68 70 A 18 18 0 1 0 90 92 A 14 14 0 1 1 68 70 Z" fill="{primary}" />
+      <circle cx="40" cy="55" r="1.5" fill="{highlight}" />
+      <circle cx="104" cy="40" r="1.2" fill="{highlight}" />
+      <circle cx="60" cy="102" r="1.5" fill="{highlight}" />
+      <path d="M 140 160 A 40 40 0 0 0 220 160 Z" fill="{highlight}" />
+      <line x1="180" y1="100" x2="180" y2="112" stroke="{highlight}" stroke-width="2" />
+      <line x1="150" y1="115" x2="159" y2="123" stroke="{highlight}" stroke-width="2" />
+      <line x1="210" y1="115" x2="201" y2="123" stroke="{highlight}" stroke-width="2" />
+      <rect x="130" y="160" width="100" height="4" fill="{secondary}" />
+    </svg>"""
+
+
+def _leaves_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <g transform="rotate(-18 150 70)"><ellipse cx="150" cy="70" rx="22" ry="12" fill="{primary}" /><line x1="128" y1="70" x2="172" y2="70" stroke="{secondary}" stroke-width="1" /></g>
+      <g transform="rotate(14 194 112)"><ellipse cx="194" cy="112" rx="18" ry="10" fill="{secondary}" /><line x1="176" y1="112" x2="212" y2="112" stroke="{primary}" stroke-width="1" /></g>
+      <g transform="rotate(-6 160 142)"><ellipse cx="160" cy="142" rx="16" ry="9" fill="{highlight}" /><line x1="144" y1="142" x2="176" y2="142" stroke="{primary}" stroke-width="1" /></g>
+      <path d="M150 82 Q155 112 160 133" fill="none" stroke="{secondary}" stroke-width="1" />
+    </svg>"""
+
+
+def _horizon_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <circle cx="185" cy="68" r="22" fill="{highlight}" />
+      <path d="M0 108 Q60 88 120 106 T240 98 V180 H0 Z" fill="{secondary}" />
+      <path d="M0 130 Q60 114 120 127 T240 120 V180 H0 Z" fill="{primary}" />
+    </svg>"""
+
+
 # Three visually-distinct neutral/abstract fallbacks (not tied to any specific content) used only
 # when a card's own real theme match(es) are all already taken by other cards on the same board —
 # see _pick_fullbleed_svg. Picking from here (rather than reassigning some OTHER card's unrelated
@@ -832,23 +881,44 @@ def _build_html(board_data: Dict[str, Any]) -> str:
 
     top_left = _card_html(0, sections[0]) if len(sections) > 0 else '<article class="card" style="background:#d9e4ea;color:#1b2642;"><div class="card-pad"><div class="eyebrow">2027 HORIZON</div><h2 class="serif-title">A Year Designed on Purpose</h2></div></article>'
     top_right = _card_html(1, sections[1]) if len(sections) > 1 else '<article class="card" style="background:#f3e7cf;color:#1b2642;"><div class="card-pad"><div class="eyebrow">NEXT STEP</div><h2 class="serif-title">Steady Daily Momentum</h2></div></article>'
-    bottom_sections = list(sections[2:7])
-    # _BOTTOM_BENTO_PLACEMENTS[1] stretches a lone bottom card across the entire 5-column x 2-row
-    # area — fine for a genuinely singular feature, but a sparse board (few real dynamic_sections)
-    # should never be forced into that shape just because nothing else is available. Checking the
-    # actual post-slice bottom_sections count (not the pre-slice total sections count) means this
-    # keeps triggering correctly however many sections the top row happened to consume. ritual_text/
-    # grounding_text always carry a generic fallback value (see their definitions above) so this
-    # reliably reaches at least 2 cards without ever inventing a fact that wasn't already supplied.
-    if len(bottom_sections) < 2 and ritual_text:
-        bottom_sections.append({"heading": "Daily Ritual", "content": ritual_text})
-    if len(bottom_sections) < 2 and grounding_text:
-        bottom_sections.append({"heading": "Grounded In", "content": grounding_text})
-    if len(bottom_sections) < 2 and affirmation_text:
-        bottom_sections.append({"heading": "My Affirmation", "content": affirmation_text})
+    # Fixed 4-panel bottom row — each panel has a permanent role/color/illustration (never
+    # keyword-matched or reshuffled), populated from the next real dynamic_section when one exists,
+    # falling back to the board's own ritual/CTA/editorial content rather than inventing anything.
+    cta_heading = sections[2]["heading"] if len(sections) > 2 and sections[2].get("heading") else "Go Deeper"
+    cta_content = sections[2]["content"] if len(sections) > 2 and sections[2].get("content") else (
+        "Your board is the start. A short 1:1 check-in with Hero can help turn this into a plan "
+        "— look out for an invite."
+    )
+    ritual_content = sections[3]["content"] if len(sections) > 3 and sections[3].get("content") else ritual_text
+    panel_defs = (
+        ("#a84e2b", "#ffffff", cta_heading, cta_content, _archway_svg),
+        ("#1b2642", "#ffffff", "Daily Ritual", ritual_content, _sunrise_svg),
+        ("#5b684b", "#ffffff", "Letting Go", letting_go_text, _leaves_svg),
+        ("#faf6ee", "#1b2642", "I Am · I Have · I Give", "", _horizon_svg),
+    )
+
+    def _bottom_panel(idx: int, bg: str, fg: str, head: str, body: str, svg_builder) -> str:
+        svg = svg_builder(f"{head} {body}".lower(), bg)
+        used_themes.add(svg_builder.__name__)
+        bcls = "badge-navy" if fg != "#ffffff" else "badge-light"
+        if idx == 3:
+            # Affirmations panel: each iam_line is its own stacked italic line (not one paragraph),
+            # same visual treatment the old sidebar used for this content.
+            body_html = "".join(f'<p class="iam-line">{escape(line)}</p>' for line in iam_lines)
+        else:
+            body_html = f'<p class="desc card-body">{escape(body)}</p>'
+        return (
+            f'<article class="card bottom-panel" style="background:{bg};color:{fg};">'
+            f'<div class="card-pad">'
+            f'<div class="eyebrow"><span class="badge {bcls}">0{idx+1}</span><span>{escape(head.upper())}</span></div>'
+            f'<h2 class="serif-title card-head">{escape(head)}</h2>'
+            f'{body_html}'
+            f'</div>{svg}</article>'
+        )
+
     bottom_cards = "".join(
-        _card_html(i, sec, grid_style=_bottom_bento_placement(len(bottom_sections), pos))
-        for pos, (i, sec) in enumerate(enumerate(bottom_sections, start=2))
+        _bottom_panel(i, bg, fg, head, body, builder)
+        for i, (bg, fg, head, body, builder) in enumerate(panel_defs)
     )
 
     return f"""<!DOCTYPE html>
@@ -861,8 +931,8 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   body {{ background: #efe9dc; color: #1e2433; font-family: "Inter", sans-serif; width: 1456px; height: 819px; padding: 16px 20px 12px; overflow: hidden; }}
   .board-wrapper {{ width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; }}
   .top-row {{ display: grid; grid-template-columns: 1fr 1.04fr 1fr; gap: 10px; height: 345px; }}
-  .bottom-row {{ display: grid; grid-template-columns: 1fr 275px; gap: 10px; flex: 1; min-height: 0; }}
-  .bento-left {{ display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 1fr 1fr; gap: 10px; height: 100%; }}
+  .bottom-row {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; min-height: 0; }}
+  .bottom-panel {{ padding: 0; }}
   .card {{ border-radius: 10px; position: relative; overflow: hidden; display: flex; flex-direction: column; }}
   .card-pad {{ padding: 18px 20px; position: relative; z-index: 2; }}
   .eyebrow {{ display: flex; align-items: center; gap: 8px; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }}
@@ -881,18 +951,10 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .manifest-year {{ font-family: "Fraunces", Georgia, serif; font-size: 68px; font-weight: 500; font-style: normal; line-height: 0.92; color: #b8562e; }}
   .word-of-year {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-size: 20px; font-weight: 500; color: #1b2642; margin-top: 4px; }}
   .manifest-quote {{ font-family: "Fraunces", Georgia, serif; font-weight: 400; font-style: normal; font-size: 14px; line-height: 1.4; color: #2f3542; max-width: 360px; margin: 6px auto 0; }}
-  .card-mantra-col {{ background: #faf6ee; padding: 18px 18px 16px; justify-content: space-between; }}
-  .iam-label {{ font-family: "Inter", sans-serif; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #b8562e; text-transform: uppercase; margin-bottom: 8px; }}
-  .iam-list p {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 13px; line-height: 1.32; color: #232938; margin-bottom: 6px; }}
-  .letting-go {{ border-top: 1px solid #e4ddd0; padding-top: 8px; margin-top: 8px; }}
-  .letting-go-label {{ font-family: "Inter", sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; color: #5c606b; text-transform: uppercase; margin-bottom: 4px; }}
-  .letting-go-items {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 10px; line-height: 1.4; color: #7c7a74; text-decoration: line-through; }}
-  .mantra-box {{ background: #1b2642; color: #fff; border-radius: 7px; padding: 10px 12px; margin-top: 8px; }}
-  .mantra-box-label {{ font-family: "Inter", sans-serif; font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: #e2a538; text-transform: uppercase; margin-bottom: 3px; }}
-  .mantra-box-text {{ font-family: "Fraunces", Georgia, serif; font-style: normal; font-size: 15px; font-weight: 600; }}
-  .board-footer {{ display: flex; justify-content: space-between; align-items: center; font-family: "Inter", sans-serif; font-weight: 400; font-size: 10px; color: #3f434e; padding: 0 4px; }}
-  .footer-left strong {{ font-weight: 700; letter-spacing: 0.08em; color: #1b2642; }}
-  .footer-right {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 400; font-size: 12.5px; color: #3f434e; }}
+  .iam-line {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 12.5px; line-height: 1.32; margin-top: 6px; }}
+  .board-footer {{ display: flex; align-items: center; gap: 14px; font-family: "Inter", sans-serif; padding: 0 4px; }}
+  .footer-rule {{ flex: 1; height: 1px; background: #d8cfba; }}
+  .footer-mantra {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 400; font-size: 13.5px; color: #2f3542; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 900px; }}
 </style>
 </head>
 <body>
@@ -910,30 +972,11 @@ def _build_html(board_data: Dict[str, Any]) -> str:
       </article>
       {top_right}
     </section>
-    <section class="bottom-row">
-      <div class="bento-left">{bottom_cards}</div>
-      <aside class="card card-mantra-col">
-        <div>
-          <div class="iam-label">I AM · I HAVE · I GIVE</div>
-          <div class="iam-list">
-            {"".join(f"<p>{escape(line)}</p>" for line in iam_lines)}
-          </div>
-        </div>
-        <div>
-          <div class="letting-go">
-            <div class="letting-go-label">LETTING GO OF</div>
-            <div class="letting-go-items">{escape(letting_go_text)}</div>
-          </div>
-          <div class="mantra-box">
-            <div class="mantra-box-label">MANTRA</div>
-            <div class="mantra-box-text">{escape(mantra_text)}</div>
-          </div>
-        </div>
-      </aside>
-    </section>
+    <section class="bottom-row">{bottom_cards}</section>
     <footer class="board-footer">
-      <div class="footer-left"><strong>NON-NEGOTIABLES</strong> · {escape(ritual_text[:95])}</div>
-      <div class="footer-right">{escape(grounding_text[:90])}</div>
+      <div class="footer-rule"></div>
+      <div class="footer-mantra">{escape(mantra_text or grounding_text)}</div>
+      <div class="footer-rule"></div>
     </footer>
   </main>
 </body>
