@@ -3,192 +3,212 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Your Manifestation Dashboard — Hero</title>
+  <title>Manifest 2027 — Your Dashboard</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
-    @font-face {
-      font-family: "Instrument Serif";
-      src: url("/static/instrument-serif-latin-400.woff2") format("woff2");
-      font-weight: 400;
-      font-display: swap;
-    }
+    @font-face { font-family: 'Fraunces'; src: url('/static/fonts/Fraunces-Bold.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Fraunces'; src: url('/static/fonts/Fraunces-Italic.ttf') format('truetype'); font-weight: 100 900; font-style: italic; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('/static/fonts/Inter-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+
     :root {
-      --bg-0: #0f1530;
-      --bg-1: #161d42;
-      --bg-2: #1f2749;
-      --surface: rgba(255, 255, 255, 0.06);
-      --surface-solid: #1a2147;
-      --border: rgba(255, 255, 255, 0.10);
-      --text: #f3f1ea;
-      --muted: #aab1cf;
-      --accent: #e3a23a;
-      --accent-soft: rgba(227, 162, 58, 0.16);
-      --gradient: linear-gradient(135deg, #b5532a, #e3a23a);
-      --shadow: 0 20px 60px rgba(5, 8, 24, 0.45);
-      --radius: 20px;
+      --bg: #efe9dc;
+      --ink: #1e2433;
+      --muted: #5c606b;
+      --navy: #1b2642;
+      --terracotta: #b8562e;
+      --ochre: #e2a538;
+      --olive: #5b684b;
+      --sky: #d9e4ea;
+      --sand: #f3e7cf;
+      --cream: #faf6ee;
+      --radius: 10px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     [hidden] { display: none !important; }
     body {
       min-height: 100vh;
-      padding: clamp(16px, 4svh, 48px) clamp(14px, 4vw, 40px);
-      font-family: "Inter", system-ui, "Segoe UI", sans-serif;
-      color: var(--text);
-      background:
-        radial-gradient(ellipse 900px 600px at 15% -10%, rgba(181, 83, 42, 0.35), transparent 60%),
-        radial-gradient(ellipse 900px 700px at 100% 0%, rgba(93, 110, 80, 0.25), transparent 55%),
-        linear-gradient(180deg, var(--bg-0), var(--bg-1) 45%, var(--bg-2));
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: clamp(16px, 3vw, 32px);
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+    .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 
-    header {
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-      flex-wrap: wrap;
+    /* HEADER */
+    header.topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: var(--cream); border-radius: var(--radius); padding: 18px 26px; flex-wrap: wrap;
     }
-    .identity { display: flex; align-items: center; gap: 14px; }
-    .avatar {
-      width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0;
-      background: var(--gradient); color: #1b1304;
-      display: flex; align-items: center; justify-content: center;
-      font-family: "Instrument Serif", serif; font-size: 24px; font-weight: 400;
-      box-shadow: 0 6px 18px rgba(227, 162, 58, 0.35);
+    .brand-eyebrow { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; }
+    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; color: var(--navy); margin-top: 3px; }
+    .brand-title em { font-style: italic; color: var(--terracotta); font-weight: 500; }
+    .btn {
+      font: inherit; cursor: pointer; border: none; border-radius: 8px; padding: 10px 20px;
+      font-weight: 600; font-size: 13px; transition: opacity 0.15s ease; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px;
     }
-    .eyebrow { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-    header h1 {
-      font-family: "Instrument Serif", serif; font-weight: 400;
-      font-size: clamp(26px, 3.4vw, 36px); line-height: 1.1; margin-top: 2px;
-    }
-    header p.sub { color: var(--muted); font-size: 14px; margin-top: 6px; max-width: 46ch; }
+    .btn:hover { opacity: 0.86; }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--navy); border: 1px solid #d8cfba; }
+    .btn-terracotta { background: var(--terracotta); color: #fff; }
 
-    button, .btn {
-      font: inherit; cursor: pointer; border: none; border-radius: 12px;
-      padding: 10px 20px; font-weight: 600; font-size: 14px; transition: opacity 0.15s ease, transform 0.15s ease;
-    }
-    button:hover, .btn:hover { opacity: 0.9; }
-    .btn-primary { background: var(--gradient); color: #1b1304; }
-    .btn-ghost {
-      background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      backdrop-filter: blur(6px);
-    }
+    #loadError { background: var(--cream); border-radius: var(--radius); padding: 24px 26px; }
+    #linkError { color: #a3402b; font-size: 14px; }
 
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: clamp(18px, 3vw, 28px); box-shadow: var(--shadow); backdrop-filter: blur(14px);
-    }
-    .card h2 {
-      font-family: "Instrument Serif", serif; font-weight: 400; font-size: 21px; margin-bottom: 4px;
-    }
-    .card .card-sub { color: var(--muted); font-size: 13.5px; margin-bottom: 16px; }
-    .muted { color: var(--muted); font-size: 14px; }
+    /* CARD PRIMITIVES — matches the poster's borderless bento language */
+    .card { border-radius: var(--radius); padding: 22px 26px; position: relative; overflow: hidden; }
+    .card-cream { background: var(--cream); color: var(--navy); }
+    .card-navy { background: var(--navy); color: #fff; }
+    .card-sand { background: var(--sand); color: var(--navy); }
+    .card-sky { background: var(--sky); color: var(--navy); }
+    .card-olive { background: var(--olive); color: #fff; }
+    .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
+    .badge { width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }
+    .badge-navy { background: var(--navy); color: #fff; }
+    .badge-light { background: rgba(255,255,255,0.22); color: #fff; }
+    .badge-gold { background: var(--ochre); color: var(--navy); }
+    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.1; margin-bottom: 4px; }
+    .card-sub { font-size: 12px; line-height: 1.45; opacity: 0.78; margin-bottom: 14px; }
 
-    #boardImageWrap {
-      border-radius: 14px; overflow-x: auto; -webkit-overflow-scrolling: touch;
-      border: 1px solid var(--border); background: #0b0f24; min-height: 160px;
-    }
-    /* The board is a dense 1456x819 infographic — fine print and illustration linework at that
-       density goes illegible if CSS ever shrinks it below ~760px wide (which width:100% alone
-       would do on any phone/narrow viewport). min-width clamps it to a legible floor; the wrapper's
-       overflow-x:auto turns anything narrower than that into a horizontal scroll/pinch-zoom instead
-       of a silently-crushed image. */
-    #boardImage { display: block; width: 100%; min-width: 760px; height: auto; }
+    /* VISION BOARD */
+    #boardImageWrap { border-radius: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #e6ddc9; min-height: 140px; }
+    #boardImage { display: block; width: 100%; min-width: 760px; height: auto; border-radius: 8px; }
     .board-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-
-    .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    @media (max-width: 720px) { .grid-two { grid-template-columns: 1fr; } }
-
-    .reco-item, .practice-item { padding: 13px 0; border-top: 1px solid var(--border); }
-    .reco-item:first-child, .practice-item:first-child { border-top: none; padding-top: 0; }
-    .reco-item a { color: var(--accent); font-weight: 600; text-decoration: none; }
-    .reco-item p { margin-top: 3px; }
-    .practice-item { display: flex; align-items: flex-start; gap: 12px; }
-    .practice-item input[type="checkbox"] {
-      margin-top: 3px; width: 17px; height: 17px; accent-color: var(--accent);
-    }
-
-    .agent-card { position: relative; overflow: hidden; }
-    .agent-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-    .agent-avatar {
-      width: 38px; height: 38px; border-radius: 50%; background: var(--gradient);
-      display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;
-    }
-    #chatLog { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; margin: 16px 0; }
-    .msg { padding: 11px 15px; border-radius: 14px; max-width: 82%; font-size: 14.5px; line-height: 1.55; }
-    .msg.user { align-self: flex-end; background: var(--accent-soft); color: var(--text); }
-    .msg.hero { align-self: flex-start; background: rgba(255,255,255,0.05); border: 1px solid var(--border); }
-    #chatForm { display: flex; gap: 10px; }
-    #chatInput {
-      flex: 1; padding: 11px 15px; border-radius: 12px; border: 1px solid var(--border);
-      background: rgba(255,255,255,0.04); color: var(--text); font: inherit;
-    }
-    #chatInput::placeholder { color: var(--muted); }
-    #chatInput:focus { outline: 1px solid var(--accent); }
-
-    #linkError { color: #f0a7b4; }
-    .skeleton { height: 220px; border-radius: 14px; background: linear-gradient(90deg, rgba(255,255,255,0.04), rgba(255,255,255,0.09), rgba(255,255,255,0.04)); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
+    .skeleton { height: 240px; border-radius: 8px; background: linear-gradient(90deg, #e6ddc9, #f2ead8, #e6ddc9); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* BENTO GRID — coachCard and the right-hand stack are two independent grid items; cards
+       inside the stack are plain flex children, so hiding any one of them (no ritual/recs/etc.)
+       just closes the gap instead of leaving stray empty grid tracks/spans behind. */
+    .bento { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: start; }
+    .bento-stack { display: flex; flex-direction: column; gap: 14px; }
+    #coachCard { display: flex; flex-direction: column; min-height: 420px; }
+    #iamCard { display: flex; flex-direction: column; justify-content: space-between; }
+    @media (max-width: 860px) {
+      .bento { grid-template-columns: 1fr; }
+      #coachCard { min-height: 320px; }
+    }
+
+    /* RECOMMENDATIONS / PRACTICE LISTS */
+    .reco-item, .practice-item { padding: 10px 0; border-top: 1px solid rgba(27,38,66,0.1); }
+    .reco-item:first-child, .practice-item:first-child { border-top: none; padding-top: 0; }
+    .reco-item a { color: var(--terracotta); font-weight: 700; font-size: 13px; text-decoration: none; }
+    .reco-item p { margin-top: 3px; font-size: 12px; opacity: 0.8; }
+    .practice-item { display: flex; align-items: flex-start; gap: 10px; }
+    .practice-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--terracotta); }
+    .practice-item strong { font-size: 13px; }
+    .practice-item .muted { font-size: 11.5px; opacity: 0.75; }
+    .ritual-line { font-size: 11px; opacity: 0.82; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(27,38,66,0.1); }
+    .ritual-line strong { letter-spacing: 0.06em; text-transform: uppercase; font-size: 9px; }
+    .empty-note { font-size: 12px; opacity: 0.65; }
+
+    /* VOICE COACH / DEBRIEF */
+    .coach-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .coach-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--ochre); color: var(--navy); display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; font-weight: 700; }
+    #chatLog { flex: 1; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; margin: 10px 0; min-height: 160px; }
+    .msg { padding: 9px 13px; border-radius: 10px; max-width: 86%; font-size: 13px; line-height: 1.5; }
+    .msg.user { align-self: flex-end; background: rgba(226,165,56,0.22); color: #fff; }
+    .msg.hero { align-self: flex-start; background: rgba(255,255,255,0.08); }
+    .voice-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .btn-voice { background: var(--ochre); color: var(--navy); }
+    .btn-voice.is-live { background: #d9473a; color: #fff; }
+    .voice-status { font-size: 11px; color: rgba(255,255,255,0.65); }
+    .voice-status.is-live { color: var(--ochre); font-weight: 600; }
+    #chatForm { display: flex; gap: 8px; }
+    #chatInput { flex: 1; padding: 10px 13px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.06); color: #fff; font: inherit; font-size: 13px; }
+    #chatInput::placeholder { color: rgba(255,255,255,0.5); }
+    #chatInput:focus { outline: 1px solid var(--ochre); }
+
+    /* I AM / MANTRA */
+    .iam-label { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--terracotta); text-transform: uppercase; margin-bottom: 8px; }
+    .iam-list p { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--navy); margin-bottom: 5px; }
+    .mantra-row { display: flex; gap: 16px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+    .mantra-box { background: var(--navy); color: #fff; border-radius: 7px; padding: 10px 16px; flex: 1; min-width: 220px; }
+    .mantra-box-label { font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: var(--ochre); text-transform: uppercase; margin-bottom: 3px; }
+    .mantra-box-text { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <div class="identity">
-        <div class="avatar" id="avatarInitial">·</div>
-        <div>
-          <p class="eyebrow">Manifest 2027</p>
-          <h1 id="greeting">Your Dashboard</h1>
-          <p class="sub" id="subGreeting">Your 2027 vision, recommendations, and daily practice — in one place.</p>
-        </div>
+    <header class="topbar">
+      <div>
+        <div class="brand-eyebrow" id="brandEyebrow">YOUR DASHBOARD · A YEAR DESIGNED ON PURPOSE</div>
+        <div class="brand-title">MANIFEST <em>2027</em></div>
       </div>
-      <button class="btn-ghost" id="logoutBtn">Log out</button>
+      <button class="btn btn-ghost" id="logoutBtn">Log out</button>
     </header>
 
-    <div id="loadError" class="card" hidden>
+    <div id="loadError" hidden>
       <p id="linkError">Your dashboard link has expired or is invalid. Please check your email for the latest one, or start a new reflection.</p>
     </div>
 
-    <main id="content" hidden style="display:flex; flex-direction:column; gap:20px;">
-      <section class="card" id="boardSection">
-        <h2>Your 2027 Vision Board</h2>
+    <main id="content" hidden style="display:flex; flex-direction:column; gap:16px;">
+      <section class="card card-cream" id="boardSection">
+        <div class="eyebrow"><span class="badge badge-navy">01</span><span>VISION BOARD</span></div>
+        <h2 class="card-title">Your 2027 Vision Board</h2>
         <p class="card-sub" id="boardStatus">Loading your board…</p>
         <div id="boardImageWrap" hidden>
           <img id="boardImage" alt="Your 2027 vision board" />
         </div>
         <div class="skeleton" id="boardSkeleton"></div>
         <div class="board-actions">
-          <a class="btn btn-ghost" id="boardFullSize" href="#" target="_blank" rel="noopener" hidden>View full size</a>
-          <a class="btn btn-ghost" id="boardLink" href="#" target="_blank" rel="noopener" hidden>Open in Miro</a>
+          <a class="btn btn-navy" id="boardLink" href="#" target="_blank" rel="noopener" hidden>Open in Miro</a>
+          <a class="btn btn-terracotta" id="boardDownload" href="#" download="manifest-2027-vision-board.png" hidden>Download</a>
         </div>
       </section>
 
-      <div class="grid-two">
-        <section class="card" id="recoSection" hidden>
-          <h2>Recommendations</h2>
-          <p class="card-sub">Resources matched to where you are right now.</p>
-          <div id="recoList"></div>
-        </section>
-
-        <section class="card" id="practiceSection" hidden>
-          <h2>Daily Practice</h2>
-          <p class="card-sub">Small, repeatable steps toward your 2027 self.</p>
-          <div id="practiceList"></div>
-        </section>
-      </div>
-
-      <section class="card agent-card">
-        <div class="agent-head">
-          <div class="agent-avatar">✦</div>
-          <div>
-            <h2 style="margin-bottom:0;">Hero, your personal agent</h2>
-            <p class="card-sub" style="margin-bottom:0;">Hero remembers your reflection call and knows your whole vision board — ask anything about it.</p>
+      <div class="bento">
+        <section class="card card-navy" id="coachCard">
+          <div class="coach-head">
+            <div class="coach-avatar">✦</div>
+            <div>
+              <div class="eyebrow" style="margin-bottom:2px;"><span class="badge badge-gold">02</span><span>VOICE COACH</span></div>
+              <h2 class="card-title" style="font-size:17px; color:#fff;">Debrief with Hero</h2>
+            </div>
           </div>
+          <p class="card-sub" style="color:rgba(255,255,255,0.78);">Hero remembers your reflection call and knows your whole board — ask anything about it, by voice or by text.</p>
+          <div class="voice-row">
+            <button class="btn btn-voice" id="voiceToggleBtn" type="button">🎙 Start voice debrief</button>
+            <span id="voiceStatus" class="voice-status"></span>
+          </div>
+          <div id="chatLog"></div>
+          <form id="chatForm">
+            <input id="chatInput" type="text" placeholder="Ask Hero about your board…" maxlength="2000" autocomplete="off" />
+            <button class="btn btn-terracotta" type="submit">Send</button>
+          </form>
+        </section>
+
+        <div class="bento-stack">
+          <section class="card card-sand" id="practiceCard" hidden>
+            <div class="eyebrow"><span class="badge badge-navy">03</span><span>DAILY PRACTICE</span></div>
+            <h2 class="card-title">Non-Negotiables</h2>
+            <p class="card-sub">Small, repeatable steps toward your 2027 self.</p>
+            <div id="practiceList"></div>
+            <div class="ritual-line" id="ritualLine" hidden><strong>Ritual</strong><br /><span id="ritualText"></span></div>
+          </section>
+
+          <section class="card card-sky" id="recoCard" hidden>
+            <div class="eyebrow"><span class="badge badge-navy">04</span><span>RECOMMENDATIONS</span></div>
+            <h2 class="card-title">Matched to You</h2>
+            <p class="card-sub">Resources matched to where you are right now.</p>
+            <div id="recoList"></div>
+          </section>
+
+          <aside class="card card-cream" id="iamCard">
+            <div>
+              <div class="iam-label">I AM · I HAVE · I GIVE</div>
+              <div class="iam-list" id="iamList"></div>
+            </div>
+            <div class="mantra-row">
+              <div class="mantra-box">
+                <div class="mantra-box-label">MANTRA</div>
+                <div class="mantra-box-text" id="mantraText">Steady, honest progress.</div>
+              </div>
+            </div>
+          </aside>
         </div>
-        <div id="chatLog"></div>
-        <form id="chatForm">
-          <input id="chatInput" type="text" placeholder="Ask Hero about your board…" maxlength="2000" autocomplete="off" />
-          <button class="btn btn-primary" type="submit">Send</button>
-        </form>
-      </section>
+      </div>
     </main>
   </div>
 
@@ -228,16 +248,14 @@
       boardData = data.board_data || {};
       document.getElementById("content").hidden = false;
 
-      const name = data.user_name || "";
-      document.getElementById("greeting").textContent = name ? `Hi, ${name}` : "Your Dashboard";
-      document.getElementById("avatarInitial").textContent = name ? name.trim()[0].toUpperCase() : "✦";
-      document.getElementById("subGreeting").textContent = name
-        ? `${name}, here is your 2027 vision, recommendations, and daily practice — in one place.`
-        : "Your 2027 vision, recommendations, and daily practice — in one place.";
+      const name = (data.user_name || "").trim();
+      document.getElementById("brandEyebrow").textContent = name
+        ? `${name.toUpperCase()} · A YEAR DESIGNED ON PURPOSE`
+        : "YOUR DASHBOARD · A YEAR DESIGNED ON PURPOSE";
 
       const boardStatus = document.getElementById("boardStatus");
       const boardLink = document.getElementById("boardLink");
-      const boardFullSize = document.getElementById("boardFullSize");
+      const boardDownload = document.getElementById("boardDownload");
       const boardImageWrap = document.getElementById("boardImageWrap");
       const boardImage = document.getElementById("boardImage");
       const boardSkeleton = document.getElementById("boardSkeleton");
@@ -254,8 +272,8 @@
           boardStatus.textContent = "Your board is still being prepared — check back soon.";
         };
         boardImage.src = boardImageUrl;
-        boardFullSize.href = boardImageUrl;
-        boardFullSize.hidden = false;
+        boardDownload.href = boardImageUrl;
+        boardDownload.hidden = false;
         if (boardData.board_url) {
           boardLink.href = boardData.board_url;
           boardLink.hidden = false;
@@ -266,8 +284,9 @@
       }
 
       const recommendations = boardData.recommendations || [];
+      const recoCard = document.getElementById("recoCard");
       if (recommendations.length) {
-        document.getElementById("recoSection").hidden = false;
+        recoCard.hidden = false;
         const recoList = document.getElementById("recoList");
         recoList.innerHTML = "";
         for (const item of recommendations) {
@@ -276,14 +295,18 @@
           const title = item.title || "Resource";
           const url = item.url || "#";
           const why = item.why_it_fits || "";
-          div.innerHTML = `<a href="${url}" target="_blank" rel="noopener">${title}</a><p class="muted">${why}</p>`;
+          div.innerHTML = `<a href="${url}" target="_blank" rel="noopener">${title}</a><p>${why}</p>`;
           recoList.appendChild(div);
         }
       }
 
       const practice = data.daily_practice || [];
+      const practiceCard = document.getElementById("practiceCard");
+      const ritualText = ((boardData.editorial || {}).ritual || "").trim();
+      if (practice.length || ritualText) {
+        practiceCard.hidden = false;
+      }
       if (practice.length) {
-        document.getElementById("practiceSection").hidden = false;
         const practiceList = document.getElementById("practiceList");
         practiceList.innerHTML = "";
         for (const item of practice) {
@@ -297,7 +320,22 @@
           });
           practiceList.appendChild(div);
         }
+      } else if (ritualText) {
+        document.getElementById("practiceList").innerHTML = '<p class="empty-note">Your daily practice is still being prepared.</p>';
       }
+      if (ritualText) {
+        document.getElementById("ritualLine").hidden = false;
+        document.getElementById("ritualText").textContent = ritualText;
+      }
+
+      // I AM / MANTRA — built from the user's own affirmation + ritual, same defaults the vision
+      // board poster itself falls back to when a field is blank, never any other user's wording.
+      const affirmation = (boardData.affirmation || "I build steady, honest progress every day.").trim();
+      const iamList = document.getElementById("iamList");
+      iamList.innerHTML = `<p>${affirmation}</p>`;
+      const mantraSource = ritualText || affirmation;
+      document.getElementById("mantraText").textContent =
+        mantraSource.length > 48 ? mantraSource.slice(0, 45).trim() + "…" : mantraSource;
 
       if (!chatLog.children.length) {
         addMessage("hero", name
@@ -336,8 +374,209 @@
     });
 
     document.getElementById("logoutBtn").addEventListener("click", async () => {
+      if (voiceActive) stopVoice();
       try { await fetch("/api/dashboard/logout", { method: "POST" }); } catch {}
       window.location.href = "/";
+    });
+
+    // --- Voice debrief: minimal client for /ws/dashboard-voice. Same wire protocol as the
+    // onboarding call (16kHz PCM mic frames out, 24kHz PCM frames in, JSON control messages) but
+    // without that page's call-timing/reconnect/barge-in-metrics machinery — a short on-demand
+    // debrief doesn't need it.
+    const voiceToggleBtn = document.getElementById("voiceToggleBtn");
+    const voiceStatus = document.getElementById("voiceStatus");
+    let voiceWs = null;
+    let voiceActive = false;
+    let captureCtx = null, captureNode = null, micStream = null;
+    let playCtx = null, playerNode = null;
+    let heroTurnText = "", userTurnText = "";
+
+    function setVoiceStatus(text, live) {
+      voiceStatus.textContent = text;
+      voiceStatus.classList.toggle("is-live", Boolean(live));
+    }
+
+    async function initPlayback() {
+      playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      const code = `
+        class PcmPlayer extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._ring = new Float32Array(24000 * 20);
+            this._r = 0; this._w = 0; this._count = 0;
+            this.port.onmessage = (e) => {
+              if (e.data.type === "clear") { this._r = 0; this._w = 0; this._count = 0; return; }
+              const arr = e.data.samples;
+              for (let i = 0; i < arr.length; i++) {
+                if (this._count < this._ring.length) {
+                  this._ring[this._w] = arr[i];
+                  this._w = (this._w + 1) % this._ring.length;
+                  this._count++;
+                }
+              }
+            };
+          }
+          process(inputs, outputs) {
+            const out = outputs[0][0];
+            for (let i = 0; i < out.length; i++) {
+              if (this._count > 0) {
+                out[i] = this._ring[this._r];
+                this._r = (this._r + 1) % this._ring.length;
+                this._count--;
+              } else {
+                out[i] = 0;
+              }
+            }
+            return true;
+          }
+        }
+        registerProcessor("pcm-player", PcmPlayer);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await playCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      playerNode = new AudioWorkletNode(playCtx, "pcm-player");
+      playerNode.connect(playCtx.destination);
+    }
+
+    function playPcm24k(buffer) {
+      if (!playerNode) return;
+      const evenLen = buffer.byteLength - (buffer.byteLength % 2);
+      if (evenLen <= 0) return;
+      const pcm16 = new Int16Array(buffer, 0, evenLen / 2);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / 32768.0;
+      playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
+    }
+
+    function clearPlayback() {
+      if (playerNode) playerNode.port.postMessage({ type: "clear" });
+    }
+
+    async function startMic() {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      captureCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = captureCtx.createMediaStreamSource(micStream);
+      const code = `
+        class PcmProcessor extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._buf = new Int16Array(1024); this._idx = 0;
+            this._ratio = sampleRate / 16000; this._acc = 0; this._accCount = 0; this._phase = 0;
+          }
+          _push(s) {
+            const c = Math.max(-1, Math.min(1, s));
+            this._buf[this._idx++] = c < 0 ? c * 0x8000 : c * 0x7FFF;
+            if (this._idx >= this._buf.length) {
+              this.port.postMessage({ buffer: this._buf.buffer }, [this._buf.buffer]);
+              this._buf = new Int16Array(1024); this._idx = 0;
+            }
+          }
+          process(inputs) {
+            const input = inputs[0];
+            if (input && input[0]) {
+              const f32 = input[0];
+              for (let i = 0; i < f32.length; i++) {
+                this._acc += f32[i]; this._accCount++; this._phase += 1;
+                if (this._phase >= this._ratio) {
+                  this._push(this._acc / this._accCount);
+                  this._acc = 0; this._accCount = 0; this._phase -= this._ratio;
+                }
+              }
+            }
+            return true;
+          }
+        }
+        registerProcessor("pcm-processor", PcmProcessor);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await captureCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      captureNode = new AudioWorkletNode(captureCtx, "pcm-processor");
+      captureNode.port.onmessage = (e) => {
+        if (voiceWs && voiceWs.readyState === WebSocket.OPEN) voiceWs.send(e.data.buffer);
+      };
+      const sink = captureCtx.createGain();
+      sink.gain.value = 0;
+      source.connect(captureNode);
+      captureNode.connect(sink);
+      sink.connect(captureCtx.destination);
+    }
+
+    function stopVoice() {
+      voiceActive = false;
+      voiceToggleBtn.textContent = "🎙 Start voice debrief";
+      voiceToggleBtn.classList.remove("is-live");
+      setVoiceStatus("");
+      if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+        try { voiceWs.send(JSON.stringify({ type: "end" })); } catch {}
+      }
+      if (voiceWs) { voiceWs.close(); voiceWs = null; }
+      if (captureNode) { captureNode.disconnect(); captureNode = null; }
+      if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+      if (captureCtx) { captureCtx.close().catch(() => {}); captureCtx = null; }
+      if (playCtx) { playCtx.close().catch(() => {}); playCtx = null; playerNode = null; }
+    }
+
+    async function startVoice() {
+      try {
+        await initPlayback();
+        await startMic();
+      } catch (err) {
+        setVoiceStatus("Microphone access is needed for voice.", false);
+        stopVoice();
+        return;
+      }
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      voiceWs = new WebSocket(`${proto}//${location.host}/ws/dashboard-voice`);
+      voiceWs.binaryType = "arraybuffer";
+      voiceActive = true;
+      voiceToggleBtn.textContent = "⏹ End voice debrief";
+      voiceToggleBtn.classList.add("is-live");
+      setVoiceStatus("Connecting…", false);
+
+      voiceWs.onopen = () => {
+        voiceWs.send(JSON.stringify({ type: "config", voice: "Aoede" }));
+      };
+      voiceWs.onmessage = (event) => {
+        if (typeof event.data !== "string") {
+          playPcm24k(event.data);
+          return;
+        }
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        if (msg.type === "ready") {
+          setVoiceStatus("Hero is listening…", true);
+        } else if (msg.type === "interrupted") {
+          clearPlayback();
+        } else if (msg.type === "transcript") {
+          if (msg.role === "user") {
+            userTurnText += msg.text;
+          } else {
+            if (!heroTurnText) addMessage("hero", "");
+            heroTurnText += msg.text;
+            chatLog.lastChild.textContent = heroTurnText;
+          }
+        } else if (msg.type === "turn_complete") {
+          if (userTurnText.trim()) addMessage("user", userTurnText.trim());
+          userTurnText = ""; heroTurnText = "";
+        } else if (msg.type === "error") {
+          setVoiceStatus(msg.message || "Voice error.", false);
+        }
+      };
+      voiceWs.onclose = () => {
+        if (voiceActive) stopVoice();
+      };
+      voiceWs.onerror = () => {
+        setVoiceStatus("Voice connection lost.", false);
+      };
+    }
+
+    voiceToggleBtn.addEventListener("click", () => {
+      if (voiceActive) stopVoice();
+      else startVoice();
     });
 
     loadDashboard();

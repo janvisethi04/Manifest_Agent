@@ -44,7 +44,7 @@ from conversation_context import (
 )
 from recommendations import recommend
 import dashboard_auth
-from dashboard import router as dashboard_router
+from dashboard import router as dashboard_router, _board_data_for
 from journey import COOKIE, browser_profile, require_browser_profile, router as journey_router
 from dashboard_capture import capture, capture_enabled, valid_email
 import board_jobs
@@ -1526,3 +1526,181 @@ async def voice_ws(websocket: WebSocket):
                 )
             except Exception as exc:
                 logger.warning("Failed to save session memory: %s", exc)
+
+
+def build_dashboard_voice_config(profile: dict, board_data: dict, voice_name: str = "Aoede") -> types.LiveConnectConfig:
+    """Same debrief instruction the text chat (dashboard.py's /api/dashboard/chat) already builds
+    via build_context_parts(debrief=True), just wired for audio output instead of a single text
+    reply — so the voice and text debrief always agree on what Hero knows about the user's board."""
+    instruction_parts = build_context_parts(
+        user_name=profile.get("user_name"),
+        questionnaire=profile.get("questionnaire"),
+        board_data=board_data,
+        debrief=True,
+    )
+    return types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        system_instruction=types.Content(parts=[types.Part(text=part) for part in instruction_parts]),
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice_name))
+        ),
+        realtime_input_config=types.RealtimeInputConfig(
+            activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
+            automatic_activity_detection=types.AutomaticActivityDetection(silence_duration_ms=1200),
+        ),
+        input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+    )
+
+
+@app.websocket("/ws/dashboard-voice")
+async def dashboard_voice_ws(websocket: WebSocket):
+    """A deliberately minimal voice bridge for the dashboard's Hero debrief card — same Gemini
+    Live engine and audio wire protocol (16kHz PCM in / 24kHz PCM out, JSON control frames) as
+    /ws/voice, but scoped to dashboard_auth's own cookie (never journey's onboarding cookie —
+    the two auth schemes are intentionally separate, see dashboard.py's module docstring) and
+    without any of onboarding's call-timing/check-in/resume machinery, which a short on-demand
+    debrief doesn't need."""
+    client_ip = websocket.client.host if websocket.client else "unknown"
+    if _ws_rate_limited(client_ip):
+        await websocket.close(code=1013)
+        return
+
+    origin = websocket.headers.get("origin")
+    if origin is not None and not browser_origin_allowed(origin, websocket.headers.get("host", "")):
+        await websocket.close(code=1008)
+        return
+
+    token = websocket.cookies.get(dashboard_auth.COOKIE)
+    profile_id = dashboard_auth.accept_dashboard_token(token, consume=False) if token else None
+    if not profile_id:
+        await websocket.close(code=1008)
+        return
+
+    if not GEMINI_API_KEY:
+        await websocket.accept()
+        await websocket.send_json({"type": "error", "message": "Voice is temporarily unavailable."})
+        await websocket.close()
+        return
+
+    profile = await asyncio.to_thread(load_user_memory, profile_id)
+    board_data = await asyncio.to_thread(_board_data_for, profile_id)
+    if not board_data:
+        await websocket.accept()
+        await websocket.send_json({"type": "error", "message": "Your board isn't ready yet."})
+        await websocket.close()
+        return
+
+    await websocket.accept()
+
+    voice_name = "Aoede"
+    try:
+        init_raw = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
+        init_msg = json.loads(init_raw)
+        if isinstance(init_msg, dict) and init_msg.get("type") == "config" and isinstance(init_msg.get("voice"), str):
+            voice_name = init_msg["voice"]
+    except (asyncio.TimeoutError, WebSocketDisconnect, ValueError):
+        pass
+
+    client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
+    config = build_dashboard_voice_config(profile, board_data, voice_name=voice_name)
+    incoming: asyncio.Queue = asyncio.Queue(maxsize=200)
+
+    try:
+        async with asyncio.timeout(VOICE_CONNECT_TIMEOUT_SECONDS):
+            ctx, session, active_model = await open_live_session(client, config)
+    except Exception as exc:
+        logger.warning("Dashboard voice connect failed: %s", type(exc).__name__)
+        try:
+            await websocket.send_json({"type": "error", "message": "Hero couldn't join right now. Please try again."})
+        finally:
+            await websocket.close()
+        return
+
+    await websocket.send_json({"type": "ready", "model": active_model, "voice": voice_name})
+    await session.send_client_content(
+        turns=types.Content(role="user", parts=[types.Part(
+            text="This is a short voice debrief about the user's already-generated vision board, not a "
+                 "fresh onboarding call. Greet them by name in one short, warm sentence and ask what "
+                 "they'd like to talk through about their board."
+        )]),
+        turn_complete=True,
+    )
+
+    async def read_browser():
+        while True:
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                return
+            audio = message.get("bytes")
+            if audio:
+                if len(audio) <= 64000 and len(audio) % 2 == 0 and not incoming.full():
+                    incoming.put_nowait(audio)
+                continue
+            text = message.get("text")
+            if not text or len(text) > 16000:
+                continue
+            try:
+                data = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(data, dict):
+                continue
+            if data.get("type") == "end":
+                return
+            if data.get("type") == "audio_stream_end":
+                await incoming.put(MIC_STREAM_END)
+
+    async def browser_to_gemini():
+        while True:
+            message = await incoming.get()
+            if isinstance(message, bytes):
+                await session.send_realtime_input(audio=types.Blob(data=message, mime_type="audio/pcm;rate=16000"))
+            elif message is MIC_STREAM_END:
+                await session.send_realtime_input(audio_stream_end=True)
+
+    async def gemini_to_browser():
+        async for response in session.receive():
+            server_content = getattr(response, "server_content", None)
+            if not server_content:
+                continue
+            if getattr(server_content, "interrupted", False):
+                await websocket.send_json({"type": "interrupted"})
+            output_tx = getattr(server_content, "output_transcription", None)
+            if output_tx and getattr(output_tx, "text", None):
+                await websocket.send_json({"type": "transcript", "role": "hero", "text": output_tx.text})
+            input_tx = getattr(server_content, "input_transcription", None)
+            if input_tx and getattr(input_tx, "text", None):
+                await websocket.send_json({"type": "transcript", "role": "user", "text": input_tx.text})
+            model_turn = getattr(server_content, "model_turn", None)
+            if model_turn and getattr(model_turn, "parts", None):
+                for part in model_turn.parts:
+                    inline_data = getattr(part, "inline_data", None)
+                    if inline_data and getattr(inline_data, "data", None):
+                        await websocket.send_bytes(inline_data.data)
+            if getattr(server_content, "turn_complete", False):
+                await websocket.send_json({"type": "turn_complete"})
+
+    tasks = {asyncio.create_task(read_browser()), asyncio.create_task(browser_to_gemini()),
+             asyncio.create_task(gemini_to_browser())}
+    try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        for task in done:
+            if task.exception() and not isinstance(task.exception(), (WebSocketDisconnect, ConnectionClosed)):
+                logger.warning("Dashboard voice session ended: %s", type(task.exception()).__name__)
+    finally:
+        try:
+            await ctx.__aexit__(None, None, None)
+        except Exception:
+            pass
+        try:
+            await websocket.close()
+        except Exception:
+            pass
+        try:
+            await client.aio.aclose()
+        except Exception:
+            pass

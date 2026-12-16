@@ -463,12 +463,14 @@ def _studio_svg(txt: str) -> str:
     idx = 0
     for row in (42, 80, 118):
         for col in (334, 373, 412):
-            fill = "#e5a93b" if idx in lit else "rgba(255,255,255,0.22)"
+            # Fully opaque fills (not a translucent white overlay) so the building reads clearly
+            # against light card backgrounds too, not just the original navy-only reference card.
+            fill = "#e5a93b" if idx in lit else "#6b748a"
             cells.append(f'<rect x="{col}" y="{row}" width="18" height="22" fill="{fill}" />')
             idx += 1
     return (
         '<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">'
-        '<rect x="315" y="25" width="135" height="160" fill="rgba(255,255,255,0.08)" />'
+        '<rect x="315" y="25" width="135" height="160" fill="#1b2642" />'
         + "".join(cells) + "</svg>"
     )
 
@@ -690,6 +692,50 @@ def _pick_fullbleed_svg(heading: str, content: str, used_themes: Optional[set] =
     return _ABSTRACT_SVGS[start]
 
 
+# Asymmetric 5-column x 2-row placements for the bottom-left bento area (the 6th column is the
+# fixed-width I-AM/mantra aside rendered separately, so together these five + that one reproduce
+# the reference board's 6-column asymmetric grid). Keyed by how many bottom cards actually exist
+# (1-5, per the dynamic_sections contract of up to 5 cards after the two top-row slots are taken);
+# each entry covers every column/row cell exactly once so no gap is ever left empty, with earlier
+# cards getting the tall/wide "anchor" slots (mirroring the reference's health/career treatment)
+# and later cards folding into shared wide bands rather than being dropped.
+_BOTTOM_BENTO_PLACEMENTS: Dict[int, List[str]] = {
+    1: ["grid-column: 1 / span 5; grid-row: 1 / span 2;"],
+    2: [
+        "grid-column: 1 / span 2; grid-row: 1 / span 2;",
+        "grid-column: 3 / span 3; grid-row: 1 / span 2;",
+    ],
+    3: [
+        "grid-column: 1 / span 1; grid-row: 1 / span 2;",
+        "grid-column: 2 / span 4; grid-row: 1;",
+        "grid-column: 2 / span 4; grid-row: 2;",
+    ],
+    4: [
+        "grid-column: 1 / span 1; grid-row: 1 / span 2;",
+        "grid-column: 2 / span 1; grid-row: 1;",
+        "grid-column: 2 / span 1; grid-row: 2;",
+        "grid-column: 3 / span 3; grid-row: 1 / span 2;",
+    ],
+    5: [
+        "grid-column: 1 / span 1; grid-row: 1 / span 2;",
+        "grid-column: 2 / span 1; grid-row: 1;",
+        "grid-column: 2 / span 1; grid-row: 2;",
+        "grid-column: 3 / span 3; grid-row: 1;",
+        "grid-column: 3 / span 3; grid-row: 2;",
+    ],
+}
+
+
+def _bottom_bento_placement(count: int, position: int) -> str:
+    """Inline grid-column/grid-row CSS for the `position`-th (0-based) of `count` bottom cards.
+    Falls back to plain auto-placement for the 6+ case, which shouldn't occur per the
+    dynamic_sections contract but is kept non-fatal rather than raising."""
+    template = _BOTTOM_BENTO_PLACEMENTS.get(count)
+    if template is None or position >= len(template):
+        return ""
+    return template[position]
+
+
 def _build_html(board_data: Dict[str, Any]) -> str:
     user_name = (board_data.get("user_name") or "Your").strip()
     character_name = (board_data.get("character_name") or "Grounded Builder").strip()
@@ -710,13 +756,13 @@ def _build_html(board_data: Dict[str, Any]) -> str:
 
     used_themes: set = set()
 
-    def _card_html(idx: int, sec: Dict[str, Any], extra_cls: str = "") -> str:
+    def _card_html(idx: int, sec: Dict[str, Any], extra_cls: str = "", grid_style: str = "") -> str:
         bg, fg, bcls = themes[idx % len(themes)]
         head = escape(str(sec.get("heading") or "Vision"))
         body = escape(str(sec.get("content") or ""))
         svg = _pick_fullbleed_svg(head, body, used_themes)
         return (
-            f'<article class="card {extra_cls}" style="background:{bg};color:{fg};">'
+            f'<article class="card {extra_cls}" style="background:{bg};color:{fg};{grid_style}">'
             f'<div class="card-pad">'
             f'<div class="eyebrow"><span class="badge {bcls}">0{idx+1}</span><span>{head.upper()}</span></div>'
             f'<h2 class="serif-title card-head">{head}</h2>'
@@ -736,7 +782,10 @@ def _build_html(board_data: Dict[str, Any]) -> str:
             bottom_sections.append({"heading": "Daily Ritual", "content": ritual_text})
         if grounding_text:
             bottom_sections.append({"heading": "Grounded In", "content": grounding_text})
-    bottom_cards = "".join(_card_html(i, sec) for i, sec in enumerate(bottom_sections, start=2))
+    bottom_cards = "".join(
+        _card_html(i, sec, grid_style=_bottom_bento_placement(len(bottom_sections), pos))
+        for pos, (i, sec) in enumerate(enumerate(bottom_sections, start=2))
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -749,7 +798,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .board-wrapper {{ width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; }}
   .top-row {{ display: grid; grid-template-columns: 1fr 1.04fr 1fr; gap: 10px; height: 345px; }}
   .bottom-row {{ display: grid; grid-template-columns: 1fr 275px; gap: 10px; flex: 1; min-height: 0; }}
-  .bento-left {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; height: 100%; }}
+  .bento-left {{ display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 1fr 1fr; gap: 10px; height: 100%; }}
   .card {{ border-radius: 10px; position: relative; overflow: hidden; display: flex; flex-direction: column; }}
   .card-pad {{ padding: 18px 20px; position: relative; z-index: 2; }}
   .eyebrow {{ display: flex; align-items: center; gap: 8px; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }}
