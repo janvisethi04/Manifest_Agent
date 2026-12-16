@@ -826,6 +826,11 @@ def _pick_fullbleed_svg(
         used_themes = set()
     txt = f"{heading} {content}".lower()
 
+    if any(k in txt for k in ("guitar", "acoustic", "ukulele", "chord")):
+        return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax meet"><path d="M 0 165 Q 180 140 360 165 L 360 200 L 0 200 Z" fill="#8b9670" opacity="0.35"/><g transform="translate(135, 35) rotate(-25 45 70)"><ellipse cx="45" cy="95" rx="32" ry="38" fill="#a84e2b"/><ellipse cx="45" cy="58" rx="22" ry="26" fill="#a84e2b"/><circle cx="45" cy="78" r="10" fill="#1b2642"/><rect x="40" y="2" width="10" height="52" rx="3" fill="#1b2642"/><rect x="37" y="0" width="16" height="10" rx="2" fill="#e2a538"/></g></svg>'
+    if any(k in txt for k in ("camera", "photograph", "photo", "lens", "street")):
+        return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax meet"><path d="M 0 165 Q 180 140 360 165 L 360 200 L 0 200 Z" fill="#7d8ca3" opacity="0.35"/><rect x="115" y="72" width="130" height="84" rx="12" fill="#1b2642"/><rect x="148" y="56" width="44" height="18" rx="5" fill="#1b2642"/><circle cx="180" cy="114" r="28" fill="#faf6ee"/><circle cx="180" cy="114" r="19" fill="#a84e2b"/><circle cx="180" cy="114" r="9" fill="#1b2642"/><circle cx="226" cy="88" r="5" fill="#e2a538"/></svg>'
+
     if any(k in txt for k in ("brace", "smile", "teeth", "dental", "aligner")):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax meet"><circle cx="180" cy="110" r="68" fill="#e2a538" opacity="0.25"/><path d="M 115 105 Q 180 165 245 105" fill="none" stroke="#1b2642" stroke-width="10" stroke-linecap="round"/><path d="M 135 120 L 145 120 M 160 128 L 170 128 M 190 128 L 200 128 M 215 120 L 225 120" stroke="#a84e2b" stroke-width="6" stroke-linecap="round"/><circle cx="265" cy="55" r="5" fill="#a84e2b"/><circle cx="95" cy="65" r="4" fill="#5b684b"/></svg>'
     if any(k in txt for k in ("gym", "dumbbell", "strength", "lift", "workout")):
