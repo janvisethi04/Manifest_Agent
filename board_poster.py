@@ -939,7 +939,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     )
 
     def _bottom_panel(idx: int, bg: str, fg: str, head: str, body: str, theme_name: str, svg_builder) -> str:
-        svg = _pick_fixed_svg(theme_name, svg_builder, f"{head} {body}".lower(), used_themes, bg)
+        svg = _pick_fullbleed_svg(head, body) if (idx == 0 and "go deeper" not in head.lower()) else _pick_fixed_svg(theme_name, svg_builder, f"{head} {body}".lower(), used_themes, bg)
         bcls = "badge-navy" if fg != "#ffffff" else "badge-light"
         if idx == 3:
             # Affirmations panel: each iam_line is its own stacked italic line (not one paragraph),
