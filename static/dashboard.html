@@ -11,24 +11,23 @@
     @font-face { font-family: 'Inter'; src: url('/static/fonts/Inter-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 
     :root {
-      /* DARK-LUXURY GOLDEN-HOUR PALETTE — everything that used to be a light cream/sand/sky card
-         is now the same deep frosted-glass panel; variety between cards comes from badge/accent
-         color, not from background hue, which is what keeps this reading as one coherent
-         "sanctuary" aesthetic instead of a bright multicolor bento. */
-      --bg-1: #27202f;
-      --bg-2: #3a2e40;
-      --ink: #faf6ee;
-      --muted: rgba(250,246,238,0.68);
-      --card-bg: rgba(49,41,56,0.8);
-      --card-border: rgba(226,165,56,0.3);
-      --navy: #faf6ee;
-      --terracotta: #e7975a;
+      /* DARK SANCTUARY BACKGROUND + LIGHT EDITORIAL CARDS — the page chrome (background, margins,
+         floating quotes) stays deep and moody; the cards themselves float on top as bright,
+         crisp, light cream/sand/sky/olive panels (same editorial palette as the vision-board
+         poster), so content stays maximally readable while the surrounding page still reads as a
+         dark manifestation sanctuary. */
+      --bg-1: #1c1620;
+      --bg-2: #2b2130;
+      --ink: #1e2433;
+      --muted: #5c606b;
+      --navy: #1b2642;
+      --terracotta: #b8562e;
       --ochre: #e2a538;
       --olive: #5b684b;
       --sky: #d9e4ea;
       --sand: #f3e7cf;
       --cream: #faf6ee;
-      --radius: 14px;
+      --radius: 10px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     [hidden] { display: none !important; }
@@ -113,53 +112,52 @@
     .wrap { position: relative; z-index: 1; }
     .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 
-    /* HEADER */
+    /* HEADER — bright cream panel floating on the dark page, like every other card. */
     header.topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      background: var(--card-bg); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-      border: 1px solid var(--card-border); border-radius: var(--radius); padding: 18px 26px; flex-wrap: wrap;
-      box-shadow: 0 16px 50px -30px rgba(0,0,0,0.7);
+      background: var(--cream); border-radius: var(--radius); padding: 18px 26px; flex-wrap: wrap;
+      box-shadow: 0 16px 50px -26px rgba(0,0,0,0.6);
     }
     .brand-eyebrow { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; }
-    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; color: var(--ink); margin-top: 3px; }
-    .brand-title em { font-style: italic; color: var(--ochre); font-weight: 500; }
+    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; color: var(--navy); margin-top: 3px; }
+    .brand-title em { font-style: italic; color: var(--terracotta); font-weight: 500; }
     .btn {
       font: inherit; cursor: pointer; border: none; border-radius: 8px; padding: 10px 20px;
-      font-weight: 600; font-size: 13px; transition: opacity 0.15s ease, transform 0.15s ease; text-decoration: none;
+      font-weight: 600; font-size: 13px; transition: opacity 0.15s ease; text-decoration: none;
       display: inline-flex; align-items: center; gap: 6px;
     }
     .btn:hover { opacity: 0.86; }
-    .btn-navy { background: rgba(226,165,56,0.14); color: var(--ochre); border: 1px solid rgba(226,165,56,0.4); }
-    .btn-ghost { background: transparent; color: var(--ink); border: 1px solid rgba(250,246,238,0.22); }
-    .btn-terracotta { background: linear-gradient(135deg, var(--ochre), var(--terracotta)); color: #1a1218; font-weight: 700; }
+    .btn-navy { background: var(--navy); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--navy); border: 1px solid #d8cfba; }
+    .btn-terracotta { background: var(--terracotta); color: #fff; }
 
-    #loadError { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 24px 26px; backdrop-filter: blur(18px); }
-    #linkError { color: #f0a98a; font-size: 14px; }
+    #loadError { background: var(--cream); border-radius: var(--radius); padding: 24px 26px; }
+    #linkError { color: #a3402b; font-size: 14px; }
 
-    /* CARD PRIMITIVES — uniform dark frosted glass; the old card-cream/card-navy/card-sand/card-sky/
-       card-olive class names are kept (the JS/markup still assigns them) but all resolve to the same
-       glass treatment now, so the whole dashboard reads as one cohesive sanctuary surface. */
+    /* CARD PRIMITIVES — bright editorial-poster palette, each card a distinct flat color, floating
+       (soft shadow, no border needed) on the dark page background behind them. */
     .card {
       border-radius: var(--radius); padding: 22px 26px; position: relative; overflow: hidden;
-      background: var(--card-bg); color: var(--ink);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-      box-shadow: 0 20px 60px -30px rgba(0,0,0,0.75), 0 0 40px -28px rgba(226,165,56,0.35);
+      box-shadow: 0 18px 50px -26px rgba(0,0,0,0.65);
     }
-    .card-cream, .card-navy, .card-sand, .card-sky, .card-olive { background: var(--card-bg); color: var(--ink); }
-    .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; color: var(--muted); }
+    .card-cream { background: var(--cream); color: var(--navy); }
+    .card-navy { background: var(--navy); color: #fff; }
+    .card-sand { background: var(--sand); color: var(--navy); }
+    .card-sky { background: var(--sky); color: var(--navy); }
+    .card-olive { background: var(--olive); color: #fff; }
+    .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
     .badge { width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }
-    .badge-navy, .badge-light, .badge-gold { background: rgba(226,165,56,0.16); color: var(--ochre); border: 1px solid rgba(226,165,56,0.4); }
-    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.1; margin-bottom: 4px; color: var(--ink); }
-    .card-sub { font-size: 12px; line-height: 1.45; opacity: 0.72; margin-bottom: 14px; }
+    .badge-navy { background: var(--navy); color: #fff; }
+    .badge-light { background: rgba(255,255,255,0.22); color: #fff; }
+    .badge-gold { background: var(--ochre); color: var(--navy); }
+    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.1; margin-bottom: 4px; }
+    .card-sub { font-size: 12px; line-height: 1.45; opacity: 0.78; margin-bottom: 14px; }
 
-    /* VISION BOARD — the poster image itself is still rendered on its own light cream background
-       (board_poster.py), so its wrap keeps a soft light frame rather than going fully dark, which
-       would otherwise clash with the poster's own editorial palette. */
-    #boardImageWrap { border-radius: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #ece2cc; min-height: 140px; border: 1px solid var(--card-border); }
+    /* VISION BOARD */
+    #boardImageWrap { border-radius: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #e6ddc9; min-height: 140px; }
     #boardImage { display: block; width: 100%; min-width: 760px; height: auto; border-radius: 8px; }
     .board-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-    .skeleton { height: 240px; border-radius: 8px; background: linear-gradient(90deg, #211c28, #2c2535, #211c28); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
+    .skeleton { height: 240px; border-radius: 8px; background: linear-gradient(90deg, #e6ddc9, #f2ead8, #e6ddc9); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
     /* BENTO GRID — coachCard and the right-hand stack are two independent grid items; cards
@@ -180,17 +178,17 @@
     }
 
     /* RECOMMENDATIONS / PRACTICE LISTS */
-    .reco-item, .practice-item { padding: 10px 0; border-top: 1px solid rgba(250,246,238,0.1); }
+    .reco-item, .practice-item { padding: 10px 0; border-top: 1px solid rgba(27,38,66,0.1); }
     .reco-item:first-child, .practice-item:first-child { border-top: none; padding-top: 0; }
-    .reco-item a { color: var(--ochre); font-weight: 700; font-size: 13px; text-decoration: none; }
-    .reco-item p { margin-top: 3px; font-size: 12px; opacity: 0.75; }
+    .reco-item a { color: var(--terracotta); font-weight: 700; font-size: 13px; text-decoration: none; }
+    .reco-item p { margin-top: 3px; font-size: 12px; opacity: 0.8; }
     .practice-item { display: flex; align-items: flex-start; gap: 10px; }
-    .practice-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ochre); }
+    .practice-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--terracotta); }
     .practice-item strong { font-size: 13px; }
-    .practice-item .muted { font-size: 11.5px; opacity: 0.7; }
-    .ritual-line { font-size: 11px; opacity: 0.78; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(250,246,238,0.1); }
+    .practice-item .muted { font-size: 11.5px; opacity: 0.75; }
+    .ritual-line { font-size: 11px; opacity: 0.82; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(27,38,66,0.1); }
     .ritual-line strong { letter-spacing: 0.06em; text-transform: uppercase; font-size: 9px; }
-    .empty-note { font-size: 12px; opacity: 0.6; }
+    .empty-note { font-size: 12px; opacity: 0.65; }
 
     /* VOICE COACH / DEBRIEF */
     #coachCard { box-shadow: 0 0 0 1px rgba(226,165,56,0.2), 0 20px 70px -28px rgba(226,165,56,0.4), 0 20px 60px -30px rgba(0,0,0,0.75); }
@@ -239,16 +237,16 @@
     /* PRACTICE — grouped by kind, each with a small icon chip matching the manifestation theme */
     .practice-item .icon {
       width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center;
-      justify-content: center; font-size: 13px; background: rgba(226,165,56,0.12);
+      justify-content: center; font-size: 13px; background: rgba(27,38,66,0.08);
     }
 
     /* I AM / MANTRA */
-    .iam-label { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--ochre); text-transform: uppercase; margin-bottom: 8px; }
-    .iam-list p { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--ink); margin-bottom: 5px; }
+    .iam-label { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--terracotta); text-transform: uppercase; margin-bottom: 8px; }
+    .iam-list p { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--navy); margin-bottom: 5px; }
     .mantra-row { display: flex; gap: 16px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
-    .mantra-box { background: rgba(226,165,56,0.14); border: 1px solid rgba(226,165,56,0.35); color: var(--ink); border-radius: 7px; padding: 10px 16px; flex: 1; min-width: 220px; }
+    .mantra-box { background: var(--navy); color: #fff; border-radius: 7px; padding: 10px 16px; flex: 1; min-width: 220px; }
     .mantra-box-label { font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: var(--ochre); text-transform: uppercase; margin-bottom: 3px; }
-    .mantra-box-text { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 600; color: var(--ochre); }
+    .mantra-box-text { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 600; }
   </style>
 </head>
 <body>

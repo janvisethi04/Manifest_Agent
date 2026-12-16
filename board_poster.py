@@ -455,159 +455,185 @@ def _content_variant(txt: str, modulo: int) -> int:
     return zlib.crc32(txt.encode("utf-8")) % modulo
 
 
-def _studio_svg(txt: str) -> str:
+_LIGHT_CARD_BGS = {"#d9e4ea", "#f3e7cf", "#ebe2d0", "#e2a538"}
+_DARK_CARD_BGS = {"#1b2642", "#a84e2b", "#5b684b"}
+
+
+def _ink(card_bg: Optional[str]) -> tuple[str, str, str]:
+    """(primary, highlight, secondary) illustration ink colors guaranteed to read clearly against
+    `card_bg` — every SVG builder below uses these instead of a hardcoded palette, so the same
+    illustration never goes low-contrast-on-same-hue (e.g. a navy building on a navy card) or
+    renders in faint translucent white that only worked on the original dark reference card.
+    Light cards (sky/sand/cream/gold) get solid dark/rich ink; dark cards (navy/terracotta/olive)
+    get solid bright gold/cream ink plus a deliberately *different-hue* dark secondary so shapes
+    never blend into their own card's background."""
+    if card_bg in _DARK_CARD_BGS:
+        secondary = {"#1b2642": "#7d351b", "#a84e2b": "#233154", "#5b684b": "#233154"}.get(card_bg, "#233154")
+        return "#e5a93b", "#faf6ee", secondary
+    return "#1b2642", "#a84e2b", "#5b684b"
+
+
+def _studio_svg(txt: str, card_bg: Optional[str] = None) -> str:
     # Standard 240x180 viewBox (same aspect ratio as every other theme builder and as the .svg-bg
     # container itself) — the previous version used a much wider 480x185 viewBox with the building
     # pushed to its right edge, so xMidYMid-slice centered-cropping into the container's near-square
     # aspect cut away most of the building, leaving only a narrow 1-column sliver of windows visible
     # ("the sparse 2-square look"). Matching the container's own aspect ratio here means the whole
     # building (with its full 3x3 window grid) renders in-frame every time, like every other theme.
+    primary, highlight, secondary = _ink(card_bg)
     lit = {(i + _content_variant(txt, 9)) % 9 for i in (0, 3, 4, 7)}
     cells = []
     idx = 0
     for row in (30, 62, 94):
         for col in (156, 180, 204):
             # Fully opaque fills (not a translucent white overlay) so the building reads clearly
-            # against light card backgrounds too, not just the original navy-only reference card.
-            fill = "#e5a93b" if idx in lit else "#6b748a"
+            # against every card background, never just the original navy-only reference card.
+            fill = highlight if idx in lit else secondary
             cells.append(f'<rect x="{col}" y="{row}" width="16" height="22" fill="{fill}" />')
             idx += 1
     return (
         '<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">'
-        '<rect x="145" y="14" width="80" height="156" fill="#1b2642" />'
+        f'<rect x="145" y="14" width="80" height="156" fill="{primary}" />'
         + "".join(cells) + "</svg>"
     )
 
 
-def _contribution_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <rect x="145" y="118" width="76" height="40" rx="2" fill="rgba(255,255,255,0.14)" />
-      <rect x="180" y="158" width="6" height="22" fill="rgba(255,255,255,0.14)" />
-      <line x1="158" y1="132" x2="206" y2="132" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
-      <line x1="158" y1="142" x2="195" y2="142" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
-      <line x1="158" y1="152" x2="200" y2="152" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+def _contribution_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <rect x="145" y="118" width="76" height="40" rx="2" fill="{secondary}" />
+      <rect x="180" y="158" width="6" height="22" fill="{secondary}" />
+      <line x1="158" y1="132" x2="206" y2="132" stroke="{highlight}" stroke-width="2" />
+      <line x1="158" y1="142" x2="195" y2="142" stroke="{highlight}" stroke-width="2" />
+      <line x1="158" y1="152" x2="200" y2="152" stroke="{highlight}" stroke-width="2" />
     </svg>"""
 
 
-def _fitness_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 380" preserveAspectRatio="xMidYMid slice">
-      <circle cx="178" cy="242" r="24" fill="#e5a93b" />
-      <path d="M 0 310 Q 130 280 240 325" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
-      <path d="M 0 332 Q 130 302 240 347" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
-      <path d="M 0 354 Q 130 324 240 369" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
-      <circle cx="128" cy="238" r="7" fill="#fff" />
-      <path d="M 126 247 L 118 272 L 100 292 M 118 272 L 136 286 L 130 304 M 123 254 L 106 262 M 123 254 L 140 250" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+def _fitness_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 380" preserveAspectRatio="xMidYMid slice">
+      <circle cx="178" cy="242" r="24" fill="{primary}" />
+      <path d="M 0 310 Q 130 280 240 325" fill="none" stroke="{secondary}" stroke-width="1.5" />
+      <path d="M 0 332 Q 130 302 240 347" fill="none" stroke="{secondary}" stroke-width="1.5" />
+      <path d="M 0 354 Q 130 324 240 369" fill="none" stroke="{secondary}" stroke-width="1.5" />
+      <circle cx="128" cy="238" r="7" fill="{highlight}" />
+      <path d="M 126 247 L 118 272 L 100 292 M 118 272 L 136 286 L 130 304 M 123 254 L 106 262 M 123 254 L 140 250" fill="none" stroke="{highlight}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
     </svg>"""
 
 
-def _torii_svg(txt: str) -> str:
-    # Cream/gold, not the reference's red-on-red torii — our CARD_PALETTE cycles independently of
-    # theme, so a card about Kyoto can land on a terracotta/orange background too, and a same-hue
-    # gate would disappear against it. Cream+gold reads against every card color this board uses.
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <circle cx="132" cy="70" r="2.2" fill="#e5a93b" />
-      <circle cx="175" cy="60" r="2.5" fill="#f3e7cf" />
-      <circle cx="195" cy="78" r="2" fill="#e5a93b" />
-      <path d="M 122 102 L 218 102 L 214 110 L 126 110 Z" fill="#fbf6ed" />
-      <rect x="132" y="118" width="76" height="6" fill="#fbf6ed" />
-      <rect x="142" y="108" width="8" height="72" fill="#fbf6ed" />
-      <rect x="190" y="108" width="8" height="72" fill="#fbf6ed" />
+def _torii_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <circle cx="132" cy="70" r="2.2" fill="{highlight}" />
+      <circle cx="175" cy="60" r="2.5" fill="{secondary}" />
+      <circle cx="195" cy="78" r="2" fill="{highlight}" />
+      <path d="M 122 102 L 218 102 L 214 110 L 126 110 Z" fill="{primary}" />
+      <rect x="132" y="118" width="76" height="6" fill="{primary}" />
+      <rect x="142" y="108" width="8" height="72" fill="{primary}" />
+      <rect x="190" y="108" width="8" height="72" fill="{primary}" />
     </svg>"""
 
 
-def _travel_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
-      <circle cx="345" cy="128" r="27" fill="#f3d285" />
-      <path d="M 240 60 Q 320 82 405 62" fill="none" stroke="#4d5e7a" stroke-width="1.5" />
-      <rect x="260" y="65" width="12" height="14" fill="#3a6ea5" transform="rotate(6 260 65)" />
-      <rect x="278" y="69" width="12" height="14" fill="#f8f4ec" transform="rotate(4 278 69)" />
-      <rect x="296" y="72" width="12" height="14" fill="#c94c38" transform="rotate(2 296 72)" />
-      <rect x="314" y="73" width="12" height="14" fill="#4f7752" />
-      <rect x="332" y="72" width="12" height="14" fill="#e5a93b" transform="rotate(-2 332 72)" />
-      <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="#7d8ca3" />
-      <polygon points="95,185 78,207 95,202 108,210" fill="#eef3f6" />
-      <polygon points="255,165 235,189 253,184 272,191" fill="#eef3f6" />
-      <polygon points="0,320 60,240 165,270 295,205 410,275 460,245 460,360 0,360" fill="#4d5e7a" />
-      <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="#26324d" />
-      <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="#d8c5a8" stroke-width="11" stroke-linecap="round" />
-      <rect x="190" y="302" width="16" height="9" rx="2" fill="#c94c38" transform="rotate(-18 190 302)" />
+def _travel_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
+      <circle cx="345" cy="128" r="27" fill="{highlight}" />
+      <path d="M 240 60 Q 320 82 405 62" fill="none" stroke="{secondary}" stroke-width="1.5" />
+      <rect x="260" y="65" width="12" height="14" fill="{primary}" transform="rotate(6 260 65)" />
+      <rect x="278" y="69" width="12" height="14" fill="{highlight}" transform="rotate(4 278 69)" />
+      <rect x="296" y="72" width="12" height="14" fill="{secondary}" transform="rotate(2 296 72)" />
+      <rect x="314" y="73" width="12" height="14" fill="{primary}" />
+      <rect x="332" y="72" width="12" height="14" fill="{highlight}" transform="rotate(-2 332 72)" />
+      <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="{secondary}" />
+      <polygon points="95,185 78,207 95,202 108,210" fill="{highlight}" />
+      <polygon points="255,165 235,189 253,184 272,191" fill="{highlight}" />
+      <polygon points="0,320 60,240 165,270 295,205 410,275 460,245 460,360 0,360" fill="{primary}" />
+      <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="{secondary}" />
+      <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="{highlight}" stroke-width="11" stroke-linecap="round" />
+      <rect x="190" y="302" width="16" height="9" rx="2" fill="{primary}" transform="rotate(-18 190 302)" />
     </svg>"""
 
 
-def _wealth_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <rect x="155" y="138" width="15" height="28" rx="2" fill="#1b2642" />
-      <rect x="176" y="118" width="15" height="48" rx="2" fill="#1b2642" />
-      <rect x="197" y="92" width="15" height="74" rx="2" fill="#1b2642" />
+def _wealth_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <rect x="155" y="138" width="15" height="28" rx="2" fill="{secondary}" />
+      <rect x="176" y="118" width="15" height="48" rx="2" fill="{primary}" />
+      <rect x="197" y="92" width="15" height="74" rx="2" fill="{highlight}" />
     </svg>"""
 
 
-def _music_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+def _music_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
       <g transform="rotate(-18 190 95)">
-        <rect x="135" y="88" width="110" height="7" rx="3.5" fill="#8b5a2b" />
-        <circle cx="165" cy="91.5" r="1.5" fill="#ebe2d0" />
-        <circle cx="176" cy="91.5" r="1.5" fill="#ebe2d0" />
-        <circle cx="187" cy="91.5" r="1.5" fill="#ebe2d0" />
-        <circle cx="198" cy="91.5" r="1.5" fill="#ebe2d0" />
+        <rect x="135" y="88" width="110" height="7" rx="3.5" fill="{primary}" />
+        <circle cx="165" cy="91.5" r="1.5" fill="{highlight}" />
+        <circle cx="176" cy="91.5" r="1.5" fill="{highlight}" />
+        <circle cx="187" cy="91.5" r="1.5" fill="{highlight}" />
+        <circle cx="198" cy="91.5" r="1.5" fill="{highlight}" />
       </g>
-      <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
-      <rect x="164" y="142" width="42" height="9" rx="1.5" fill="#5b684b" />
-      <rect x="158" y="132" width="44" height="9" rx="1.5" fill="#a84e2b" />
+      <rect x="160" y="152" width="46" height="9" rx="1.5" fill="{primary}" />
+      <rect x="164" y="142" width="42" height="9" rx="1.5" fill="{secondary}" />
+      <rect x="158" y="132" width="44" height="9" rx="1.5" fill="{highlight}" />
     </svg>"""
 
 
-def _books_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <rect x="160" y="152" width="46" height="9" rx="1.5" fill="#1b2642" />
-      <rect x="164" y="142" width="42" height="9" rx="1.5" fill="#5b684b" />
-      <rect x="158" y="132" width="44" height="9" rx="1.5" fill="#a84e2b" />
+def _books_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <rect x="160" y="152" width="46" height="9" rx="1.5" fill="{primary}" />
+      <rect x="164" y="142" width="42" height="9" rx="1.5" fill="{secondary}" />
+      <rect x="158" y="132" width="44" height="9" rx="1.5" fill="{highlight}" />
     </svg>"""
 
 
-def _mind_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <path d="M 192 52 A 22 22 0 1 0 218 82 A 17 17 0 1 1 192 52 Z" fill="#f3e7cf" />
-      <circle cx="162" cy="52" r="1.5" fill="#e5a93b" />
-      <circle cx="218" cy="48" r="1.2" fill="#e5a93b" />
-      <circle cx="170" cy="112" r="1.5" fill="rgba(255,255,255,0.5)" />
+def _mind_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
+      <path d="M 192 52 A 22 22 0 1 0 218 82 A 17 17 0 1 1 192 52 Z" fill="{primary}" />
+      <circle cx="162" cy="52" r="1.5" fill="{highlight}" />
+      <circle cx="218" cy="48" r="1.2" fill="{highlight}" />
+      <circle cx="170" cy="112" r="1.5" fill="{secondary}" />
     </svg>"""
 
 
-def _farm_svg(txt: str) -> str:
-    return """<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
-      <circle cx="95" cy="135" r="36" fill="#e5a93b" />
-      <polygon points="0,245 75,180 155,215 245,165 340,210 430,175 460,195 460,360 0,360" fill="#d29b68" />
-      <polygon points="0,260 110,205 210,245 310,195 460,245 460,360 0,360" fill="#b56e43" />
-      <polygon points="0,275 460,255 460,360 0,360" fill="#7f8c66" />
-      <polygon points="0,310 460,285 460,360 0,360" fill="#697652" />
-      <line x1="150" y1="270" x2="40" y2="360" stroke="#96a37c" stroke-width="1.5" />
-      <line x1="210" y1="268" x2="150" y2="360" stroke="#96a37c" stroke-width="1.5" />
-      <line x1="270" y1="265" x2="265" y2="360" stroke="#96a37c" stroke-width="1.5" />
-      <line x1="330" y1="262" x2="380" y2="360" stroke="#96a37c" stroke-width="1.5" />
-      <rect x="332" y="232" width="28" height="19" fill="#1b2642" />
-      <polygon points="328,232 346,219 364,232" fill="#a84e2b" />
+def _farm_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
+      <circle cx="95" cy="135" r="36" fill="{highlight}" />
+      <polygon points="0,245 75,180 155,215 245,165 340,210 430,175 460,195 460,360 0,360" fill="{secondary}" />
+      <polygon points="0,260 110,205 210,245 310,195 460,245 460,360 0,360" fill="{primary}" />
+      <polygon points="0,275 460,255 460,360 0,360" fill="{secondary}" />
+      <polygon points="0,310 460,285 460,360 0,360" fill="{primary}" />
+      <line x1="150" y1="270" x2="40" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="210" y1="268" x2="150" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="270" y1="265" x2="265" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="330" y1="262" x2="380" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <rect x="332" y="232" width="28" height="19" fill="{secondary}" />
+      <polygon points="328,232 346,219 364,232" fill="{highlight}" />
     </svg>"""
 
 
-def _family_svg(txt: str) -> str:
+def _family_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
     # A kite in the sky when the card itself is about shared unhurried time (weekends, Sundays,
     # date nights) — a subtle variant of the same family illustration, not a whole separate theme.
     kite = (
-        '<polygon points="190,42 204,58 190,78 176,58" fill="#e5a93b" />'
-        '<line x1="190" y1="78" x2="178" y2="128" stroke="#8b9670" stroke-width="1" />'
+        f'<polygon points="190,42 204,58 190,78 176,58" fill="{highlight}" />'
+        f'<line x1="190" y1="78" x2="178" y2="128" stroke="{secondary}" stroke-width="1" />'
         if _kw_match(txt, "sunday\\w*", "weekend\\w*", "date night\\w*", "kite", "unhurried")
         else ""
     )
     return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="#8b9670" />
+      <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="{secondary}" />
       {kite}
-      <circle cx="145" cy="115" r="4.5" fill="#1b2642" />
-      <rect x="141" y="121" width="8" height="22" rx="4" fill="#1b2642" />
-      <circle cx="160" cy="124" r="3.5" fill="#1b2642" />
-      <rect x="157" y="129" width="6" height="14" rx="3" fill="#1b2642" />
-      <circle cx="174" cy="115" r="4.5" fill="#1b2642" />
-      <rect x="170" y="121" width="8" height="22" rx="4" fill="#1b2642" />
+      <circle cx="145" cy="115" r="4.5" fill="{primary}" />
+      <rect x="141" y="121" width="8" height="22" rx="4" fill="{primary}" />
+      <circle cx="160" cy="124" r="3.5" fill="{primary}" />
+      <rect x="157" y="129" width="6" height="14" rx="3" fill="{primary}" />
+      <circle cx="174" cy="115" r="4.5" fill="{primary}" />
+      <rect x="170" y="121" width="8" height="22" rx="4" fill="{primary}" />
     </svg>"""
 
 
@@ -615,27 +641,33 @@ def _family_svg(txt: str) -> str:
 # when a card's own real theme match(es) are all already taken by other cards on the same board —
 # see _pick_fullbleed_svg. Picking from here (rather than reassigning some OTHER card's unrelated
 # content theme, e.g. a studio card showing a runner) keeps every illustration thematically honest.
-_ABSTRACT_SVGS = (
-    """<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
-      <circle cx="48" cy="72" r="32" fill="rgba(255,255,255,0.14)" />
-      <circle cx="106" cy="48" r="24" fill="rgba(255,255,255,0.10)" />
-      <circle cx="154" cy="82" r="20" fill="#e5a93b" />
-      <path d="M0 112 Q100 94 200 112 V120 H0 Z" fill="rgba(255,255,255,0.10)" />
-    </svg>""",
-    """<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
-      <circle cx="40" cy="30" r="2" fill="#e5a93b" />
-      <circle cx="70" cy="50" r="1.4" fill="rgba(255,255,255,0.4)" />
-      <circle cx="100" cy="25" r="1.8" fill="rgba(255,255,255,0.3)" />
-      <circle cx="140" cy="45" r="2.2" fill="#e5a93b" />
-      <circle cx="170" cy="20" r="1.5" fill="rgba(255,255,255,0.4)" />
-      <path d="M0 108 Q60 88 120 106 T200 100" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
-    </svg>""",
-    """<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
-      <path d="M0 70 Q100 50 200 70 V120 H0 Z" fill="rgba(255,255,255,0.08)" />
-      <path d="M0 90 Q100 74 200 90 V120 H0 Z" fill="rgba(255,255,255,0.12)" />
-      <circle cx="164" cy="34" r="16" fill="#e5a93b" />
-    </svg>""",
-)
+def _abstract_svg(variant: int, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    variants = (
+        f"""<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
+          <circle cx="48" cy="72" r="32" fill="{secondary}" />
+          <circle cx="106" cy="48" r="24" fill="{primary}" />
+          <circle cx="154" cy="82" r="20" fill="{highlight}" />
+          <path d="M0 112 Q100 94 200 112 V120 H0 Z" fill="{primary}" />
+        </svg>""",
+        f"""<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
+          <circle cx="40" cy="30" r="2" fill="{highlight}" />
+          <circle cx="70" cy="50" r="1.4" fill="{secondary}" />
+          <circle cx="100" cy="25" r="1.8" fill="{primary}" />
+          <circle cx="140" cy="45" r="2.2" fill="{highlight}" />
+          <circle cx="170" cy="20" r="1.5" fill="{secondary}" />
+          <path d="M0 108 Q60 88 120 106 T200 100" fill="none" stroke="{primary}" stroke-width="1.5" />
+        </svg>""",
+        f"""<svg class="svg-bg" viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice">
+          <path d="M0 70 Q100 50 200 70 V120 H0 Z" fill="{secondary}" />
+          <path d="M0 90 Q100 74 200 90 V120 H0 Z" fill="{primary}" />
+          <circle cx="164" cy="34" r="16" fill="{highlight}" />
+        </svg>""",
+    )
+    return variants[variant % len(variants)]
+
+
+_ABSTRACT_SVG_COUNT = 3
 
 # (theme_name, keyword-args-for-_kw_match, svg_builder) in priority order. Studio is checked before
 # contribution (unlike the previous linear version) so a card like "Leading My Design Studio...
@@ -666,13 +698,16 @@ _THEME_REGISTRY: Tuple[Tuple[str, Tuple[str, ...], Any], ...] = (
 )
 
 
-def _pick_fullbleed_svg(heading: str, content: str, used_themes: Optional[set] = None) -> str:
+def _pick_fullbleed_svg(
+    heading: str, content: str, used_themes: Optional[set] = None, card_bg: Optional[str] = None,
+) -> str:
     """used_themes is a set the caller shares across every card on ONE board — each call adds its
     own chosen theme name to it, so no two cards on the same board ever render the same SVG. A
     card's own keyword matches (in priority order) are tried first; only once every theme that
     card actually matches is already taken does it fall back to a neutral abstract illustration
     (never to some OTHER unrelated theme just because it happens to be unused — that would surface
-    as e.g. a design-studio card showing a runner)."""
+    as e.g. a design-studio card showing a runner). card_bg is forwarded to the chosen builder so
+    its ink colors (see _ink) always contrast against this specific card's background."""
     if used_themes is None:
         used_themes = set()
     txt = f"{heading} {content}".lower()
@@ -681,19 +716,19 @@ def _pick_fullbleed_svg(heading: str, content: str, used_themes: Optional[set] =
     chosen = next((name for name in matched if name not in used_themes), None)
     if chosen is not None:
         used_themes.add(chosen)
-        return builders[chosen](txt)
+        return builders[chosen](txt, card_bg)
     # Every theme this card actually matches (if any) is taken — fall back to a neutral variant,
     # itself deduped the same way so 3+ collisions each still get a distinct look.
-    n = len(_ABSTRACT_SVGS)
+    n = _ABSTRACT_SVG_COUNT
     start = _content_variant(txt, n)
     for i in range(n):
         name = f"abstract-{(start + i) % n}"
         if name not in used_themes:
             used_themes.add(name)
-            return _ABSTRACT_SVGS[(start + i) % n]
+            return _abstract_svg((start + i) % n, card_bg)
     # More than n+len(matched-exhausted) collisions on one board (8+ cards) — genuinely out of
     # distinct options; reuse deterministically rather than erroring.
-    return _ABSTRACT_SVGS[start]
+    return _abstract_svg(start, card_bg)
 
 
 # Asymmetric 5-column x 2-row placements for the bottom-left bento area (the 6th column is the
@@ -785,7 +820,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
         bg, fg, bcls = themes[idx % len(themes)]
         head = escape(str(sec.get("heading") or "Vision"))
         body = escape(str(sec.get("content") or ""))
-        svg = _pick_fullbleed_svg(head, body, used_themes)
+        svg = _pick_fullbleed_svg(head, body, used_themes, bg)
         return (
             f'<article class="card {extra_cls}" style="background:{bg};color:{fg};{grid_style}">'
             f'<div class="card-pad">'
@@ -798,15 +833,19 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     top_left = _card_html(0, sections[0]) if len(sections) > 0 else '<article class="card" style="background:#d9e4ea;color:#1b2642;"><div class="card-pad"><div class="eyebrow">2027 HORIZON</div><h2 class="serif-title">A Year Designed on Purpose</h2></div></article>'
     top_right = _card_html(1, sections[1]) if len(sections) > 1 else '<article class="card" style="background:#f3e7cf;color:#1b2642;"><div class="card-pad"><div class="eyebrow">NEXT STEP</div><h2 class="serif-title">Steady Daily Momentum</h2></div></article>'
     bottom_sections = list(sections[2:7])
-    # With 3 or fewer total sections, the bottom-left bento area is left with 0-1 cards — either an
-    # empty gap or one card stretched to fill the whole row. Pulling ritual/grounding_story in as
-    # their own cards here (they're shown again, more tersely, in the footer below — duplication is
-    # fine, it's what keeps this row visually balanced) gives it 2-3 cards instead.
-    if len(sections) <= 3:
-        if ritual_text:
-            bottom_sections.append({"heading": "Daily Ritual", "content": ritual_text})
-        if grounding_text:
-            bottom_sections.append({"heading": "Grounded In", "content": grounding_text})
+    # _BOTTOM_BENTO_PLACEMENTS[1] stretches a lone bottom card across the entire 5-column x 2-row
+    # area — fine for a genuinely singular feature, but a sparse board (few real dynamic_sections)
+    # should never be forced into that shape just because nothing else is available. Checking the
+    # actual post-slice bottom_sections count (not the pre-slice total sections count) means this
+    # keeps triggering correctly however many sections the top row happened to consume. ritual_text/
+    # grounding_text always carry a generic fallback value (see their definitions above) so this
+    # reliably reaches at least 2 cards without ever inventing a fact that wasn't already supplied.
+    if len(bottom_sections) < 2 and ritual_text:
+        bottom_sections.append({"heading": "Daily Ritual", "content": ritual_text})
+    if len(bottom_sections) < 2 and grounding_text:
+        bottom_sections.append({"heading": "Grounded In", "content": grounding_text})
+    if len(bottom_sections) < 2 and affirmation_text:
+        bottom_sections.append({"heading": "My Affirmation", "content": affirmation_text})
     bottom_cards = "".join(
         _card_html(i, sec, grid_style=_bottom_bento_placement(len(bottom_sections), pos))
         for pos, (i, sec) in enumerate(enumerate(bottom_sections, start=2))
