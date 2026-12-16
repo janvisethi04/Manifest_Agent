@@ -773,6 +773,45 @@ def _pick_abstract_svg(txt: str, used_themes: set, card_bg: Optional[str] = None
     return _abstract_svg(start, card_bg)
 
 
+
+_LUCIDE_DIR = "/root/Manifest_Agent/assets/lucide/node_modules/lucide-static/icons"
+
+def _lucide_svg(txt: str) -> str | None:
+    import os, re
+    if not os.path.isdir(_LUCIDE_DIR):
+        return None
+    words = [w for w in re.findall(r"[a-z]{3,}", txt.lower()) if w not in {"the","and","for","with","this","that","from","into","your","will","have","are","not","but","2027","2026","year","goal","want","make","build","my","our"}]
+    for w in words:
+        for cand in (w, w.rstrip("s")):
+            p = os.path.join(_LUCIDE_DIR, f"{cand}.svg")
+            if os.path.isfile(p):
+                raw = open(p, encoding="utf-8").read()
+                inner = re.sub(r"^<svg[^>]*>|</svg>$", "", raw.strip(), flags=re.I)
+                return f'<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMax meet"><g transform="translate(76, 46) scale(3.6)" stroke="#1b2642" stroke-opacity="0.75" fill="none">{inner}</g></svg>'
+    return None
+
+def _ai_generate_svg(heading: str, content: str) -> str | None:
+    import os, re, requests
+    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not key:
+        return None
+    try:
+        prompt = f"Return ONLY a valid <svg class='svg-bg' viewBox='0 0 240 180' preserveAspectRatio='xMidYMax meet'>...</svg> flat-vector illustration for: {heading} - {content}. Use warm editorial colors (#1b2642, #a84e2b, #e2a538, #5b684b, #faf6ee). No markdown."
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
+            json={"contents": [{"parts": [{"text": prompt}]}]},
+            timeout=8,
+        )
+        if r.status_code != 200:
+            return None
+        txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        txt = re.sub(r"^```[a-z]*\s*|```$", "", txt, flags=re.I).strip()
+        if txt.startswith("<svg") and txt.endswith("</svg>"):
+            return txt
+    except Exception:
+        return None
+    return None
+
 def _pick_fullbleed_svg(
     heading: str, content: str, used_themes: Optional[set] = None, card_bg: Optional[str] = None,
 ) -> str:
