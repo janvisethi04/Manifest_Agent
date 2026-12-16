@@ -796,7 +796,7 @@ def _ai_generate_svg(heading: str, content: str) -> str | None:
     if not key:
         return None
     try:
-        prompt = f"Return ONLY a valid <svg class='svg-bg' viewBox='0 0 240 180' preserveAspectRatio='xMidYMax meet'>...</svg> flat-vector illustration for: {heading} - {content}. Use warm editorial colors (#1b2642, #a84e2b, #e2a538, #5b684b, #faf6ee). No markdown."
+        prompt = f"Return ONLY a valid <svg class='svg-bg' viewBox='0 0 360 200' preserveAspectRatio='xMidYMax slice'>...</svg> mid-century flat-vector illustration for: {heading} - {content}. Include a soft bottom hill band (y=155..200) and a clean central object/scene in solid fills (#1b2642, #a84e2b, #e2a538, #5b684b, #faf6ee). No text, no markdown."
         r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
             json={"contents": [{"parts": [{"text": prompt}]}]},
@@ -964,8 +964,9 @@ def _build_html(board_data: Dict[str, Any]) -> str:
             f'</div>{svg}</article>'
         )
 
-    top_left = _card_html(0, sections[0]) if len(sections) > 0 else '<article class="card" style="background:#d9e4ea;color:#1b2642;"><div class="card-pad"><div class="eyebrow">2027 HORIZON</div><h2 class="serif-title">A Year Designed on Purpose</h2></div></article>'
-    top_right = _card_html(1, sections[1]) if len(sections) > 1 else '<article class="card" style="background:#f3e7cf;color:#1b2642;"><div class="card-pad"><div class="eyebrow">NEXT STEP</div><h2 class="serif-title">Steady Daily Momentum</h2></div></article>'
+    top_left = _card_html(0, sections[0]) if len(sections) > 0 else ""
+    top_right = _card_html(1, sections[1]) if len(sections) > 1 else ""
+    hero_span = ' style="grid-column: 1 / -1;"' if len(sections) == 0 else (' style="grid-column: 2 / 4;"' if len(sections) == 1 else "")
     # Fixed 4-panel bottom row — each panel has a permanent role/color/illustration (never
     # keyword-matched or reshuffled), populated from the next real dynamic_section when one exists,
     # falling back to the board's own ritual/CTA/editorial content rather than inventing anything.
@@ -1047,7 +1048,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   <main class="board-wrapper">
     <section class="top-row">
       {top_left}
-      <article class="card card-manifest">
+      <article class="card card-manifest"{hero_span}>
         <div>
           <div class="manifest-top-label">{escape(user_name.upper())} · A YEAR DESIGNED ON PURPOSE</div>
           <div class="manifest-word">MANIFEST</div>
