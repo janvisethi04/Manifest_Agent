@@ -825,9 +825,6 @@ def _pick_fullbleed_svg(
     if used_themes is None:
         used_themes = set()
     txt = f"{heading} {content}".lower()
-    luc = _lucide_svg(txt)
-    if luc:
-        return luc
 
     if any(k in txt for k in ("brace", "smile", "teeth", "dental", "aligner")):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax meet"><circle cx="180" cy="110" r="68" fill="#e2a538" opacity="0.25"/><path d="M 115 105 Q 180 165 245 105" fill="none" stroke="#1b2642" stroke-width="10" stroke-linecap="round"/><path d="M 135 120 L 145 120 M 160 128 L 170 128 M 190 128 L 200 128 M 215 120 L 225 120" stroke="#a84e2b" stroke-width="6" stroke-linecap="round"/><circle cx="265" cy="55" r="5" fill="#a84e2b"/><circle cx="95" cy="65" r="4" fill="#5b684b"/></svg>'
