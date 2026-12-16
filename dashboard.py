@@ -1,3 +1,5 @@
+import sqlite3
+from pathlib import Path
 """Voice Coach dashboard: a per-user page reached via the post-call email's magic link, showing
 the user's own vision board, recommendations, a daily practice checklist, and a text debrief chat
 with Hero about their own board. Separate cookie/auth from journey.py's onboarding flow — see
