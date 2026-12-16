@@ -786,6 +786,13 @@ def _pick_fullbleed_svg(
     if used_themes is None:
         used_themes = set()
     txt = f"{heading} {content}".lower()
+
+    if any(k in txt for k in ("brace", "smile", "teeth", "dental", "aligner")):
+        return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice"><circle cx="180" cy="110" r="68" fill="#e2a538" opacity="0.25"/><path d="M 115 105 Q 180 165 245 105" fill="none" stroke="#1b2642" stroke-width="10" stroke-linecap="round"/><path d="M 135 120 L 145 120 M 160 128 L 170 128 M 190 128 L 200 128 M 215 120 L 225 120" stroke="#a84e2b" stroke-width="6" stroke-linecap="round"/><circle cx="265" cy="55" r="5" fill="#a84e2b"/><circle cx="95" cy="65" r="4" fill="#5b684b"/></svg>'
+    if any(k in txt for k in ("gym", "dumbbell", "strength", "lift", "workout")):
+        return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice"><path d="M 0 155 Q 180 125 360 155 L 360 200 L 0 200 Z" fill="rgba(255,255,255,0.14)"/><rect x="125" y="108" width="110" height="12" rx="6" fill="#faf6ee"/><rect x="102" y="84" width="18" height="60" rx="5" fill="#e2a538"/><rect x="86" y="94" width="12" height="40" rx="4" fill="#faf6ee"/><rect x="240" y="84" width="18" height="60" rx="5" fill="#e2a538"/><rect x="262" y="94" width="12" height="40" rx="4" fill="#faf6ee"/></svg>'
+    if any(k in txt for k in ("communicat", "speak", "meeting", "present", "voice", "pitch")):
+        return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMid slice"><rect x="125" y="65" width="110" height="70" rx="14" fill="#1b2642"/><polygon points="155,135 140,162 178,135" fill="#1b2642"/><circle cx="155" cy="100" r="6" fill="#e2a538"/><circle cx="180" cy="100" r="6" fill="#faf6ee"/><circle cx="205" cy="100" r="6" fill="#e2a538"/></svg>'
     if any(k in txt for k in ("cafe", "coffee", "tea", "bakery", "bistro", "kitchen", "cook", "restaurant")):
         return '<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice"><path d="M 0 300 L 460 285 L 460 360 L 0 360 Z" fill="#e5d5bc" /><rect x="275" y="215" width="90" height="72" rx="14" fill="#a84e2b" /><path d="M 365 232 C 392 232, 392 268, 365 268" fill="none" stroke="#a84e2b" stroke-width="8" /><ellipse cx="320" cy="292" rx="68" ry="10" fill="#1b2642" /><path d="M 298 196 Q 290 178 302 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 320 192 Q 312 172 324 155" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 342 196 Q 334 178 346 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /></svg>'
     matched = [name for name, words, _builder in _THEME_REGISTRY if _kw_match(txt, *words)]
