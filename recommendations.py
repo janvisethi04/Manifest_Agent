@@ -1,3 +1,22 @@
+
+def _context_fallback_recs(board_data: dict, limit: int = 3) -> list[dict]:
+    blob = " ".join([
+        str(board_data.get("affirmation") or ""),
+        str(board_data.get("movie_scene") or ""),
+        " ".join(f"{s.get('heading','')} {s.get('content','')}" for s in (board_data.get("dynamic_sections") or [])),
+    ]).lower()
+    if any(k in blob for k in ("cafe", "coffee", "bakery", "bistro", "restaurant", "food")):
+        return [
+            {"title": "Setting the Table — Danny Meyer", "url": "https://www.unionsquarehospitality.com/", "why_it_fits": "Hospitality principles for building a warm, memorable neighborhood cafe."},
+            {"title": "The Mom Test — Rob Fitzpatrick", "url": "https://www.momtestbook.com/", "why_it_fits": "Validate your cafe concept and menu with real local customers."},
+            {"title": "Atomic Habits — James Clear", "url": "https://jamesclear.com/atomic-habits", "why_it_fits": "Turn your 2027 cafe dream into small, steady daily steps."},
+        ][:limit]
+    return [
+        {"title": "Start With Why — Simon Sinek", "url": "https://simonsinek.com/books/start-with-why/", "why_it_fits": "Clarify your core 2027 direction and turn uncertainty into momentum."},
+        {"title": "Atomic Habits — James Clear", "url": "https://jamesclear.com/atomic-habits", "why_it_fits": "Build small, repeatable daily rituals that compound toward your vision."},
+        {"title": "Designing Your Life — Bill Burnett", "url": "https://designingyour.life/", "why_it_fits": "Practical prototyping steps when you feel unsure where to begin."},
+    ][:limit]
+
 """Rank a reviewed catalog without fetching URLs or generating offers."""
 
 from datetime import date, timedelta, timezone, datetime

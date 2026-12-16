@@ -142,7 +142,7 @@ def dashboard_me(request: Request):
         "user_name": profile.get("user_name", ""),
         "questionnaire": profile.get("questionnaire", {}),
         "board_data": board_data,
-        "daily_practice": daily_practice(board_data),
+        "daily_practice": _merged_daily_practice(profile_id, board_data),
         "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"]} for b in _all_boards_for(profile_id)],
     }
 
@@ -168,6 +168,68 @@ def dashboard_board_image(request: Request, call_id: str | None = None):
         logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)
         raise HTTPException(503, "Your board couldn't be rendered right now.") from exc
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+
+def _practice_db():
+    db_path = Path(__file__).resolve().parent / "data" / "manifest_state.db"
+    db = sqlite3.connect(str(db_path))
+    db.execute("CREATE TABLE IF NOT EXISTS custom_practices (id TEXT PRIMARY KEY, profile_id TEXT, title TEXT, duration TEXT, created_at INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS practice_checks (profile_id TEXT, item_id TEXT, checked INTEGER, PRIMARY KEY(profile_id, item_id))")
+    db.commit()
+    return db
+
+
+def _merged_daily_practice(profile_id: str, board_data: dict) -> list[dict]:
+    items = list(daily_practice(board_data))
+    db = _practice_db()
+    try:
+        for pid, title, dur in db.execute("SELECT id, title, duration FROM custom_practices WHERE profile_id=? ORDER BY created_at ASC", (profile_id,)).fetchall():
+            items.append({"id": pid, "kind": "custom", "title": title, "detail": dur})
+        checks = dict(db.execute("SELECT item_id, checked FROM practice_checks WHERE profile_id=?", (profile_id,)).fetchall())
+    finally:
+        db.close()
+    for it in items:
+        it["checked"] = bool(checks.get(it["id"], False))
+    return items
+
+
+@router.post("/api/dashboard/practice")
+async def add_custom_practice(request: Request):
+    profile_id = require_coach_profile(request)
+    body = await request.json()
+    title = (body.get("title") or "").strip()[:140]
+    duration = (body.get("duration") or "5 min").strip()[:24]
+    if not title:
+        raise HTTPException(400, "Practice title is required.")
+    import uuid, time
+    pid = "custom_" + uuid.uuid4().hex[:10]
+    db = _practice_db()
+    try:
+        db.execute("INSERT INTO custom_practices(id, profile_id, title, duration, created_at) VALUES(?,?,?,?,?)",
+                   (pid, profile_id, title, duration, int(time.time())))
+        db.commit()
+    finally:
+        db.close()
+    return {"id": pid, "title": title, "duration": duration, "checked": False}
+
+
+@router.post("/api/dashboard/practice/toggle")
+async def toggle_practice(request: Request):
+    profile_id = require_coach_profile(request)
+    body = await request.json()
+    item_id = (body.get("id") or "").strip()
+    checked = 1 if body.get("checked") else 0
+    if not item_id:
+        raise HTTPException(400, "Practice id is required.")
+    db = _practice_db()
+    try:
+        db.execute("INSERT OR REPLACE INTO practice_checks(profile_id, item_id, checked) VALUES(?,?,?)",
+                   (profile_id, item_id, checked))
+        db.commit()
+    finally:
+        db.close()
+    return {"id": item_id, "checked": bool(checked)}
 
 
 @router.post("/api/dashboard/logout")
