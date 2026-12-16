@@ -98,6 +98,41 @@ def dashboard_page(request: Request):
     return RedirectResponse(f"/sanctuary/{slug}")
 
 
+
+def _all_boards_for(profile_id: str, call_id: str | None = None):
+    import sqlite3, json
+    from pathlib import Path
+    db_path = Path(__file__).resolve().parent / "data" / "manifest_state.db"
+    if not db_path.exists():
+        return []
+    db = sqlite3.connect(str(db_path))
+    try:
+        if call_id:
+            rows = db.execute(
+                "SELECT call_id, result FROM board_jobs WHERE profile_id=? AND call_id=? AND state='ready' ORDER BY rowid DESC",
+                (profile_id, call_id),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT call_id, result FROM board_jobs WHERE profile_id=? AND state='ready' ORDER BY rowid DESC",
+                (profile_id,),
+            ).fetchall()
+    finally:
+        db.close()
+    out = []
+    for cid, res in rows:
+        if not res:
+            continue
+        try:
+            r = json.loads(res)
+            bd = r.get("board_data") or r
+            if isinstance(bd, dict) and bd.get("generation_mode") != "privacy_hold":
+                out.append({"call_id": cid, "board_data": bd, "board_url": r.get("board_url") or bd.get("board_url") or ""})
+        except Exception:
+            pass
+    return out
+
+
 @router.get("/api/dashboard/me")
 def dashboard_me(request: Request):
     profile_id = require_coach_profile(request)
@@ -108,15 +143,17 @@ def dashboard_me(request: Request):
         "questionnaire": profile.get("questionnaire", {}),
         "board_data": board_data,
         "daily_practice": daily_practice(board_data),
+        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"]} for b in _all_boards_for(profile_id)],
     }
 
 
 @router.get("/api/dashboard/board-image")
-def dashboard_board_image(request: Request):
+def dashboard_board_image(request: Request, call_id: str | None = None):
     """Renders the same poster the Miro board uses, straight from board_data — so the dashboard
     shows the actual vision board inline instead of only linking out to Miro."""
     profile_id = require_coach_profile(request)
-    board_data = _board_data_for(profile_id)
+    matched = _all_boards_for(profile_id, call_id=call_id) if call_id else []
+    board_data = matched[0]["board_data"] if matched else _board_data_for(profile_id)
     if not board_data or board_data.get("generation_mode") == "privacy_hold":
         raise HTTPException(404, "Your board isn't ready yet.")
     (title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
