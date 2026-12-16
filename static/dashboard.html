@@ -278,6 +278,7 @@
             <h2 class="card-title">Your vision board</h2>
             <a class="card-link" id="boardLink" href="#">View full board <span>→</span></a>
           </div>
+          <select id="pastSessions" hidden style="margin:4px 0 10px;padding:6px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12.5px;color:#1b2642;"></select>
           <p class="board-sub" id="boardStatus">Loading your board…</p>
           <div id="boardImageWrap" hidden>
             <img id="boardImage" alt="Your 2027 vision board" />
@@ -336,6 +337,12 @@
             <h2 class="card-title">Recommended for you</h2>
           </div>
           <div id="recoList"></div>
+          <form id="addRecoForm" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            <input id="newRecoTitle" type="text" placeholder="Title (e.g. a book, article, video)" required style="flex:1 1 180px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <input id="newRecoUrl" type="url" placeholder="Link" required style="flex:1 1 180px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <input id="newRecoWhy" type="text" placeholder="Why it fits (optional)" style="flex:2 1 220px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <button type="submit" style="padding:8px 14px;border-radius:8px;border:none;background:#b8562e;color:#fff;font-family:Inter,sans-serif;font-size:12px;font-weight:600;cursor:pointer;">Add</button>
+          </form>
         </section>
       </div>
     </main>
@@ -453,9 +460,12 @@
         openBoardModal();
       });
 
-      if (boardData.board_url || (boardData.generation_mode && boardData.generation_mode !== "privacy_hold")) {
-        boardStatus.textContent = "Your board, built from your words.";
-        const boardImageUrl = "/api/dashboard/board-image?ts=" + Date.now();
+      const pastSessionsSelect = document.getElementById("pastSessions");
+      const boards = data.boards || [];
+
+      function renderBoardFor(callId, boardUrl) {
+        const suffix = callId ? `&call_id=${encodeURIComponent(callId)}` : "";
+        const boardImageUrl = `/api/dashboard/board-image?ts=${Date.now()}${suffix}`;
         boardImage.onload = () => {
           boardSkeleton.hidden = true;
           boardImageWrap.hidden = false;
@@ -465,16 +475,32 @@
           boardStatus.textContent = "Your board is still being prepared — check back soon.";
         };
         boardImage.src = boardImageUrl;
-        boardImage.addEventListener("click", openBoardModal);
         boardDownload.href = boardImageUrl;
-        if (boardData.board_url) {
-          boardLink.href = boardData.board_url;
+        if (boardUrl) {
+          boardLink.href = boardUrl;
           boardLink.target = "_blank";
           boardLink.rel = "noopener";
         } else {
           boardLink.href = "#";
-          boardLink.addEventListener("click", (e) => { e.preventDefault(); openBoardModal(); });
+          boardLink.onclick = (e) => { e.preventDefault(); openBoardModal(); };
         }
+      }
+
+      if (boards.length >= 2) {
+        pastSessionsSelect.hidden = false;
+        pastSessionsSelect.innerHTML = boards.map((b, i) =>
+          `<option value="${b.call_id}" data-url="${b.board_url || ""}">${i === 0 ? "Latest — " : ""}${b.character_name || "Session " + (i + 1)}</option>`
+        ).join("");
+        pastSessionsSelect.addEventListener("change", () => {
+          const opt = pastSessionsSelect.selectedOptions[0];
+          renderBoardFor(opt.value, opt.dataset.url);
+        });
+      }
+
+      if (boardData.board_url || (boardData.generation_mode && boardData.generation_mode !== "privacy_hold")) {
+        boardStatus.textContent = "Your board, built from your words.";
+        renderBoardFor(null, boardData.board_url);
+        boardImage.addEventListener("click", openBoardModal);
       } else {
         boardSkeleton.hidden = true;
         boardStatus.textContent = "Your board is still being prepared — check back soon.";
@@ -494,7 +520,18 @@
           div.innerHTML = `
             <span class="reco-thumb">${RECO_THUMBS[i % RECO_THUMBS.length]}</span>
             <span class="reco-body"><span class="reco-title">${title}</span><span class="reco-sub">${why}</span></span>
-            <a class="reco-arrow" href="${url}" target="_blank" rel="noopener">→</a>`;
+            <a class="reco-arrow" href="${url}" target="_blank" rel="noopener">→</a>
+            <button type="button" class="reco-delete" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:0 4px;">×</button>`;
+          div.querySelector(".reco-delete").addEventListener("click", async () => {
+            try {
+              const res = await fetch(`/api/dashboard/recommendations/${encodeURIComponent(item.reco_key)}`, { method: "DELETE" });
+              if (!res.ok) return;
+              div.remove();
+              if (!recoList.children.length) {
+                recoList.innerHTML = '<p class="empty-note">Nothing matched to your board yet — ask Hero in the debrief and check back soon.</p>';
+              }
+            } catch {}
+          });
           recoList.appendChild(div);
         });
       } else {
@@ -513,13 +550,26 @@
           div.innerHTML = `
             <span class="practice-check ${checked ? "checked" : ""}" data-id="${item.id}">✓</span>
             <span class="practice-title">${item.title}</span>
-            <span class="practice-time">${minutes}</span>`;
+            <span class="practice-time">${minutes}</span>
+            <button type="button" class="practice-delete" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:0 4px;">×</button>`;
           div.querySelector(".practice-check").addEventListener("click", (event) => {
             const el = event.currentTarget;
             const isChecked = !el.classList.contains("checked");
             el.classList.toggle("checked", isChecked);
             localStorage.setItem("practice_" + item.id, isChecked ? "1" : "0");
             recalcPracticeProgress();
+          });
+          div.querySelector(".practice-delete").addEventListener("click", async () => {
+            try {
+              const res = await fetch(`/api/dashboard/practice/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+              if (!res.ok) return;
+              localStorage.removeItem("practice_" + item.id);
+              div.remove();
+              recalcPracticeProgress();
+              if (!practiceList.children.length) {
+                practiceList.innerHTML = '<p class="empty-note">Your daily practice is still being prepared — talk it through with Hero in the debrief.</p>';
+              }
+            } catch {}
           });
           practiceList.appendChild(div);
         }
@@ -796,6 +846,23 @@
       body: JSON.stringify({title, duration: '5 min'})
     });
     if (res.ok) { inp.value = ''; location.reload(); }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'addRecoForm') return;
+    e.preventDefault();
+    const titleInp = document.getElementById('newRecoTitle');
+    const urlInp = document.getElementById('newRecoUrl');
+    const whyInp = document.getElementById('newRecoWhy');
+    const title = (titleInp && titleInp.value || '').trim();
+    const url = (urlInp && urlInp.value || '').trim();
+    const why_it_fits = (whyInp && whyInp.value || '').trim();
+    if (!title || !url) return;
+    const res = await fetch('/api/dashboard/recommendations', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title, url, why_it_fits})
+    });
+    if (res.ok) { titleInp.value = ''; urlInp.value = ''; whyInp.value = ''; location.reload(); }
   });
 
 </script>
