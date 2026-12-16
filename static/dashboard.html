@@ -180,7 +180,7 @@
         </section>
 
         <div class="bento-stack">
-          <section class="card card-sand" id="practiceCard" hidden>
+          <section class="card card-sand" id="practiceCard">
             <div class="eyebrow"><span class="badge badge-navy">03</span><span>DAILY PRACTICE</span></div>
             <h2 class="card-title">Non-Negotiables</h2>
             <p class="card-sub">Small, repeatable steps toward your 2027 self.</p>
@@ -188,7 +188,7 @@
             <div class="ritual-line" id="ritualLine" hidden><strong>Ritual</strong><br /><span id="ritualText"></span></div>
           </section>
 
-          <section class="card card-sky" id="recoCard" hidden>
+          <section class="card card-sky" id="recoCard">
             <div class="eyebrow"><span class="badge badge-navy">04</span><span>RECOMMENDATIONS</span></div>
             <h2 class="card-title">Matched to You</h2>
             <p class="card-sub">Resources matched to where you are right now.</p>
@@ -283,12 +283,14 @@
         boardStatus.textContent = "Your board is still being prepared — check back soon.";
       }
 
+      // Recommendations/Daily Practice are now permanent bento cards (like I AM/Mantra) instead
+      // of being hidden entirely on a thin board — a board with little matched content still
+      // shows the card with an honest "not yet" note rather than vanishing, so the dashboard's
+      // layout and sections are always the same four cards.
       const recommendations = boardData.recommendations || [];
-      const recoCard = document.getElementById("recoCard");
+      const recoList = document.getElementById("recoList");
+      recoList.innerHTML = "";
       if (recommendations.length) {
-        recoCard.hidden = false;
-        const recoList = document.getElementById("recoList");
-        recoList.innerHTML = "";
         for (const item of recommendations) {
           const div = document.createElement("div");
           div.className = "reco-item";
@@ -298,17 +300,15 @@
           div.innerHTML = `<a href="${url}" target="_blank" rel="noopener">${title}</a><p>${why}</p>`;
           recoList.appendChild(div);
         }
+      } else {
+        recoList.innerHTML = '<p class="empty-note">Nothing matched to your board yet — ask Hero in the debrief and check back soon.</p>';
       }
 
       const practice = data.daily_practice || [];
-      const practiceCard = document.getElementById("practiceCard");
       const ritualText = ((boardData.editorial || {}).ritual || "").trim();
-      if (practice.length || ritualText) {
-        practiceCard.hidden = false;
-      }
+      const practiceList = document.getElementById("practiceList");
+      practiceList.innerHTML = "";
       if (practice.length) {
-        const practiceList = document.getElementById("practiceList");
-        practiceList.innerHTML = "";
         for (const item of practice) {
           const checked = localStorage.getItem("practice_" + item.id) === "1";
           const div = document.createElement("div");
@@ -320,8 +320,8 @@
           });
           practiceList.appendChild(div);
         }
-      } else if (ritualText) {
-        document.getElementById("practiceList").innerHTML = '<p class="empty-note">Your daily practice is still being prepared.</p>';
+      } else {
+        practiceList.innerHTML = '<p class="empty-note">Your daily practice is still being prepared — talk it through with Hero in the debrief.</p>';
       }
       if (ritualText) {
         document.getElementById("ritualLine").hidden = false;

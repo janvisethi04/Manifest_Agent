@@ -1660,26 +1660,31 @@ async def dashboard_voice_ws(websocket: WebSocket):
                 await session.send_realtime_input(audio_stream_end=True)
 
     async def gemini_to_browser():
-        async for response in session.receive():
-            server_content = getattr(response, "server_content", None)
-            if not server_content:
-                continue
-            if getattr(server_content, "interrupted", False):
-                await websocket.send_json({"type": "interrupted"})
-            output_tx = getattr(server_content, "output_transcription", None)
-            if output_tx and getattr(output_tx, "text", None):
-                await websocket.send_json({"type": "transcript", "role": "hero", "text": output_tx.text})
-            input_tx = getattr(server_content, "input_transcription", None)
-            if input_tx and getattr(input_tx, "text", None):
-                await websocket.send_json({"type": "transcript", "role": "user", "text": input_tx.text})
-            model_turn = getattr(server_content, "model_turn", None)
-            if model_turn and getattr(model_turn, "parts", None):
-                for part in model_turn.parts:
-                    inline_data = getattr(part, "inline_data", None)
-                    if inline_data and getattr(inline_data, "data", None):
-                        await websocket.send_bytes(inline_data.data)
-            if getattr(server_content, "turn_complete", False):
-                await websocket.send_json({"type": "turn_complete"})
+        # session.receive() is an async generator that ends after EACH turn's stream closes, not
+        # once for the whole session — without this outer loop, the coroutine returns right after
+        # Hero's opening greeting, which (being raced via FIRST_COMPLETED below) tears down mic
+        # capture/sending too, so the agent only ever greets and never hears the user respond.
+        while True:
+            async for response in session.receive():
+                server_content = getattr(response, "server_content", None)
+                if not server_content:
+                    continue
+                if getattr(server_content, "interrupted", False):
+                    await websocket.send_json({"type": "interrupted"})
+                output_tx = getattr(server_content, "output_transcription", None)
+                if output_tx and getattr(output_tx, "text", None):
+                    await websocket.send_json({"type": "transcript", "role": "hero", "text": output_tx.text})
+                input_tx = getattr(server_content, "input_transcription", None)
+                if input_tx and getattr(input_tx, "text", None):
+                    await websocket.send_json({"type": "transcript", "role": "user", "text": input_tx.text})
+                model_turn = getattr(server_content, "model_turn", None)
+                if model_turn and getattr(model_turn, "parts", None):
+                    for part in model_turn.parts:
+                        inline_data = getattr(part, "inline_data", None)
+                        if inline_data and getattr(inline_data, "data", None):
+                            await websocket.send_bytes(inline_data.data)
+                if getattr(server_content, "turn_complete", False):
+                    await websocket.send_json({"type": "turn_complete"})
 
     tasks = {asyncio.create_task(read_browser()), asyncio.create_task(browser_to_gemini()),
              asyncio.create_task(gemini_to_browser())}
