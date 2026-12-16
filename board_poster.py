@@ -964,17 +964,19 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   body {{ background: #efe9dc; color: #1e2433; font-family: "Inter", sans-serif; width: 1456px; height: 819px; padding: 16px 20px 12px; overflow: hidden; }}
   .board-wrapper {{ width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; }}
   .top-row {{ display: grid; grid-template-columns: 1fr 1.04fr 1fr; gap: 10px; height: 345px; }}
+  .top-row > .card:last-child {{ text-align: right; }}
+  .top-row > .card:last-child .eyebrow {{ justify-content: flex-end; }}
   .bottom-row {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1; min-height: 0; }}
   .bottom-panel {{ padding: 0; }}
-  .card {{ border-radius: 10px; position: relative; overflow: hidden; display: flex; flex-direction: column; }}
+  .card {{ border-radius: 6px; position: relative; overflow: hidden; display: flex; flex-direction: column; }}
   .card-pad {{ padding: 18px 20px; position: relative; z-index: 2; }}
   .eyebrow {{ display: flex; align-items: center; gap: 8px; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }}
   .badge {{ width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }}
   .badge-navy {{ background: #1b2642; color: #fff; }}
   .badge-light {{ background: rgba(255,255,255,0.22); color: #fff; }}
   .badge-gold {{ background: #e2a538; color: #1b2642; }}
-  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 26px; line-height: 1.08; }}
-  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 11.5px; line-height: 1.45; margin-top: 7px; opacity: 0.94; }}
+  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 28px; line-height: 1.08; }}
+  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 13px; line-height: 1.45; margin-top: 8px; opacity: 0.96; }}
   /* Confined to the card's bottom-right quadrant (not a full-bleed inset:0) so it can never creep
      under the text column, however long a card's heading/body happens to run. */
   .svg-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }}
