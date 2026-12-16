@@ -11,107 +11,223 @@
     @font-face { font-family: 'Inter'; src: url('/static/fonts/Inter-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
 
     :root {
-      --bg: #efe9dc;
-      --ink: #1e2433;
-      --muted: #5c606b;
-      --navy: #1b2642;
-      --terracotta: #b8562e;
+      /* DARK-LUXURY GOLDEN-HOUR PALETTE — everything that used to be a light cream/sand/sky card
+         is now the same deep frosted-glass panel; variety between cards comes from badge/accent
+         color, not from background hue, which is what keeps this reading as one coherent
+         "sanctuary" aesthetic instead of a bright multicolor bento. */
+      --bg-1: #27202f;
+      --bg-2: #3a2e40;
+      --ink: #faf6ee;
+      --muted: rgba(250,246,238,0.68);
+      --card-bg: rgba(49,41,56,0.8);
+      --card-border: rgba(226,165,56,0.3);
+      --navy: #faf6ee;
+      --terracotta: #e7975a;
       --ochre: #e2a538;
       --olive: #5b684b;
       --sky: #d9e4ea;
       --sand: #f3e7cf;
       --cream: #faf6ee;
-      --radius: 10px;
+      --radius: 14px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     [hidden] { display: none !important; }
     body {
       min-height: 100vh;
-      background: var(--bg);
+      background: linear-gradient(165deg, var(--bg-1), var(--bg-2));
       color: var(--ink);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
       padding: clamp(16px, 3vw, 32px);
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
+
+    /* SANCTUARY BACKDROP — pure CSS gradients + inline SVG, zero external images. Four layers, all
+       fixed behind .wrap (z-index: 0, pointer-events: none so they never intercept clicks):
+       1. .nebula — warm golden-hour amber/champagne glows drifting very slowly over near-black.
+       2. .sacred-geometry — large, barely-visible concentric-circle + vesica-piscis motifs in two
+          corners, plus a center-top sacred arch/pillar line-art, slow-rotating.
+       3. .quote-field — 5 softly blurred, visible italic manifestation quotes + gold symbols
+          scattered across the page margins.
+       4. .stars — small twinkling stardust dots scattered across the page. */
+    .nebula {
+      position: fixed; inset: -10%; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 900px 600px at 10% -5%, rgba(226,165,56,0.16), transparent 60%),
+        radial-gradient(ellipse 800px 600px at 105% 8%, rgba(184,86,46,0.12), transparent 55%),
+        radial-gradient(ellipse 700px 500px at 20% 108%, rgba(226,165,56,0.10), transparent 55%),
+        radial-gradient(ellipse 750px 550px at 95% 100%, rgba(184,86,46,0.10), transparent 55%);
+      animation: nebula-drift 26s ease-in-out infinite alternate;
+    }
+    @keyframes nebula-drift {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-1.5%, 1.5%) scale(1.04); }
+    }
+    .sacred-geometry { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.28; }
+    .sacred-geometry svg { position: absolute; }
+    .sg-top-right { top: -8%; right: -8%; width: 46vw; max-width: 620px; animation: sg-spin 140s linear infinite; }
+    .sg-bottom-left { bottom: -10%; left: -10%; width: 40vw; max-width: 540px; animation: sg-spin 160s linear infinite reverse; }
+    .sg-arch { top: 2%; left: 50%; width: 30vw; max-width: 360px; transform: translateX(-50%); opacity: 0.8; }
+    @keyframes sg-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    /* QUOTE FIELD — floating affirmations in the side margins. Fixed positioning so they sit in the
+       open gutter around the centered 1180px column; only has room to breathe on wide viewports
+       (laptop/desktop), so it's a bonus flourish there, not the only place quotes appear — see
+       .inline-quote below for the guaranteed-visible-at-any-width version. pointer-events: none +
+       z-index: 0 keeps these purely decorative and never interactable or in front of a real card
+       (.wrap is z-index: 1). */
+    .quote-field { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+    .quote-field span {
+      position: absolute; display: block; max-width: 230px;
+      font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500;
+      font-size: 16px; line-height: 1.4; color: var(--ochre);
+      filter: blur(1px); opacity: 0.32;
+      animation: quote-breathe 9s ease-in-out infinite;
+    }
+    .q1 { top: 8%; left: 2%; transform: rotate(-4deg); animation-delay: 0s; }
+    .q2 { top: 14%; right: 2%; transform: rotate(3deg); animation-delay: 1.4s; }
+    .q3 { bottom: 20%; left: 1.5%; transform: rotate(3deg); animation-delay: 2.8s; }
+    .q4 { bottom: 10%; right: 2.5%; transform: rotate(-3deg); animation-delay: 4.2s; }
+    .q5 { top: 48%; left: 0.5%; transform: rotate(-2deg); animation-delay: 5.6s; }
+    @keyframes quote-breathe { 0%, 100% { opacity: 0.26; } 50% { opacity: 0.42; } }
+    /* Below this width the gutter outside .wrap is too thin for a quote to sit in without
+       overlapping the cards themselves, so the side field steps aside entirely. */
+    @media (max-width: 1500px) { .quote-field { display: none; } }
+
+    /* INLINE QUOTES — guaranteed visible at every viewport width (unlike .quote-field above,
+       which needs wide-screen side margins to exist at all): real content-flow text, centered,
+       softly blurred/low-opacity but always legible, placed above the header and below the last
+       card so the "floating affirmation" feeling reads on mobile/narrow laptops too. */
+    .inline-quote {
+      text-align: center; font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500;
+      font-size: 15px; color: var(--ochre); opacity: 0.55; filter: blur(0.4px);
+      padding: 2px 10px; position: relative; z-index: 1;
+    }
+
+    .stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.55; }
+    .stars span {
+      position: absolute; width: 3px; height: 3px; border-radius: 50%;
+      background: var(--ochre); animation: twinkle 3.4s ease-in-out infinite;
+    }
+    @keyframes twinkle { 0%, 100% { opacity: 0.15; transform: scale(0.7); } 50% { opacity: 0.9; transform: scale(1.15); } }
+    .wrap { position: relative; z-index: 1; }
     .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 
     /* HEADER */
     header.topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      background: var(--cream); border-radius: var(--radius); padding: 18px 26px; flex-wrap: wrap;
+      background: var(--card-bg); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--card-border); border-radius: var(--radius); padding: 18px 26px; flex-wrap: wrap;
+      box-shadow: 0 16px 50px -30px rgba(0,0,0,0.7);
     }
     .brand-eyebrow { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; color: var(--muted); text-transform: uppercase; }
-    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; color: var(--navy); margin-top: 3px; }
-    .brand-title em { font-style: italic; color: var(--terracotta); font-weight: 500; }
+    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 600; font-size: 22px; letter-spacing: 0.08em; color: var(--ink); margin-top: 3px; }
+    .brand-title em { font-style: italic; color: var(--ochre); font-weight: 500; }
     .btn {
       font: inherit; cursor: pointer; border: none; border-radius: 8px; padding: 10px 20px;
-      font-weight: 600; font-size: 13px; transition: opacity 0.15s ease; text-decoration: none;
+      font-weight: 600; font-size: 13px; transition: opacity 0.15s ease, transform 0.15s ease; text-decoration: none;
       display: inline-flex; align-items: center; gap: 6px;
     }
     .btn:hover { opacity: 0.86; }
-    .btn-navy { background: var(--navy); color: #fff; }
-    .btn-ghost { background: transparent; color: var(--navy); border: 1px solid #d8cfba; }
-    .btn-terracotta { background: var(--terracotta); color: #fff; }
+    .btn-navy { background: rgba(226,165,56,0.14); color: var(--ochre); border: 1px solid rgba(226,165,56,0.4); }
+    .btn-ghost { background: transparent; color: var(--ink); border: 1px solid rgba(250,246,238,0.22); }
+    .btn-terracotta { background: linear-gradient(135deg, var(--ochre), var(--terracotta)); color: #1a1218; font-weight: 700; }
 
-    #loadError { background: var(--cream); border-radius: var(--radius); padding: 24px 26px; }
-    #linkError { color: #a3402b; font-size: 14px; }
+    #loadError { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 24px 26px; backdrop-filter: blur(18px); }
+    #linkError { color: #f0a98a; font-size: 14px; }
 
-    /* CARD PRIMITIVES — matches the poster's borderless bento language */
-    .card { border-radius: var(--radius); padding: 22px 26px; position: relative; overflow: hidden; }
-    .card-cream { background: var(--cream); color: var(--navy); }
-    .card-navy { background: var(--navy); color: #fff; }
-    .card-sand { background: var(--sand); color: var(--navy); }
-    .card-sky { background: var(--sky); color: var(--navy); }
-    .card-olive { background: var(--olive); color: #fff; }
-    .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
+    /* CARD PRIMITIVES — uniform dark frosted glass; the old card-cream/card-navy/card-sand/card-sky/
+       card-olive class names are kept (the JS/markup still assigns them) but all resolve to the same
+       glass treatment now, so the whole dashboard reads as one cohesive sanctuary surface. */
+    .card {
+      border-radius: var(--radius); padding: 22px 26px; position: relative; overflow: hidden;
+      background: var(--card-bg); color: var(--ink);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 20px 60px -30px rgba(0,0,0,0.75), 0 0 40px -28px rgba(226,165,56,0.35);
+    }
+    .card-cream, .card-navy, .card-sand, .card-sky, .card-olive { background: var(--card-bg); color: var(--ink); }
+    .eyebrow { display: flex; align-items: center; gap: 8px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; color: var(--muted); }
     .badge { width: 19px; height: 19px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }
-    .badge-navy { background: var(--navy); color: #fff; }
-    .badge-light { background: rgba(255,255,255,0.22); color: #fff; }
-    .badge-gold { background: var(--ochre); color: var(--navy); }
-    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.1; margin-bottom: 4px; }
-    .card-sub { font-size: 12px; line-height: 1.45; opacity: 0.78; margin-bottom: 14px; }
+    .badge-navy, .badge-light, .badge-gold { background: rgba(226,165,56,0.16); color: var(--ochre); border: 1px solid rgba(226,165,56,0.4); }
+    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 20px; line-height: 1.1; margin-bottom: 4px; color: var(--ink); }
+    .card-sub { font-size: 12px; line-height: 1.45; opacity: 0.72; margin-bottom: 14px; }
 
-    /* VISION BOARD */
-    #boardImageWrap { border-radius: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #e6ddc9; min-height: 140px; }
+    /* VISION BOARD — the poster image itself is still rendered on its own light cream background
+       (board_poster.py), so its wrap keeps a soft light frame rather than going fully dark, which
+       would otherwise clash with the poster's own editorial palette. */
+    #boardImageWrap { border-radius: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; background: #ece2cc; min-height: 140px; border: 1px solid var(--card-border); }
     #boardImage { display: block; width: 100%; min-width: 760px; height: auto; border-radius: 8px; }
     .board-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-    .skeleton { height: 240px; border-radius: 8px; background: linear-gradient(90deg, #e6ddc9, #f2ead8, #e6ddc9); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
+    .skeleton { height: 240px; border-radius: 8px; background: linear-gradient(90deg, #211c28, #2c2535, #211c28); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
     /* BENTO GRID — coachCard and the right-hand stack are two independent grid items; cards
        inside the stack are plain flex children, so hiding any one of them (no ritual/recs/etc.)
        just closes the gap instead of leaving stray empty grid tracks/spans behind. */
-    .bento { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: start; }
+    /* align-items: stretch (the default, but made explicit here) means the Voice Coach column and
+       the right-hand stack always match height — whichever column's natural content is taller
+       sets the row height, and the shorter column's card(s) stretch to fill it instead of leaving
+       an empty void underneath. #coachCard's own flex-column layout then lets #chatLog (flex: 1)
+       absorb that extra stretched height. */
+    .bento { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: stretch; }
     .bento-stack { display: flex; flex-direction: column; gap: 14px; }
-    #coachCard { display: flex; flex-direction: column; min-height: 420px; }
+    #coachCard { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
     #iamCard { display: flex; flex-direction: column; justify-content: space-between; }
     @media (max-width: 860px) {
-      .bento { grid-template-columns: 1fr; }
-      #coachCard { min-height: 320px; }
+      .bento { grid-template-columns: 1fr; align-items: start; }
+      #coachCard { height: auto; min-height: 320px; }
     }
 
     /* RECOMMENDATIONS / PRACTICE LISTS */
-    .reco-item, .practice-item { padding: 10px 0; border-top: 1px solid rgba(27,38,66,0.1); }
+    .reco-item, .practice-item { padding: 10px 0; border-top: 1px solid rgba(250,246,238,0.1); }
     .reco-item:first-child, .practice-item:first-child { border-top: none; padding-top: 0; }
-    .reco-item a { color: var(--terracotta); font-weight: 700; font-size: 13px; text-decoration: none; }
-    .reco-item p { margin-top: 3px; font-size: 12px; opacity: 0.8; }
+    .reco-item a { color: var(--ochre); font-weight: 700; font-size: 13px; text-decoration: none; }
+    .reco-item p { margin-top: 3px; font-size: 12px; opacity: 0.75; }
     .practice-item { display: flex; align-items: flex-start; gap: 10px; }
-    .practice-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--terracotta); }
+    .practice-item input[type="checkbox"] { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--ochre); }
     .practice-item strong { font-size: 13px; }
-    .practice-item .muted { font-size: 11.5px; opacity: 0.75; }
-    .ritual-line { font-size: 11px; opacity: 0.82; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(27,38,66,0.1); }
+    .practice-item .muted { font-size: 11.5px; opacity: 0.7; }
+    .ritual-line { font-size: 11px; opacity: 0.78; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(250,246,238,0.1); }
     .ritual-line strong { letter-spacing: 0.06em; text-transform: uppercase; font-size: 9px; }
-    .empty-note { font-size: 12px; opacity: 0.65; }
+    .empty-note { font-size: 12px; opacity: 0.6; }
 
     /* VOICE COACH / DEBRIEF */
-    .coach-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-    .coach-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--ochre); color: var(--navy); display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; font-weight: 700; }
+    #coachCard { box-shadow: 0 0 0 1px rgba(226,165,56,0.2), 0 20px 70px -28px rgba(226,165,56,0.4), 0 20px 60px -30px rgba(0,0,0,0.75); }
+    /* Centered, stacked header — orb sits on its own above the eyebrow/title, both centered, rather
+       than tucked beside them in the corner. */
+    .coach-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; margin-bottom: 14px; }
+    .coach-head .eyebrow { justify-content: center; }
+
+    /* ORB — idle: slow ambient pulse. listening: brighter ring + faster pulse (mic open, waiting
+       on the user). speaking: orb "breathes" in sync-ish rhythm while Hero's audio plays. */
+    .orb-wrap { position: relative; width: 64px; height: 64px; flex-shrink: 0; margin: 0 auto 2px; }
+    .orb {
+      width: 100%; height: 100%; border-radius: 50%;
+      background: radial-gradient(circle at 32% 30%, #fff6df, var(--ochre) 42%, var(--terracotta) 100%);
+      box-shadow: 0 0 14px 2px rgba(226,165,56,0.45), 0 0 0 1px rgba(255,255,255,0.15) inset;
+      animation: orb-idle 4.5s ease-in-out infinite;
+      transition: box-shadow 0.4s ease;
+    }
+    .orb-ring {
+      position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(226,165,56,0.35);
+      opacity: 0; transition: opacity 0.4s ease;
+    }
+    .orb-wrap.listening .orb { animation: orb-listen 1.8s ease-in-out infinite; box-shadow: 0 0 20px 4px rgba(226,165,56,0.65), 0 0 0 1px rgba(255,255,255,0.25) inset; }
+    .orb-wrap.listening .orb-ring { opacity: 1; animation: orb-ring-pulse 1.8s ease-out infinite; }
+    .orb-wrap.speaking .orb { animation: orb-speak 0.9s ease-in-out infinite; box-shadow: 0 0 26px 6px rgba(226,165,56,0.8), 0 0 0 1px rgba(255,255,255,0.3) inset; }
+    .orb-wrap.speaking .orb-ring { opacity: 1; animation: orb-ring-pulse 0.9s ease-out infinite; border-color: rgba(255,246,223,0.55); }
+    @keyframes orb-idle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    @keyframes orb-listen { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+    @keyframes orb-speak { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+    @keyframes orb-ring-pulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(1.7); opacity: 0; } }
+
     #chatLog { flex: 1; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; margin: 10px 0; min-height: 160px; }
     .msg { padding: 9px 13px; border-radius: 10px; max-width: 86%; font-size: 13px; line-height: 1.5; }
-    .msg.user { align-self: flex-end; background: rgba(226,165,56,0.22); color: #fff; }
+    .msg.user { align-self: flex-end; background: rgba(226,165,56,0.26); color: #fff; }
     .msg.hero { align-self: flex-start; background: rgba(255,255,255,0.08); }
     .voice-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-    .btn-voice { background: var(--ochre); color: var(--navy); }
+    .btn-voice { background: var(--ochre); color: #1a1218; }
     .btn-voice.is-live { background: #d9473a; color: #fff; }
     .voice-status { font-size: 11px; color: rgba(255,255,255,0.65); }
     .voice-status.is-live { color: var(--ochre); font-weight: 600; }
@@ -120,17 +236,57 @@
     #chatInput::placeholder { color: rgba(255,255,255,0.5); }
     #chatInput:focus { outline: 1px solid var(--ochre); }
 
+    /* PRACTICE — grouped by kind, each with a small icon chip matching the manifestation theme */
+    .practice-item .icon {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center;
+      justify-content: center; font-size: 13px; background: rgba(226,165,56,0.12);
+    }
+
     /* I AM / MANTRA */
-    .iam-label { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--terracotta); text-transform: uppercase; margin-bottom: 8px; }
-    .iam-list p { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--navy); margin-bottom: 5px; }
+    .iam-label { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: var(--ochre); text-transform: uppercase; margin-bottom: 8px; }
+    .iam-list p { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--ink); margin-bottom: 5px; }
     .mantra-row { display: flex; gap: 16px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
-    .mantra-box { background: var(--navy); color: #fff; border-radius: 7px; padding: 10px 16px; flex: 1; min-width: 220px; }
+    .mantra-box { background: rgba(226,165,56,0.14); border: 1px solid rgba(226,165,56,0.35); color: var(--ink); border-radius: 7px; padding: 10px 16px; flex: 1; min-width: 220px; }
     .mantra-box-label { font-size: 8px; font-weight: 700; letter-spacing: 0.16em; color: var(--ochre); text-transform: uppercase; margin-bottom: 3px; }
-    .mantra-box-text { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 600; }
+    .mantra-box-text { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 600; color: var(--ochre); }
   </style>
 </head>
 <body>
+  <div class="nebula"></div>
+  <div class="sacred-geometry">
+    <svg class="sg-top-right" viewBox="0 0 400 400" fill="none">
+      <circle cx="200" cy="200" r="180" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="200" cy="200" r="140" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="200" cy="200" r="100" stroke="#b8562e" stroke-width="1"/>
+      <circle cx="160" cy="200" r="70" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="240" cy="200" r="70" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="200" cy="165" r="70" stroke="#b8562e" stroke-width="1"/>
+      <circle cx="200" cy="235" r="70" stroke="#b8562e" stroke-width="1"/>
+    </svg>
+    <svg class="sg-bottom-left" viewBox="0 0 400 400" fill="none">
+      <circle cx="200" cy="200" r="190" stroke="#5b684b" stroke-width="1"/>
+      <circle cx="200" cy="200" r="150" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="200" cy="200" r="110" stroke="#e2a538" stroke-width="1"/>
+      <polygon points="200,40 340,280 60,280" stroke="#b8562e" stroke-width="1"/>
+      <polygon points="200,360 60,120 340,120" stroke="#b8562e" stroke-width="1"/>
+    </svg>
+    <svg class="sg-arch" viewBox="0 0 240 200" fill="none">
+      <path d="M30 200 V90 A90 90 0 0 1 210 90 V200" stroke="#e2a538" stroke-width="1.2"/>
+      <path d="M55 200 V95 A65 65 0 0 1 185 95 V200" stroke="#e2a538" stroke-width="1"/>
+      <line x1="30" y1="200" x2="30" y2="160" stroke="#b8562e" stroke-width="1.2"/>
+      <line x1="210" y1="200" x2="210" y2="160" stroke="#b8562e" stroke-width="1.2"/>
+    </svg>
+  </div>
+  <div class="quote-field">
+    <span class="q1">✦ I manifest peace, abundance &amp; the life I dream of</span>
+    <span class="q2">☾ Today, I choose me</span>
+    <span class="q3">✧ Everything I'm working for falls into place</span>
+    <span class="q4">◈ Calm mind, bold action</span>
+    <span class="q5">✦ I am exactly where I need to be</span>
+  </div>
+  <div class="stars" id="starsBg"></div>
   <div class="wrap">
+    <p class="inline-quote">✦ I manifest peace, abundance &amp; the life I dream of</p>
     <header class="topbar">
       <div>
         <div class="brand-eyebrow" id="brandEyebrow">YOUR DASHBOARD · A YEAR DESIGNED ON PURPOSE</div>
@@ -161,11 +317,9 @@
       <div class="bento">
         <section class="card card-navy" id="coachCard">
           <div class="coach-head">
-            <div class="coach-avatar">✦</div>
-            <div>
-              <div class="eyebrow" style="margin-bottom:2px;"><span class="badge badge-gold">02</span><span>VOICE COACH</span></div>
-              <h2 class="card-title" style="font-size:17px; color:#fff;">Debrief with Hero</h2>
-            </div>
+            <div class="orb-wrap" id="orbWrap"><div class="orb-ring"></div><div class="orb"></div></div>
+            <div class="eyebrow" style="margin-bottom:2px;"><span class="badge badge-gold">02</span><span>VOICE COACH</span></div>
+            <h2 class="card-title" style="font-size:17px; color:#fff;">Debrief with Hero</h2>
           </div>
           <p class="card-sub" style="color:rgba(255,255,255,0.78);">Hero remembers your reflection call and knows your whole board — ask anything about it, by voice or by text.</p>
           <div class="voice-row">
@@ -210,6 +364,7 @@
         </div>
       </div>
     </main>
+    <p class="inline-quote">☾ Today, I choose me · ✧ Everything I'm working for falls into place</p>
   </div>
 
   <script>
@@ -225,7 +380,33 @@
       div.textContent = text;
       chatLog.appendChild(div);
       chatLog.scrollTop = chatLog.scrollHeight;
+      return div;
     }
+
+    // Dreamy starfield — a handful of randomly placed, randomly timed twinkle dots, purely
+    // decorative, regenerated once on load.
+    (function renderStars() {
+      const host = document.getElementById("starsBg");
+      for (let i = 0; i < 28; i++) {
+        const s = document.createElement("span");
+        s.style.left = Math.random() * 100 + "%";
+        s.style.top = Math.random() * 100 + "%";
+        s.style.animationDelay = (Math.random() * 3.4).toFixed(2) + "s";
+        s.style.opacity = (0.3 + Math.random() * 0.5).toFixed(2);
+        host.appendChild(s);
+      }
+    })();
+
+    const orbWrap = document.getElementById("orbWrap");
+    function setOrbState(state) {
+      orbWrap.classList.remove("listening", "speaking");
+      if (state) orbWrap.classList.add(state);
+    }
+
+    const PRACTICE_ICONS = {
+      affirmation: "✦", ritual: "🌙", meditation: "🧘", non_negotiable: "🔥",
+      todo: "✓", gift: "🎁", resource: "📖",
+    };
 
     function showLoadError() {
       document.getElementById("loadError").hidden = false;
@@ -311,9 +492,11 @@
       if (practice.length) {
         for (const item of practice) {
           const checked = localStorage.getItem("practice_" + item.id) === "1";
+          const icon = PRACTICE_ICONS[item.kind] || "✦";
           const div = document.createElement("div");
           div.className = "practice-item";
-          div.innerHTML = `<input type="checkbox" data-id="${item.id}" ${checked ? "checked" : ""} />
+          div.innerHTML = `<span class="icon">${icon}</span>
+            <input type="checkbox" data-id="${item.id}" ${checked ? "checked" : ""} />
             <span><strong>${item.title}</strong><br /><span class="muted">${item.detail}</span></span>`;
           div.querySelector("input").addEventListener("change", (event) => {
             localStorage.setItem("practice_" + item.id, event.target.checked ? "1" : "0");
@@ -389,7 +572,14 @@
     let voiceActive = false;
     let captureCtx = null, captureNode = null, micStream = null;
     let playCtx = null, playerNode = null;
-    let heroTurnText = "", userTurnText = "";
+    // activeBubble tracks the chat bubble currently being filled, keyed by role — chunks for a
+    // role are appended live as they arrive instead of being buffered until turn_complete, which
+    // is what the proven /ws/voice page (static/index.html) already does. The previous version
+    // only created the user's bubble at turn_complete using a buffered string; since the hero's
+    // bubble for the same turn had already been created earlier (as its own chunks streamed in),
+    // the user's own words either rendered out of order or never rendered at all whenever
+    // turn_complete didn't fire cleanly (e.g. on barge-in).
+    let activeBubble = { role: null, el: null, text: "" };
 
     function setVoiceStatus(text, live) {
       voiceStatus.textContent = text;
@@ -510,6 +700,8 @@
       voiceToggleBtn.textContent = "🎙 Start voice debrief";
       voiceToggleBtn.classList.remove("is-live");
       setVoiceStatus("");
+      setOrbState(null);
+      activeBubble = { role: null, el: null, text: "" };
       if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
         try { voiceWs.send(JSON.stringify({ type: "end" })); } catch {}
       }
@@ -549,19 +741,21 @@
         try { msg = JSON.parse(event.data); } catch { return; }
         if (msg.type === "ready") {
           setVoiceStatus("Hero is listening…", true);
+          setOrbState("listening");
         } else if (msg.type === "interrupted") {
           clearPlayback();
+          activeBubble = { role: null, el: null, text: "" };
+          setOrbState("listening");
         } else if (msg.type === "transcript") {
-          if (msg.role === "user") {
-            userTurnText += msg.text;
-          } else {
-            if (!heroTurnText) addMessage("hero", "");
-            heroTurnText += msg.text;
-            chatLog.lastChild.textContent = heroTurnText;
+          if (activeBubble.role !== msg.role) {
+            activeBubble = { role: msg.role, el: addMessage(msg.role, ""), text: "" };
           }
+          activeBubble.text += msg.text;
+          activeBubble.el.textContent = activeBubble.text;
+          setOrbState(msg.role === "hero" ? "speaking" : "listening");
         } else if (msg.type === "turn_complete") {
-          if (userTurnText.trim()) addMessage("user", userTurnText.trim());
-          userTurnText = ""; heroTurnText = "";
+          activeBubble = { role: null, el: null, text: "" };
+          setOrbState("listening");
         } else if (msg.type === "error") {
           setVoiceStatus(msg.message || "Voice error.", false);
         }

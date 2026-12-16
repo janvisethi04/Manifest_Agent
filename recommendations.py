@@ -88,26 +88,78 @@ def recommend(
     return [resource for _, _, resource in sorted(ranked, key=lambda row: (-row[0], row[1]))[:limit]]
 
 
+_GENERIC_MEDITATION = (
+    "Sit for 2 minutes, breathe slowly, and picture the scene from your vision board as "
+    "if it's already true today."
+)
+_GENERIC_NON_NEGOTIABLE = "Show up for one small, honest action toward your 2027 self today — no zero days."
+_GENERIC_TODO = "Write down the very next physical step toward your goal, however small."
+_GENERIC_AFFIRMATION = "I am becoming the person my 2027 self needs me to be, one honest day at a time."
+
+
 def daily_practice(board_data: dict) -> list[dict]:
-    """A small, deterministic checklist derived from fields board_data already has — no new
-    persisted state, no separate subsystem. Client-side localStorage handles check/uncheck."""
+    """A richer, still-deterministic practice set derived only from fields board_data already has
+    (affirmation, editorial, facets, dynamic_sections, recommendations) — no new LLM call, no new
+    persisted state. Each item is tagged with a `kind` so the UI can group them into themed
+    sections (affirmation / ritual / meditation / non_negotiable / todo / resource). When a field
+    is genuinely empty, a clearly-generic evergreen prompt fills that slot instead of leaving the
+    section missing — these fallbacks are deliberately generic, not fabricated personalization."""
     editorial = board_data.get("editorial") or {}
     facets = board_data.get("facets") or {}
+    dynamic_sections = board_data.get("dynamic_sections") or []
     items = []
 
-    ritual = (editorial.get("ritual") or "").strip()
-    if ritual:
-        items.append({"id": "ritual", "title": "Today's ritual", "detail": ritual})
+    affirmation = (board_data.get("affirmation") or "").strip()
+    items.append({
+        "id": "affirmation",
+        "kind": "affirmation",
+        "title": "Today's affirmation",
+        "detail": affirmation or _GENERIC_AFFIRMATION,
+    })
 
-    time_and_energy = (facets.get("time_and_energy") or "").strip()
-    if time_and_energy:
-        items.append({"id": "time", "title": "Protect your time", "detail": time_and_energy})
+    ritual = (editorial.get("ritual") or "").strip()
+    items.append({
+        "id": "ritual",
+        "kind": "ritual",
+        "title": "Daily ritual",
+        "detail": ritual or "Pick one steady, repeatable habit this week and do it at the same time each day.",
+    })
+
+    items.append({
+        "id": "meditation",
+        "kind": "meditation",
+        "title": "2-minute visualization",
+        "detail": (board_data.get("movie_scene") or "").strip() or _GENERIC_MEDITATION,
+    })
+
+    non_negotiable = (facets.get("time_and_energy") or facets.get("thinking_habits") or "").strip()
+    items.append({
+        "id": "non_negotiable",
+        "kind": "non_negotiable",
+        "title": "Non-negotiable",
+        "detail": non_negotiable or _GENERIC_NON_NEGOTIABLE,
+    })
+
+    next_step = (facets.get("unknowns_and_edges") or "").strip()
+    if not next_step and dynamic_sections:
+        next_step = (dynamic_sections[0].get("content") or "").strip()
+    items.append({
+        "id": "todo",
+        "kind": "todo",
+        "title": "Next step",
+        "detail": next_step or _GENERIC_TODO,
+    })
+
+    gift = (editorial.get("gift") or "").strip()
+    if gift:
+        items.append({"id": "gift", "kind": "gift", "title": "Remember this gift", "detail": gift})
 
     top_recommendation = next(iter(board_data.get("recommendations") or []), None)
     if top_recommendation and top_recommendation.get("title"):
         items.append({
             "id": "recommendation",
-            "title": "Try this",
+            "kind": "resource",
+            "title": "Try this resource",
             "detail": top_recommendation["title"],
         })
 

@@ -456,21 +456,25 @@ def _content_variant(txt: str, modulo: int) -> int:
 
 
 def _studio_svg(txt: str) -> str:
-    # Which of the 9 grid windows read as "lit" varies with the card's own text (not fixed, not
-    # random) so repeated studio/office cards on one board don't look identical.
+    # Standard 240x180 viewBox (same aspect ratio as every other theme builder and as the .svg-bg
+    # container itself) — the previous version used a much wider 480x185 viewBox with the building
+    # pushed to its right edge, so xMidYMid-slice centered-cropping into the container's near-square
+    # aspect cut away most of the building, leaving only a narrow 1-column sliver of windows visible
+    # ("the sparse 2-square look"). Matching the container's own aspect ratio here means the whole
+    # building (with its full 3x3 window grid) renders in-frame every time, like every other theme.
     lit = {(i + _content_variant(txt, 9)) % 9 for i in (0, 3, 4, 7)}
     cells = []
     idx = 0
-    for row in (42, 80, 118):
-        for col in (334, 373, 412):
+    for row in (30, 62, 94):
+        for col in (156, 180, 204):
             # Fully opaque fills (not a translucent white overlay) so the building reads clearly
             # against light card backgrounds too, not just the original navy-only reference card.
             fill = "#e5a93b" if idx in lit else "#6b748a"
-            cells.append(f'<rect x="{col}" y="{row}" width="18" height="22" fill="{fill}" />')
+            cells.append(f'<rect x="{col}" y="{row}" width="16" height="22" fill="{fill}" />')
             idx += 1
     return (
-        '<svg class="svg-bg" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice">'
-        '<rect x="315" y="25" width="135" height="160" fill="#1b2642" />'
+        '<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">'
+        '<rect x="145" y="14" width="80" height="156" fill="#1b2642" />'
         + "".join(cells) + "</svg>"
     )
 
@@ -736,6 +740,15 @@ def _bottom_bento_placement(count: int, position: int) -> str:
     return template[position]
 
 
+_DEFAULT_IAM_LINES = (
+    "I build a business that serves my life.",
+    "I keep the promises I make to myself.",
+    "What I learn, I pass on.",
+)
+_DEFAULT_LETTING_GO = ("Overthinking", "Rushing", "Comparison")
+_DEFAULT_MANTRA = "Steady, honest progress."
+
+
 def _build_html(board_data: Dict[str, Any]) -> str:
     user_name = (board_data.get("user_name") or "Your").strip()
     character_name = (board_data.get("character_name") or "Grounded Builder").strip()
@@ -743,6 +756,18 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     ritual_text = (board_data.get("ritual") or "Daily presence · Honest progress · Protecting my energy").strip()
     grounding_text = (board_data.get("grounding_story") or board_data.get("gift") or "Grateful for what is already here — the people, the work, the path ahead.").strip()
     sections = list(board_data.get("dynamic_sections") or [])
+
+    # I AM/I HAVE/I GIVE, LETTING GO OF, and MANTRA are per-user content (board_data passes them
+    # through flat, same convention as ritual/gift/grounding_story above) — these three used to be
+    # hardcoded boilerplate identical on every single board; a generic evergreen fallback only
+    # fills in when the upstream synthesis genuinely found nothing to say here, same "empty is
+    # success, not failure" philosophy used everywhere else in this pipeline.
+    iam_lines = [str(line).strip() for line in (board_data.get("iam_lines") or []) if str(line).strip()][:6]
+    if not iam_lines:
+        iam_lines = [affirmation_text, *_DEFAULT_IAM_LINES[1:]]
+    letting_go_items = [str(item).strip() for item in (board_data.get("letting_go") or []) if str(item).strip()][:5]
+    letting_go_text = " · ".join(letting_go_items) if letting_go_items else " · ".join(_DEFAULT_LETTING_GO)
+    mantra_text = (board_data.get("mantra") or "").strip() or _DEFAULT_MANTRA
 
     themes = [
         ("#d9e4ea", "#1b2642", "badge-navy"),
@@ -852,19 +877,17 @@ def _build_html(board_data: Dict[str, Any]) -> str:
         <div>
           <div class="iam-label">I AM · I HAVE · I GIVE</div>
           <div class="iam-list">
-            <p>{escape(affirmation_text)}</p>
-            <p>I honor my rhythm and keep my promises to myself.</p>
-            <p>I build with calm focus and share what I learn.</p>
+            {"".join(f"<p>{escape(line)}</p>" for line in iam_lines)}
           </div>
         </div>
         <div>
           <div class="letting-go">
             <div class="letting-go-label">LETTING GO OF</div>
-            <div class="letting-go-items">Overthinking · Rushing · Comparison</div>
+            <div class="letting-go-items">{escape(letting_go_text)}</div>
           </div>
           <div class="mantra-box">
             <div class="mantra-box-label">MANTRA</div>
-            <div class="mantra-box-text">Steady, honest progress.</div>
+            <div class="mantra-box-text">{escape(mantra_text)}</div>
           </div>
         </div>
       </aside>
@@ -1243,6 +1266,7 @@ def _wrap_claude_svg(svg: str) -> str:
 def render_board_poster(
     *, title_text: str, character_text: str, affirmation_text: str, cards: List[Tuple[str, str]],
     ritual_text: str = "", gift_text: str = "", grounding_text: str = "",
+    iam_lines: Optional[List[str]] = None, letting_go: Optional[List[str]] = None, mantra_text: str = "",
 ) -> bytes:
     """Render the poster to PNG bytes. Assembles a board_data dict from these keyword arguments
     (so existing callers don't need to change) and hands it straight to _build_html, which does all
@@ -1252,11 +1276,12 @@ def render_board_poster(
     screenshot.
 
     ritual_text/gift_text/grounding_text are optional already-sanitized strings (same plain-string
-    contract as title_text/affirmation_text) that feed the editorial sidebar's "LETTING GO OF"/
-    "MANTRA" content and the bottom footer bar's "NON-NEGOTIABLES"/gratitude line in the
-    Claude-generated SVG path — never required, and never anything other than already-sanitized
-    strings the caller derived from board_data (this module still knows nothing about
-    questionnaires/privacy rules itself)."""
+    contract as title_text/affirmation_text) that feed the bottom footer bar's "NON-NEGOTIABLES"/
+    gratitude line. iam_lines/letting_go/mantra_text are the per-user "I AM · I HAVE · I GIVE" /
+    "LETTING GO OF" / "MANTRA" sidebar content — never required (an empty/omitted value falls back
+    to a generic evergreen line inside _build_html, never fabricated personalization) and never
+    anything other than already-sanitized values the caller derived from board_data (this module
+    still knows nothing about questionnaires/privacy rules itself)."""
     board_data = {
         "user_name": title_text,
         "character_name": character_text,
@@ -1265,6 +1290,9 @@ def render_board_poster(
         "ritual": ritual_text,
         "gift": gift_text,
         "grounding_story": grounding_text,
+        "iam_lines": list(iam_lines or []),
+        "letting_go": list(letting_go or []),
+        "mantra": mantra_text,
     }
     # Try the Claude-hand-designed SVG first for the richer, bespoke-illustration "Aarav Mehta"
     # quality bar; _generate_svg_with_claude returns None on any timeout/invalid-output/failure, in

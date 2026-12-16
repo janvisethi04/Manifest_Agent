@@ -4,6 +4,7 @@ with Hero about their own board. Separate cookie/auth from journey.py's onboardi
 dashboard_auth.py for why the two can't share journey.py's one-way-hash cookie scheme."""
 
 import logging
+import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
@@ -45,6 +46,17 @@ def _board_data_for(profile_id: str) -> dict:
     return load_user_memory(profile_id).get("board_data") or {}
 
 
+def _user_slug(user_name: str | None) -> str:
+    """A cosmetic, URL-safe first-name slug for the /sanctuary/{slug} vanity path — purely
+    presentational, never a lookup key or credential. Access is still gated entirely by the
+    hero_coach cookie (see require_coach_profile/dashboard_auth.py); two users who happen to
+    share a first name simply share the same slug text in their own separate, cookie-scoped URLs,
+    which is harmless since the slug itself grants nothing."""
+    first_name = (user_name or "").strip().split()[0] if (user_name or "").strip() else ""
+    slug = re.sub(r"[^a-z0-9]+", "-", first_name.lower()).strip("-")
+    return slug or "you"
+
+
 @router.get("/coach/{token}")
 def consume_coach_link(token: str, response: Response, request: Request):
     profile_id = accept_dashboard_token(token, consume=False)
@@ -53,18 +65,37 @@ def consume_coach_link(token: str, response: Response, request: Request):
     session_token = issue_session_token(profile_id)
     if not session_token:
         return RedirectResponse("/?link=expired")
-    redirect = RedirectResponse("/dashboard")
+    slug = _user_slug(load_user_memory(profile_id).get("user_name"))
+    redirect = RedirectResponse(f"/sanctuary/{slug}")
     redirect.set_cookie(COOKIE, session_token, max_age=SESSION_TTL_SECONDS, httponly=True,
                          samesite="lax", secure=request.url.scheme == "https")
     return redirect
 
 
-@router.get("/dashboard")
-def dashboard_page(request: Request):
+@router.get("/sanctuary/{user_slug}")
+def sanctuary_page(user_slug: str, request: Request):
+    """The dashboard's real, permanent route — a manifestation-themed, personalized-looking URL.
+    user_slug is cosmetic only (see _user_slug); the actual access check is identical to the old
+    /dashboard route, purely cookie-based, so a guessed or mismatched slug never grants access to
+    someone else's board."""
     token = request.cookies.get(COOKIE)
     if not token or not accept_dashboard_token(token, consume=False):
         return RedirectResponse("/?link=expired")
     return FileResponse(STATIC_DIR / "dashboard.html", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/dashboard")
+def dashboard_page(request: Request):
+    """Kept only for backwards compatibility with already-sent email links/bookmarks — redirects
+    straight to the real /sanctuary/{slug} URL rather than serving the page itself."""
+    token = request.cookies.get(COOKIE)
+    if not token:
+        return RedirectResponse("/?link=expired")
+    profile_id = accept_dashboard_token(token, consume=False)
+    if not profile_id:
+        return RedirectResponse("/?link=expired")
+    slug = _user_slug(load_user_memory(profile_id).get("user_name"))
+    return RedirectResponse(f"/sanctuary/{slug}")
 
 
 @router.get("/api/dashboard/me")
@@ -88,11 +119,13 @@ def dashboard_board_image(request: Request):
     board_data = _board_data_for(profile_id)
     if not board_data or board_data.get("generation_mode") == "privacy_hold":
         raise HTTPException(404, "Your board isn't ready yet.")
-    title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text = _poster_payload(board_data)
+    (title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
+     iam_lines, letting_go, mantra_text) = _poster_payload(board_data)
     try:
         png = board_poster.render_board_poster(
             title_text=title_text, character_text=character_text, affirmation_text=affirmation_text,
             cards=cards, ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
+            iam_lines=iam_lines, letting_go=letting_go, mantra_text=mantra_text,
         )
     except Exception as exc:
         logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)

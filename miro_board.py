@@ -330,6 +330,13 @@ def extract_manifestation_board(
             "gift": _usable_board_detail(questionnaire.get("gift_2026")),
             "direct_quote": explicit_affirmation,
             "support_requests": support_requests,
+            # No model call happens on this fallback path, so these stay deterministic/empty rather
+            # than inventing anything — board_poster.py falls back to its own generic evergreen
+            # copy when iam_lines/letting_go/mantra are empty, same "empty is success" pattern used
+            # everywhere else in this fallback dict.
+            "iam_lines": [],
+            "letting_go": [],
+            "mantra": "",
         },
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
@@ -393,14 +400,20 @@ def extract_manifestation_board(
     prompt = (
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
         "voice call transcript into a warm, deeply personal Manifestation Board using the "
-        "user's own words wherever possible.\n\n"
+        "user's own words wherever possible. This is a poster, not a report — every piece of copy must "
+        "read as crisp, poster-ready editorial text: short, concrete, and specific, never a paraphrase "
+        "or a vague summary.\n\n"
         "Generate dynamic_sections: an array of 0 to 7 objects, each with a 'heading' and 'content'. "
-        "Each heading must be unique and personalized to what THIS user actually talked about (e.g. "
-        "'Building My AI Studio', 'Evenings With My Kid', 'Reaching Out Confidently', 'What 2026 Taught "
-        "Me', 'My Next Step') — never a generic facet label like 'Meaning & Horizon', 'Thinking Habits', "
-        "'Time & Energy', 'People & Authority', or 'Friction & Reality'. Only include a section if the "
-        "questionnaire or conversation genuinely supports a concrete, distinct theme; do not pad to reach "
-        "a minimum — output fewer sections, or an empty array, if that is all the material supports. "
+        "'heading' must be a short, punchy, poster-ready title of 3-6 words (e.g. 'A Studio That Runs "
+        "Without Me', 'Phone-Free Sundays', 'Kyoto, Alone, In Autumn') — never a generic facet label "
+        "like 'Meaning & Horizon', 'Thinking Habits', 'Time & Energy', 'People & Authority', or "
+        "'Friction & Reality', and never a full sentence. 'content' must be one crisp, concrete line of "
+        "at most 15-20 words that includes a specific number, date, place, or name the user actually "
+        "gave whenever one exists in the source material (e.g. '21.1 km under 2:15. Strength training "
+        "three times a week, 7 hours of sleep.') — never a vague restatement like 'they want to get "
+        "fit.' Only include a section if the questionnaire or conversation genuinely supports a "
+        "concrete, distinct theme; do not pad to reach a minimum — output fewer sections, or an empty "
+        "array, if that is all the material supports. "
         "Every rule in this prompt (no fabrication, privacy exclusions, rejected-preference exclusion, "
         "stale-friction exclusion, latest-correction-wins, tentative-language, third-party isolation) "
         "applies to dynamic_sections exactly as it applies to every other field, including the heading "
@@ -409,9 +422,22 @@ def extract_manifestation_board(
         "no section may restate the affirmation, movie_scene, or grounding_story — merge or drop the "
         "weaker one instead. Leave facets entirely empty when dynamic_sections is non-empty — never "
         "duplicate the same content into both; only fall back to filling facets if dynamic_sections "
-        "cannot be produced with any confidence. Keep each section's 'content' short and punchy: one or "
-        "two complete sentences, about 18-25 words total, never a paragraph — compress to the single "
-        "sharpest detail rather than listing everything the user said on the topic.\n\n"
+        "cannot be produced with any confidence.\n\n"
+        "Also generate, inside the 'editorial' object:\n"
+        "- iam_lines (array of 3-6 short first-person declarative sentences, each 6-14 words, in the "
+        "style 'I build a business that serves my life.' / 'My body is strong and I keep my promises to "
+        "it.') — each line must be grounded in a DISTINCT fact, goal, or value the user actually "
+        "expressed (one about their work/goal, one about a relationship or body or money fact if "
+        "present, etc.); never near-duplicate lines, never invent a value they never expressed. If "
+        "fewer than 3 distinct grounded facts exist, output fewer lines rather than padding.\n"
+        "- letting_go (array of 0-4 short phrases, 1-3 words each, e.g. 'Overthinking', 'Doomscrolling') "
+        "— ONLY things the user explicitly named as a habit, pattern, or mindset they want to stop, "
+        "reduce, or move past (their own friction/blocker language counts). Leave this an empty array "
+        "if the user never named anything like this — do not invent generic self-improvement cliches.\n"
+        "- mantra (string, 3-6 words) — a punchy, memorable condensation of the user's own affirmation "
+        "or ritual in their own tone (e.g. 'Fewer things, done fully.'), never a generic phrase "
+        "unconnected to what they actually said. Leave empty if the affirmation/ritual don't support a "
+        "clean short phrase.\n\n"
         "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
         "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
         "Leave out inferred reactions and filler. "
@@ -468,6 +494,14 @@ def extract_manifestation_board(
             "required": ["heading", "content"],
         },
     }
+    fields["editorial"] = {
+        "type": "object",
+        "properties": {
+            "iam_lines": {"type": "array", "items": {"type": "string"}},
+            "letting_go": {"type": "array", "items": {"type": "string"}},
+            "mantra": {"type": "string"},
+        },
+    }
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_json_schema={"type": "object", "properties": fields, "required": required_fields},
@@ -511,10 +545,26 @@ def extract_manifestation_board(
                     reflection = {}
                 affirmation = explicit_affirmation or _full_text(parsed.get("affirmation"), fallback["affirmation"])
                 fallback["evidence"]["copy"]["affirmation"]["text"] = affirmation
+                parsed_editorial = parsed.get("editorial") if isinstance(parsed.get("editorial"), dict) else {}
+                parsed_iam_lines = [
+                    line.strip() for line in (parsed_editorial.get("iam_lines") or [])
+                    if isinstance(line, str) and _usable_board_detail(line)
+                ][:6]
+                parsed_letting_go = [
+                    item.strip() for item in (parsed_editorial.get("letting_go") or [])
+                    if isinstance(item, str) and _usable_board_detail(item)
+                ][:4]
+                parsed_mantra = _usable_board_detail(parsed_editorial.get("mantra"))
+                merged_editorial = {
+                    **fallback["editorial"],
+                    "iam_lines": parsed_iam_lines,
+                    "letting_go": parsed_letting_go,
+                    "mantra": parsed_mantra,
+                }
                 return privacy.clean({
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
-                    "editorial": fallback["editorial"],
+                    "editorial": merged_editorial,
                     "evidence": fallback["evidence"],
                     "generation_mode": "model",
                     "generation_model": model,
@@ -703,7 +753,7 @@ def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
     ]
 
 
-def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple], str, str, str]:
+def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple], str, str, str, List[str], List[str], str]:
     """Plain, already-sanitized strings for board_poster's pure rendering layer — reuses the exact
     same card selection (_goal_cards) as the sticky-note fallback, so both layouts always agree on
     which cards appear; only presentation differs."""
@@ -716,7 +766,13 @@ def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tup
     ritual_text = _cap_lines(editorial.get("ritual"))
     gift_text = _cap_lines(editorial.get("gift"))
     grounding_text = _cap_lines(board_data.get("grounding_story"))
-    return title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text
+    iam_lines = [_cap_lines(line, 90) for line in (editorial.get("iam_lines") or []) if _usable_board_detail(line)][:6]
+    letting_go = [_short_text(item, "", 24) for item in (editorial.get("letting_go") or []) if _usable_board_detail(item)][:5]
+    mantra_text = _cap_lines(editorial.get("mantra"), 48)
+    return (
+        title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
+        iam_lines, letting_go, mantra_text,
+    )
 
 
 def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
@@ -875,11 +931,13 @@ def _render_poster(board_data: Dict[str, Any]) -> Optional[tuple[bytes, int, int
     """Render board_data into one high-res PNG (Option B). Returns (png_bytes, width, height) at the
     board's target resolution, or None on any rendering failure so the caller can fall back to the
     original sticky-note layout — the board must never end up with neither."""
-    title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text = _poster_payload(board_data)
+    (title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
+     iam_lines, letting_go, mantra_text) = _poster_payload(board_data)
     try:
         poster_png = board_poster.render_board_poster(
             title_text=title_text, character_text=character_text, affirmation_text=affirmation_text, cards=cards,
             ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
+            iam_lines=iam_lines, letting_go=letting_go, mantra_text=mantra_text,
         )
     except Exception as exc:
         logger.warning("Poster rendering failed (%s); falling back to sticky-note layout", type(exc).__name__)
