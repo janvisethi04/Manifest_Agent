@@ -522,12 +522,17 @@ def _fitness_svg(txt: str, card_bg: Optional[str] = None) -> str:
 
 
 def _torii_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Solo / Adventure — a crisp bold torii gate with a scatter of small autumn dots (falling
+    leaves), matching the PDF's "Kyoto, alone, in autumn" card."""
     primary, highlight, secondary = _ink(card_bg)
     return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <circle cx="132" cy="70" r="2.2" fill="{highlight}" />
-      <circle cx="175" cy="60" r="2.5" fill="{secondary}" />
-      <circle cx="195" cy="78" r="2" fill="{highlight}" />
-      <path d="M 122 102 L 218 102 L 214 110 L 126 110 Z" fill="{primary}" />
+      <circle cx="128" cy="62" r="2.4" fill="{highlight}" />
+      <circle cx="172" cy="48" r="2.8" fill="{secondary}" />
+      <circle cx="198" cy="72" r="2.2" fill="{highlight}" />
+      <circle cx="148" cy="82" r="1.8" fill="{secondary}" />
+      <circle cx="205" cy="92" r="2" fill="{highlight}" />
+      <circle cx="118" cy="90" r="2.2" fill="{secondary}" />
+      <path d="M 120 102 L 220 102 L 216 110 L 124 110 Z" fill="{primary}" />
       <rect x="132" y="118" width="76" height="6" fill="{primary}" />
       <rect x="142" y="108" width="8" height="72" fill="{primary}" />
       <rect x="190" y="108" width="8" height="72" fill="{primary}" />
@@ -535,6 +540,9 @@ def _torii_svg(txt: str, card_bg: Optional[str] = None) -> str:
 
 
 def _travel_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Travel / Mountains — layered ridges each with a flush (not floating) triangular snow cap at
+    the very tip, a string of prayer flags strung across the sky, a winding road switchbacking
+    down to the foreground, and a tiny car on it."""
     primary, highlight, secondary = _ink(card_bg)
     return f"""<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
       <circle cx="345" cy="128" r="27" fill="{highlight}" />
@@ -547,7 +555,10 @@ def _travel_svg(txt: str, card_bg: Optional[str] = None) -> str:
       <polygon points="0,310 95,185 170,245 255,165 360,240 460,185 460,360 0,360" fill="{secondary}" />
       <polygon points="95,185 78,207 95,202 108,210" fill="{highlight}" />
       <polygon points="255,165 235,189 253,184 272,191" fill="{highlight}" />
+      <polygon points="360,240 345,258 358,254 372,259" fill="{highlight}" />
       <polygon points="0,320 60,240 165,270 295,205 410,275 460,245 460,360 0,360" fill="{primary}" />
+      <polygon points="60,240 46,260 59,256 72,262" fill="{secondary}" />
+      <polygon points="295,205 280,227 293,222 307,228" fill="{secondary}" />
       <polygon points="0,360 0,305 120,255 245,310 380,245 460,290 460,360" fill="{secondary}" />
       <path d="M 155 360 C 165 320, 265 305, 252 280 C 245 268, 228 265, 232 255" fill="none" stroke="{highlight}" stroke-width="11" stroke-linecap="round" />
       <rect x="190" y="302" width="16" height="9" rx="2" fill="{primary}" transform="rotate(-18 190 302)" />
@@ -555,11 +566,13 @@ def _travel_svg(txt: str, card_bg: Optional[str] = None) -> str:
 
 
 def _wealth_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Wealth / Finance — 3 ascending rounded bars, matching the PDF's "₹10 L off the home loan"
+    card: bold, evenly-stepped, clearly reading as a growth chart."""
     primary, highlight, secondary = _ink(card_bg)
     return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <rect x="155" y="138" width="15" height="28" rx="2" fill="{secondary}" />
-      <rect x="176" y="118" width="15" height="48" rx="2" fill="{primary}" />
-      <rect x="197" y="92" width="15" height="74" rx="2" fill="{highlight}" />
+      <rect x="150" y="128" width="20" height="40" rx="4" fill="{secondary}" />
+      <rect x="178" y="98" width="20" height="70" rx="4" fill="{primary}" />
+      <rect x="206" y="68" width="20" height="100" rx="4" fill="{highlight}" />
     </svg>"""
 
 
@@ -589,45 +602,50 @@ def _books_svg(txt: str, card_bg: Optional[str] = None) -> str:
 
 
 def _mind_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Mind / Ritual — a crescent moon with a scatter of stars, matching the PDF's "Still
+    mornings" card."""
     primary, highlight, secondary = _ink(card_bg)
     return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <path d="M 192 52 A 22 22 0 1 0 218 82 A 17 17 0 1 1 192 52 Z" fill="{primary}" />
-      <circle cx="162" cy="52" r="1.5" fill="{highlight}" />
-      <circle cx="218" cy="48" r="1.2" fill="{highlight}" />
-      <circle cx="170" cy="112" r="1.5" fill="{secondary}" />
+      <path d="M 192 50 A 24 24 0 1 0 220 82 A 18.5 18.5 0 1 1 192 50 Z" fill="{primary}" />
+      <circle cx="160" cy="52" r="1.6" fill="{highlight}" />
+      <circle cx="220" cy="46" r="1.3" fill="{highlight}" />
+      <circle cx="168" cy="114" r="1.6" fill="{secondary}" />
+      <circle cx="145" cy="80" r="1.1" fill="{highlight}" />
     </svg>"""
 
 
 def _farm_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Land / Vision / Horizon — the PDF's "The land in the Aravallis" scene: a warm sun low over
+    layered hill ridges, descending into a flat terraced-field foreground (diagonal terrace lines),
+    with a small house and a single tree sitting on the near ridge line."""
     primary, highlight, secondary = _ink(card_bg)
     return f"""<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMid slice">
-      <circle cx="95" cy="135" r="36" fill="{highlight}" />
-      <polygon points="0,245 75,180 155,215 245,165 340,210 430,175 460,195 460,360 0,360" fill="{secondary}" />
-      <polygon points="0,260 110,205 210,245 310,195 460,245 460,360 0,360" fill="{primary}" />
-      <polygon points="0,275 460,255 460,360 0,360" fill="{secondary}" />
-      <polygon points="0,310 460,285 460,360 0,360" fill="{primary}" />
-      <line x1="150" y1="270" x2="40" y2="360" stroke="{highlight}" stroke-width="1.5" />
-      <line x1="210" y1="268" x2="150" y2="360" stroke="{highlight}" stroke-width="1.5" />
-      <line x1="270" y1="265" x2="265" y2="360" stroke="{highlight}" stroke-width="1.5" />
-      <line x1="330" y1="262" x2="380" y2="360" stroke="{highlight}" stroke-width="1.5" />
-      <rect x="332" y="232" width="28" height="19" fill="{secondary}" />
-      <polygon points="328,232 346,219 364,232" fill="{highlight}" />
+      <circle cx="100" cy="120" r="38" fill="{highlight}" />
+      <polygon points="0,230 70,165 150,205 240,150 330,200 420,160 460,180 460,360 0,360" fill="{secondary}" />
+      <polygon points="0,250 110,195 210,235 310,185 460,235 460,360 0,360" fill="{primary}" />
+      <polygon points="0,270 460,250 460,360 0,360" fill="{secondary}" />
+      <polygon points="0,300 460,278 460,360 0,360" fill="{primary}" />
+      <line x1="140" y1="268" x2="30" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="205" y1="266" x2="150" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="270" y1="263" x2="268" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="335" y1="260" x2="390" y2="360" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="400" y1="258" x2="455" y2="340" stroke="{highlight}" stroke-width="1.5" />
+      <rect x="340" y="222" width="34" height="24" fill="{secondary}" />
+      <polygon points="335,222 357,206 379,222" fill="{highlight}" />
+      <rect x="353" y="232" width="8" height="14" fill="{primary}" />
+      <line x1="410" y1="248" x2="410" y2="200" stroke="{primary}" stroke-width="4" stroke-linecap="round" />
+      <circle cx="410" cy="188" r="16" fill="{secondary}" />
     </svg>"""
 
 
 def _family_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    """Family / Love — a rolling green hill, a kite overhead, and 3 simple silhouettes (parents +
+    child), matching the PDF's "Phone-free Sundays" card exactly."""
     primary, highlight, secondary = _ink(card_bg)
-    # A kite in the sky when the card itself is about shared unhurried time (weekends, Sundays,
-    # date nights) — a subtle variant of the same family illustration, not a whole separate theme.
-    kite = (
-        f'<polygon points="190,42 204,58 190,78 176,58" fill="{highlight}" />'
-        f'<line x1="190" y1="78" x2="178" y2="128" stroke="{secondary}" stroke-width="1" />'
-        if _kw_match(txt, "sunday\\w*", "weekend\\w*", "date night\\w*", "kite", "unhurried")
-        else ""
-    )
     return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
       <path d="M 0 142 Q 120 112 240 145 L 240 180 L 0 180 Z" fill="{secondary}" />
-      {kite}
+      <polygon points="190,42 204,58 190,78 176,58" fill="{highlight}" />
+      <line x1="190" y1="78" x2="178" y2="128" stroke="{secondary}" stroke-width="1" />
       <circle cx="145" cy="115" r="4.5" fill="{primary}" />
       <rect x="141" y="121" width="8" height="22" rx="4" fill="{primary}" />
       <circle cx="160" cy="124" r="3.5" fill="{primary}" />
@@ -674,15 +692,6 @@ def _leaves_svg(txt: str, card_bg: Optional[str] = None) -> str:
       <g transform="rotate(14 194 112)"><ellipse cx="194" cy="112" rx="18" ry="10" fill="{secondary}" /><line x1="176" y1="112" x2="212" y2="112" stroke="{primary}" stroke-width="1" /></g>
       <g transform="rotate(-6 160 142)"><ellipse cx="160" cy="142" rx="16" ry="9" fill="{highlight}" /><line x1="144" y1="142" x2="176" y2="142" stroke="{primary}" stroke-width="1" /></g>
       <path d="M150 82 Q155 112 160 133" fill="none" stroke="{secondary}" stroke-width="1" />
-    </svg>"""
-
-
-def _horizon_svg(txt: str, card_bg: Optional[str] = None) -> str:
-    primary, highlight, secondary = _ink(card_bg)
-    return f"""<svg class="svg-bg" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice">
-      <circle cx="185" cy="68" r="22" fill="{highlight}" />
-      <path d="M0 108 Q60 88 120 106 T240 98 V180 H0 Z" fill="{secondary}" />
-      <path d="M0 130 Q60 114 120 127 T240 120 V180 H0 Z" fill="{primary}" />
     </svg>"""
 
 
@@ -747,6 +756,23 @@ _THEME_REGISTRY: Tuple[Tuple[str, Tuple[str, ...], Any], ...] = (
 )
 
 
+def _pick_abstract_svg(txt: str, used_themes: set, card_bg: Optional[str] = None) -> str:
+    """Neutral/abstract fallback, itself deduped against used_themes so 3+ collisions on one board
+    each still get a visually distinct look rather than silently repeating. Shared by both the
+    keyword-matched path (_pick_fullbleed_svg) and the fixed-role panels (_pick_fixed_svg) so every
+    illustrated card on the board — dynamic or fixed-role — draws from the exact same pool."""
+    n = _ABSTRACT_SVG_COUNT
+    start = _content_variant(txt, n)
+    for i in range(n):
+        name = f"abstract-{(start + i) % n}"
+        if name not in used_themes:
+            used_themes.add(name)
+            return _abstract_svg((start + i) % n, card_bg)
+    # More than n+len(matched-exhausted) collisions on one board (8+ cards) — genuinely out of
+    # distinct options; reuse deterministically rather than erroring.
+    return _abstract_svg(start, card_bg)
+
+
 def _pick_fullbleed_svg(
     heading: str, content: str, used_themes: Optional[set] = None, card_bg: Optional[str] = None,
 ) -> str:
@@ -766,18 +792,24 @@ def _pick_fullbleed_svg(
     if chosen is not None:
         used_themes.add(chosen)
         return builders[chosen](txt, card_bg)
-    # Every theme this card actually matches (if any) is taken — fall back to a neutral variant,
-    # itself deduped the same way so 3+ collisions each still get a distinct look.
-    n = _ABSTRACT_SVG_COUNT
-    start = _content_variant(txt, n)
-    for i in range(n):
-        name = f"abstract-{(start + i) % n}"
-        if name not in used_themes:
-            used_themes.add(name)
-            return _abstract_svg((start + i) % n, card_bg)
-    # More than n+len(matched-exhausted) collisions on one board (8+ cards) — genuinely out of
-    # distinct options; reuse deterministically rather than erroring.
-    return _abstract_svg(start, card_bg)
+    # Every theme this card actually matches (if any) is taken — fall back to a neutral variant.
+    return _pick_abstract_svg(txt, used_themes, card_bg)
+
+
+def _pick_fixed_svg(
+    theme_name: str, builder: Any, txt: str, used_themes: set, card_bg: Optional[str] = None,
+) -> str:
+    """For the board's fixed-role panels (Go Deeper / Daily Ritual / Letting Go / I Am·I Have·I
+    Give) — each has one dedicated, always-on-brand illustration (it does not keyword-match its
+    own text the way dynamic cards do, since its role on the board is fixed by position). But that
+    dedicated illustration must still participate in the SAME board-wide used_themes dedup as every
+    other card: if a dynamic card elsewhere on the board already claimed this exact theme (e.g. a
+    'land/legacy' dynamic card and the I Am panel both want the sun-and-hills land scene), this
+    panel falls back to the shared neutral pool instead of rendering a visually duplicate card."""
+    if theme_name not in used_themes:
+        used_themes.add(theme_name)
+        return builder(txt, card_bg)
+    return _pick_abstract_svg(txt, used_themes, card_bg)
 
 
 # Asymmetric 5-column x 2-row placements for the bottom-left bento area (the 6th column is the
@@ -891,15 +923,14 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     )
     ritual_content = sections[3]["content"] if len(sections) > 3 and sections[3].get("content") else ritual_text
     panel_defs = (
-        ("#a84e2b", "#ffffff", cta_heading, cta_content, _archway_svg),
-        ("#1b2642", "#ffffff", "Daily Ritual", ritual_content, _sunrise_svg),
-        ("#5b684b", "#ffffff", "Letting Go", letting_go_text, _leaves_svg),
-        ("#faf6ee", "#1b2642", "I Am · I Have · I Give", "", _horizon_svg),
+        ("#a84e2b", "#ffffff", cta_heading, cta_content, "archway", _archway_svg),
+        ("#1b2642", "#ffffff", "Daily Ritual", ritual_content, "sunrise-ritual", _sunrise_svg),
+        ("#5b684b", "#ffffff", "Letting Go", letting_go_text, "leaves", _leaves_svg),
+        ("#faf6ee", "#1b2642", "I Am · I Have · I Give", "", "farm", _farm_svg),
     )
 
-    def _bottom_panel(idx: int, bg: str, fg: str, head: str, body: str, svg_builder) -> str:
-        svg = svg_builder(f"{head} {body}".lower(), bg)
-        used_themes.add(svg_builder.__name__)
+    def _bottom_panel(idx: int, bg: str, fg: str, head: str, body: str, theme_name: str, svg_builder) -> str:
+        svg = _pick_fixed_svg(theme_name, svg_builder, f"{head} {body}".lower(), used_themes, bg)
         bcls = "badge-navy" if fg != "#ffffff" else "badge-light"
         if idx == 3:
             # Affirmations panel: each iam_line is its own stacked italic line (not one paragraph),
@@ -917,8 +948,8 @@ def _build_html(board_data: Dict[str, Any]) -> str:
         )
 
     bottom_cards = "".join(
-        _bottom_panel(i, bg, fg, head, body, builder)
-        for i, (bg, fg, head, body, builder) in enumerate(panel_defs)
+        _bottom_panel(i, bg, fg, head, body, theme_name, builder)
+        for i, (bg, fg, head, body, theme_name, builder) in enumerate(panel_defs)
     )
 
     return f"""<!DOCTYPE html>
@@ -940,11 +971,11 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .badge-navy {{ background: #1b2642; color: #fff; }}
   .badge-light {{ background: rgba(255,255,255,0.22); color: #fff; }}
   .badge-gold {{ background: #e2a538; color: #1b2642; }}
-  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 24px; line-height: 1.08; }}
-  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 11px; line-height: 1.45; margin-top: 7px; opacity: 0.92; }}
+  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 26px; line-height: 1.08; }}
+  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 11.5px; line-height: 1.45; margin-top: 7px; opacity: 0.94; }}
   /* Confined to the card's bottom-right quadrant (not a full-bleed inset:0) so it can never creep
      under the text column, however long a card's heading/body happens to run. */
-  .svg-bg {{ position: absolute; right: 0; bottom: 0; width: 68%; height: 72%; z-index: 1; pointer-events: none; }}
+  .svg-bg {{ position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }}
   .card-manifest {{ background: #faf6ee; padding: 20px 26px 16px; text-align: center; justify-content: space-between; align-items: center; }}
   .manifest-top-label {{ font-family: "Inter", sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.2em; color: #5c606b; text-transform: uppercase; }}
   .manifest-word {{ font-family: "Fraunces", Georgia, serif; font-size: 28px; font-weight: 500; font-style: normal; letter-spacing: 0.22em; color: #1b2642; margin-top: 4px; padding-left: 0.22em; }}
@@ -966,17 +997,24 @@ def _build_html(board_data: Dict[str, Any]) -> str:
           <div class="manifest-top-label">{escape(user_name.upper())} · A YEAR DESIGNED ON PURPOSE</div>
           <div class="manifest-word">MANIFEST</div>
           <div class="manifest-year">2027</div>
+          <div class="manifest-top-label" style="margin-top:8px;">WORD OF THE YEAR</div>
           <div class="word-of-year">{escape(character_name)}</div>
           <p class="manifest-quote center-affirmation">{escape(affirmation_text)}</p>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;border-top:1px solid #e6dfd0;padding-top:10px;margin-top:8px;text-align:left;">
+          <div><div style="font-size:7.5px;font-weight:700;letter-spacing:0.1em;color:#b8562e;">BE</div><div style="font-size:9px;color:#3a3f4b;line-height:1.25;">Calm, present</div></div>
+          <div><div style="font-size:7.5px;font-weight:700;letter-spacing:0.1em;color:#b8562e;">DO</div><div style="font-size:9px;color:#3a3f4b;line-height:1.25;">Show up daily</div></div>
+          <div><div style="font-size:7.5px;font-weight:700;letter-spacing:0.1em;color:#b8562e;">HAVE</div><div style="font-size:9px;color:#3a3f4b;line-height:1.25;">Time &amp; choice</div></div>
+          <div><div style="font-size:7.5px;font-weight:700;letter-spacing:0.1em;color:#b8562e;">EXPERIENCE</div><div style="font-size:9px;color:#3a3f4b;line-height:1.25;">Wonder, together</div></div>
+          <div><div style="font-size:7.5px;font-weight:700;letter-spacing:0.1em;color:#b8562e;">CONTRIBUTE</div><div style="font-size:9px;color:#3a3f4b;line-height:1.25;">Share &amp; build</div></div>
         </div>
       </article>
       {top_right}
     </section>
     <section class="bottom-row">{bottom_cards}</section>
-    <footer class="board-footer">
-      <div class="footer-rule"></div>
-      <div class="footer-mantra">{escape(mantra_text or grounding_text)}</div>
-      <div class="footer-rule"></div>
+    <footer class="board-footer" style="justify-content:space-between;">
+      <div style="font-size:9.5px;color:#3f434e;"><strong style="letter-spacing:0.08em;color:#1b2642;">NON-NEGOTIABLES</strong> · {escape(ritual_text[:90])}</div>
+      <div class="footer-mantra" style="font-size:12px;">{escape(grounding_text[:85])}</div>
     </footer>
   </main>
 </body>
