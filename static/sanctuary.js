@@ -47,7 +47,8 @@
       if (boardImageWrap.hidden) return;
       document.getElementById("boardModalImage").src = boardImage.src;
       document.getElementById("boardDownload").href = boardImage.src;
-      boardModal.showModal();
+      document.body.style.overflow = "hidden";
+    boardModal.showModal();
       history.pushState({ modal: "board" }, "");
     }
     function closeBoardModal() {
@@ -59,6 +60,7 @@
     boardModal.addEventListener("click", (event) => {
       if (event.target === boardModal) closeBoardModal();
     });
+    boardModal.addEventListener("close", () => { document.body.style.overflow = ""; });
     boardModal.addEventListener("close", () => {
       if (!boardModalClosingFromPopState && history.state && history.state.modal === "board") {
         history.back();

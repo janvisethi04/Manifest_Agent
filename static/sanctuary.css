@@ -148,3 +148,26 @@ dialog::backdrop { background: #090413bf; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }
 }
+
+/* No-scroll fit for Vision Board zoom modal across all devices */
+dialog#boardModal {
+  overflow: hidden !important;
+  max-width: 90vw !important;
+  max-height: 90vh !important;
+}
+dialog#boardModal .modal-box,
+dialog#boardModal > div {
+  overflow: hidden !important;
+  max-height: 90vh !important;
+  display: flex;
+  flex-direction: column;
+}
+dialog#boardModal img {
+  max-height: calc(88vh - 68px) !important;
+  max-width: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+  display: block;
+  margin: 0 auto;
+}
