@@ -1,4 +1,9 @@
 
+def _is_empty_or_nothing(val: str) -> bool:
+    t = (val or "").strip().lower().rstrip(".!")
+    return not t or t in {"nothing", "none", "n/a", "na", "no", "nil"}
+
+
 def _context_blob(board_data: dict) -> str:
     editorial = board_data.get("editorial") or {}
     facets = board_data.get("facets") or {}
@@ -257,4 +262,4 @@ def daily_practice(board_data: dict) -> list[dict]:
             "detail": "resource",
         })
 
-    return items
+    return [it for it in items if not _is_empty_or_nothing(it.get("title", "")) and "remember: nothing" not in it.get("title", "").lower()][:3]

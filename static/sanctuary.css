@@ -198,3 +198,10 @@ body::-webkit-scrollbar {
   margin-top: -2px !important;
   margin-bottom: 12px !important;
 }
+
+/* Lock Debrief chat box height so it scrolls internally without growing */
+#chatLog, .chat-log {
+  max-height: 260px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
