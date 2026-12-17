@@ -31,9 +31,6 @@ export function HeroOrb() {
       <div id="orbGlow" className="orb-glow" />
       <div id="orbRingOuter" className="orb-ring-outer" />
       <div id="orbRingInner" className="orb-ring-inner" />
-      <div className="orb-constellation" aria-hidden="true">
-        <span>✦</span><span>✧</span><span>☽</span>
-      </div>
       <div id="orb" className="orb">
         <div id="wave" className="wave">
           {bars.map(height => <span key={height} style={{ "--bar-height": `${height}px` } as CSSProperties} />)}

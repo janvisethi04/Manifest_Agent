@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BoardOutcome } from "../board/outcome";
 import { heroControls, HeroChatForm, useHeroView } from "./controls";
-import { CelestialChandeliers, GlitterField } from "./sanctuary";
 import { voiceSession } from "./session";
 
 const prompts = ["I have zero clarity about 2027", "Stuck after 2026", "Need a fresh start"];
@@ -32,11 +31,8 @@ export function Conversation({ board }: { board: { id: string | null; direct: bo
   }, [messages, store, updateScroll]);
 
   return <section id="conversation" className="card chat-panel" aria-labelledby="chatTitle">
-    <GlitterField />
-    <CelestialChandeliers />
     <header className="chat-header">
-      <h2 id="chatTitle"><span className="chat-header-symbol" aria-hidden="true">✦</span>Conversation</h2>
-      <span className="chat-badge-done" aria-hidden="true">And so it is done</span>
+      <h2 id="chatTitle">Conversation</h2>
       <button id="chatLatest" className="chat-latest" type="button" aria-controls="messages" hidden={!latest}
         onClick={() => { follow.current = true; log.current?.focus({ preventScroll: true }); updateScroll(); }}>Latest ↓</button>
     </header>
@@ -46,16 +42,7 @@ export function Conversation({ board }: { board: { id: string | null; direct: bo
         setLatest(!follow.current);
       }}>
       <div id="emptyState" className="empty-state" hidden={messages.length > 0 || Boolean(board)}>
-        <div className="empty-parchment">
-          <div className="empty-celestial" aria-hidden="true">☽ ✦ ☼</div>
-          <p className="empty-quote">“I deserve it. I attract it. I receive it. I am it.”</p>
-          <p>Dear Universe, show me how good it gets. Your manifestation transcript will appear here.</p>
-          <div className="empty-pillars" aria-hidden="true">
-            <span>∞ Infinity</span>
-            <span>♡ Love</span>
-            <span>☼ Success</span>
-          </div>
-        </div>
+        <p>Your conversation will appear here.</p>
       </div>
       {messages.map(message => <div className={`msg ${message.role}`} key={message.id}>{message.text}</div>)}
       {board && <BoardOutcome key={`${board.id}:${board.direct}`} id={board.id} direct={board.direct} onRender={updateScroll} />}
