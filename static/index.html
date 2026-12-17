@@ -9,6 +9,17 @@
   <link rel="stylesheet" href="/static/manifest-reference.css">
   <link rel="stylesheet" href="/static/manifest-glass.css">
   <link rel="stylesheet" href="/static/manifest-stable-dialog.css?v=3">
+  <style>
+    @media (min-width: 900px) {
+      .shell, .app-shell, main.shell {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+        align-items: stretch !important;
+      }
+      .shell > *, .app-shell > *, main.shell > * {
+        height: 100%;
+      }
+    }
+  </style>
 </head>
 <body>
   <audio id="manifestAmbience" src="/static/manifest-meditation-loop.mp3" loop preload="none"></audio>
