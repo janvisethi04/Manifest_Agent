@@ -1703,8 +1703,13 @@
     .sunlight {
       position: absolute;
       inset: 0;
-      min-width: 110svh;
+      width: clamp(100%, 110svh, 200%);
       mix-blend-mode: screen;
+    }
+
+    .sunlight-right {
+      left: auto;
+      transform: scaleX(-1);
     }
 
     /* Separate the rays and their reflection at the waterline. */
@@ -1717,7 +1722,6 @@
 
     .sunlight::before {
       mask-image: linear-gradient(black 72%, transparent 83%);
-      transform-origin: 13% 11%;
     }
 
     .sunlight::after {
@@ -1726,34 +1730,13 @@
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      /* The sun and reflection sit 11% from the left edge of the shared artwork. */
-      .sunlight {
-        mask-image: linear-gradient(to right, transparent, black 7% 94%, transparent);
-        animation: sun-crossing 12s cubic-bezier(.37, 0, .63, 1) -1s infinite alternate;
-      }
-
-      .sunlight::before {
-        mask-image: linear-gradient(transparent, black 6% 72%, transparent 83%);
-        animation: sun-rise 6s ease-in-out -1s infinite alternate,
-                   sunlight-sway 3.5s ease-in-out infinite alternate;
-      }
-
+      .sunlight::before { animation: sunlight-glow 5s ease-in-out infinite alternate; }
       .sunlight::after { animation: water-shimmer 2.8s ease-in-out infinite alternate; }
     }
 
-    @keyframes sun-crossing {
-      from { transform: translateX(calc(10vw - 11%)); }
-      to { transform: translateX(calc(90vw - 11%)); }
-    }
-
-    @keyframes sun-rise {
-      from { translate: 0 1%; }
-      to { translate: 0 -2%; }
-    }
-
-    @keyframes sunlight-sway {
-      from { transform: skewX(-6deg); opacity: 0.72; }
-      to { transform: skewX(7deg); opacity: 1; }
+    @keyframes sunlight-glow {
+      from { opacity: 0.76; }
+      to { opacity: 1; }
     }
 
     @keyframes water-shimmer {

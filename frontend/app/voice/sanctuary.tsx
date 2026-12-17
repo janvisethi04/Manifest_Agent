@@ -561,6 +561,7 @@ export function CosmicBackdrop() {
       <div className="bg-nebula-teal" />
       <div className="bg-nebula-gold" />
       <div className="sunlight" />
+      <div className="sunlight sunlight-right" />
       <CosmicGlitterCanvas />
       <div className="bg-beam-1111" />
 
