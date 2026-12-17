@@ -36,17 +36,40 @@
       weekday: "long", month: "long", day: "numeric",
     }).format(today);
 
+    // History integration so the hardware/browser Back button (desktop or mobile) closes the
+    // modal and stays on the dashboard instead of navigating away. Every path that closes the
+    // dialog funnels through dialog.close(), which always fires the native "close" event (Escape
+    // key included) — so that single listener is the one place that pops the pushed history
+    // entry, except when the close itself was *caused* by Back (popstate), where the entry is
+    // already gone and popping again would skip an extra page.
+    let boardModalClosingFromPopState = false;
     function openBoardModal() {
       if (boardImageWrap.hidden) return;
       document.getElementById("boardModalImage").src = boardImage.src;
       document.getElementById("boardDownload").href = boardImage.src;
       boardModal.showModal();
+      history.pushState({ modal: "board" }, "");
+    }
+    function closeBoardModal() {
+      if (boardModal.open) boardModal.close();
     }
     boardLink.addEventListener("click", openBoardModal);
     document.getElementById("boardPreview").addEventListener("click", openBoardModal);
-    document.getElementById("boardModalClose").addEventListener("click", () => boardModal.close());
+    document.getElementById("boardModalClose").addEventListener("click", closeBoardModal);
     boardModal.addEventListener("click", (event) => {
-      if (event.target === boardModal) boardModal.close();
+      if (event.target === boardModal) closeBoardModal();
+    });
+    boardModal.addEventListener("close", () => {
+      if (!boardModalClosingFromPopState && history.state && history.state.modal === "board") {
+        history.back();
+      }
+    });
+    window.addEventListener("popstate", () => {
+      if (boardModal.open) {
+        boardModalClosingFromPopState = true;
+        boardModal.close();
+        boardModalClosingFromPopState = false;
+      }
     });
 
     function renderBoard(callId) {
@@ -137,50 +160,58 @@
       document.getElementById("practiceProgress").style.width = total ? `${done / total * 100}%` : "0%";
     }
 
+    function createPracticeRow(item) {
+      const row = document.createElement("div");
+      row.className = "practice-item";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "practice-check";
+      checkbox.checked = item.checked;
+      const label = document.createElement("label");
+      label.append(checkbox, item.title);
+      row.append(label);
+      if (item.duration || item.kind === "custom") {
+        const duration = document.createElement("span");
+        duration.className = "practice-time";
+        duration.textContent = item.duration || item.detail || "";
+        row.append(duration);
+      }
+      checkbox.addEventListener("change", async () => {
+        const checked = checkbox.checked;
+        checkbox.disabled = true;
+        try {
+          const response = await fetch("/api/dashboard/practice/toggle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: item.id, checked }),
+          });
+          if (!response.ok) throw new Error();
+        } catch {
+          checkbox.checked = !checked;
+          document.getElementById("practiceCount").textContent = "Could not save. Try again.";
+          return;
+        } finally {
+          checkbox.disabled = false;
+        }
+        recalcPracticeProgress();
+      });
+      addRemoveButton(row, "/api/dashboard/practice/" + encodeURIComponent(item.id), item.title, () => {
+        if (!practiceList.children.length) emptyList(practiceList, practiceEmpty);
+        recalcPracticeProgress();
+      });
+      return row;
+    }
+
     function renderPractice(items) {
       practiceList.replaceChildren();
       if (!items.length) emptyList(practiceList, practiceEmpty);
-      for (const item of items) {
-        const row = document.createElement("div");
-        row.className = "practice-item";
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.className = "practice-check";
-        checkbox.checked = item.checked;
-        const label = document.createElement("label");
-        label.append(checkbox, item.title);
-        row.append(label);
-        if (item.duration || item.kind === "custom") {
-          const duration = document.createElement("span");
-          duration.className = "practice-time";
-          duration.textContent = item.duration || item.detail || "";
-          row.append(duration);
-        }
-        checkbox.addEventListener("change", async () => {
-          const checked = checkbox.checked;
-          checkbox.disabled = true;
-          try {
-            const response = await fetch("/api/dashboard/practice/toggle", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: item.id, checked }),
-            });
-            if (!response.ok) throw new Error();
-          } catch {
-            checkbox.checked = !checked;
-            document.getElementById("practiceCount").textContent = "Could not save. Try again.";
-            return;
-          } finally {
-            checkbox.disabled = false;
-          }
-          recalcPracticeProgress();
-        });
-        addRemoveButton(row, "/api/dashboard/practice/" + encodeURIComponent(item.id), item.title, () => {
-          if (!practiceList.children.length) emptyList(practiceList, practiceEmpty);
-          recalcPracticeProgress();
-        });
-        practiceList.append(row);
-      }
+      for (const item of items) practiceList.append(createPracticeRow(item));
+      recalcPracticeProgress();
+    }
+
+    function addPracticeRow(item) {
+      if (!practiceList.querySelector(".practice-check")) practiceList.replaceChildren();
+      practiceList.append(createPracticeRow(item));
       recalcPracticeProgress();
     }
 
@@ -444,6 +475,7 @@
           }
           activeBubble.text += msg.text;
           activeBubble.el.textContent = activeBubble.text;
+          chatLog.scrollTop = chatLog.scrollHeight;
           setOrbState(msg.role === "hero" ? "speaking" : "listening");
         } else if (msg.type === "turn_complete") {
           activeBubble = { role: null, el: null, text: "" };
@@ -498,7 +530,11 @@
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({title, duration: '5 min'})
     });
-    if (res.ok) { inp.value = ''; location.reload(); }
+    if (res.ok) {
+      const item = await res.json();
+      inp.value = '';
+      addPracticeRow({ ...item, kind: 'custom' });
+    }
   });
 
   document.addEventListener('submit', async (e) => {

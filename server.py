@@ -1321,6 +1321,9 @@ async def voice_ws(websocket: WebSocket):
                         output_tx = getattr(server_content, "output_transcription", None)
                         if not interrupted and output_tx and getattr(output_tx, "text", None):
                             schedule_flush_user_tx()
+                            if _has_non_latin_script(output_tx.text):
+                                logger.warning("Hero spoke non-English script call_id=%s: %r",
+                                                call_id, output_tx.text[:120])
                             if generated_hero_turn is None:
                                 generated_hero_turn = {"role": "hero", "text": ""}
                                 transcript_log.append(generated_hero_turn)
@@ -1694,6 +1697,9 @@ async def dashboard_voice_ws(websocket: WebSocket):
                     await websocket.send_json({"type": "interrupted"})
                 output_tx = getattr(server_content, "output_transcription", None)
                 if output_tx and getattr(output_tx, "text", None):
+                    if _has_non_latin_script(output_tx.text):
+                        logger.warning("Debrief Hero spoke non-English script profile_id=%s: %r",
+                                        profile_id, output_tx.text[:120])
                     await websocket.send_json({"type": "transcript", "role": "hero", "text": output_tx.text})
                 input_tx = getattr(server_content, "input_transcription", None)
                 if input_tx and getattr(input_tx, "text", None):

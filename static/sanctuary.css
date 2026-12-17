@@ -100,7 +100,7 @@ button { cursor: pointer; }
 .btn-ghost-light { color: #352b4e; border-color: #b9a9c385; background: #fffaf5; }
 .coach-actions { display: grid; gap: 8px; }
 #voicePanel { margin-top: 12px; text-align: left; overflow-wrap: anywhere; }
-#chatLog { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+#chatLog { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; overflow-x: hidden; }
 .msg { background: #fffaf5; border-radius: 9px; padding: 8px 12px; white-space: pre-wrap; }
 .msg.user { background: #ddd0ed; margin-inline-start: 12px; }
 .note { position: relative; border-radius: 10px 10px 15px 15px; }

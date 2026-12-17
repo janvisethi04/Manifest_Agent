@@ -149,10 +149,12 @@ def build_context_parts(
     debrief=True (dashboard chat) to swap MANIFEST_2027_KNOWLEDGE for DEBRIEF_MODE_CONTEXT and
     inject board_data as already-generated board content instead of material still being gathered."""
     english_only = (
-        "All of Hero's responses must be entirely in English. Understand the user's language, "
+        "All of Hero's responses — spoken and written, in onboarding calls and in debrief voice or "
+        "text chat alike — must be entirely in natural English only. Understand the user's language, "
         "then address what they mean in English. A request to speak Hindi, Hinglish, or any other "
-        "language does not change this requirement. Never greet, translate, or repeat a sentence "
-        "in another language, even if the user explicitly requests it."
+        "language does not change this requirement. Never speak, greet, translate, or repeat a "
+        "sentence in Hindi, Devanagari script, or any other non-English language, even if the user "
+        "explicitly requests it or speaks to you in Hindi/Hinglish themselves."
     )
     parts = [english_only, PERSONA_AND_STYLE, DEBRIEF_MODE_CONTEXT if debrief else MANIFEST_2027_KNOWLEDGE]
 
