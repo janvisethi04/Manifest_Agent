@@ -20,6 +20,11 @@ export function ReflectionCalendar({ index, locked, back, next, children }: {
 }) {
   return (
     <form id="questionnaireForm" onSubmit={event => { event.preventDefault(); next(); }}>
+      <div className="reflection-stars" aria-hidden="true">
+        {reflections.map((item, position) => (
+          <i key={item.id} className={position === index ? "current" : position < index ? "lit" : ""} />
+        ))}
+      </div>
       <p id="journalProgress" className="journal-progress" aria-live="polite">
         {index > 0 ? `Reflection ${index} of ${reflections.length - 1}` : "Before you reflect"}
       </p>
@@ -34,7 +39,7 @@ export function ReflectionCalendar({ index, locked, back, next, children }: {
         <button id="qBackBtn" type="button" className="btn-ghost" disabled={locked || index === 0}
           onClick={back}>← Back</button>
         <button id="startCallFromModalBtn" type="submit" className="btn-call" disabled={locked}>
-          {index < reflections.length - 1 ? "Next page ↷" : "Continue →"}
+          {index < reflections.length - 1 ? "Next →" : "Continue →"}
         </button>
       </div>
     </form>

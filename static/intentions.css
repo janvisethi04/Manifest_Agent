@@ -1,0 +1,137 @@
+#onboardingModal:has(#journalCalendar:not([hidden])) {
+  width: min(600px, 100% - 32px);
+  padding: clamp(22px, 4svh, 42px) clamp(20px, 5vw, 60px);
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 14%, #0b535b80, transparent 54%),
+    linear-gradient(160deg, #051921f5, #04121bf7 70%, #08252bf5);
+  border: 1px solid #f3cc807a;
+  border-radius: 34px;
+  box-shadow: inset 0 0 48px #0d868b24, 0 28px 84px #0009;
+}
+
+.lotus-sky {
+  position: relative;
+  width: min(100%, 400px);
+  height: clamp(126px, 23svh, 200px);
+  margin: 0 auto 4px;
+  color: var(--gold);
+  pointer-events: none;
+}
+
+.priming-stage .lotus-sky {
+  height: clamp(70px, 13svh, 115px);
+  width: min(100%, 290px);
+}
+
+.lotus-sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/static/lotus.webp") center / contain no-repeat;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, black 51%, transparent 75%);
+}
+
+.lotus-orbit {
+  position: absolute;
+  inset: 22% 1%;
+  border: 1px solid #ffda862e;
+  border-radius: 50%;
+  transform: rotate(-12deg);
+}
+
+.lotus-orbit::before, .lotus-orbit::after {
+  content: "✦";
+  position: absolute;
+  offset-path: ellipse(50% 50% at center);
+  offset-rotate: 0deg;
+  text-shadow: 0 0 9px #ffc952;
+}
+
+.lotus-orbit::after { offset-distance: 50%; }
+.lotus-sky span {
+  position: absolute;
+  font: 26px Georgia, serif;
+  text-shadow: 0 0 15px #ffc95299;
+}
+.lotus-sky span:first-child { left: 5%; top: 12%; }
+.lotus-sky span:last-child { right: 5%; bottom: 14%; animation-delay: -2s; }
+
+.journal-cover h3 {
+  font: 400 clamp(3rem, 7vw, 4.6rem)/1 "Instrument Serif", Georgia, serif;
+  letter-spacing: -0.025em;
+}
+
+.journal-cover em { color: var(--gold); }
+.journal-cover-quote {
+  color: #c3d9d8;
+  margin: 10px 0 clamp(20px, 3.5svh, 32px);
+  font: italic 1.23rem/1.35 "Instrument Serif", Georgia, serif;
+}
+
+#emailForm { max-width: 380px; margin: auto; text-align: left; }
+#emailForm label { font: 500 .9rem/1.4 "Inter", sans-serif; }
+#emailInput { min-height: 50px; padding-inline: 18px; }
+#emailNextBtn { width: 100%; margin-top: 8px; min-height: 50px; }
+#onboardingModal .btn-call { border-radius: 30px; }
+#journalHeading { margin: 8px 0; }
+#journalTitle {
+  color: #bdd8d8;
+  font: 500 .73rem/1.4 "Inter", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+}
+#journalProgress {
+  margin: 10px 0 14px;
+  color: var(--gold);
+  font-size: .82rem;
+}
+.reflection-stars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(85%, 276px);
+  margin: 16px auto;
+  background: linear-gradient(#edcc8255, #edcc8255) center / 100% 1px no-repeat;
+}
+.reflection-stars i {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: #102e36;
+  border: 1px solid #ceaf70;
+  transition: background .3s, box-shadow .3s;
+}
+.reflection-stars .lit { background: var(--gold); }
+.reflection-stars .current {
+  background: #fff6cf;
+  box-shadow: 0 0 0 3px #0b2630, 0 0 0 4px #f8cd75, 0 0 16px 4px #efb74999;
+}
+#questionnaireForm .note-recorder { justify-content: center; }
+#questionnaireForm .modal-actions { flex-wrap: wrap; }
+#startCallFromModalBtn { min-width: 42%; }
+#questionnaireForm .record-status:empty { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .lotus-sky::before { animation: lotus-breathe 4s ease-in-out infinite alternate; }
+  .lotus-sky span { animation: symbol-float 3s ease-in-out infinite alternate; }
+  .lotus-orbit::before, .lotus-orbit::after { animation: follow-orbit 18s linear infinite; }
+  .lotus-orbit::after { animation-delay: -9s; }
+  [data-reflection-page]:not([hidden]) { animation: reveal-question .38s ease-out; }
+}
+@keyframes lotus-breathe {
+  to { transform: translateY(-6px) scale(1.035); filter: brightness(1.18); }
+}
+@keyframes symbol-float {
+  to { transform: translateY(-10px) rotate(12deg); }
+}
+@keyframes follow-orbit {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+@keyframes reveal-question {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+#onboardingModal:has(#journalCalendar[hidden]) .lotus-sky { display: none; }

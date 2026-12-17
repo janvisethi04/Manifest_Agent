@@ -334,10 +334,10 @@ async function run() {
     await motionPage.goto(origin);
     await motionPage.getByRole('textbox', { name: 'What’s your email address?' }).fill('motion@example.test');
     await motionPage.getByRole('button', { name: 'Continue →', exact: true }).click();
-    await motionPage.locator('.journal-turning-leaf').waitFor({ state: 'attached' });
-    await motionPage.locator('.journal-turning-leaf').waitFor({ state: 'detached' });
     await motionPage.getByRole('heading', { name: 'What should we call you?' }).waitFor();
-    assert.equal(await motionPage.locator('#journalSheet').getAttribute('data-turning'), null);
+    await motionPage.locator('.reflection-stars .current').waitFor();
+    assert.equal(await motionPage.locator('.lotus-sky').evaluate(element =>
+      element.getAnimations({ subtree: true }).some(animation => animation.animationName === 'lotus-breathe')), true);
   } finally {
     await browser.close();
   }

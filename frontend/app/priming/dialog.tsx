@@ -6,9 +6,7 @@ import { ReflectionCalendar, reflections } from "./calendar";
 import { JourneyStages } from "./journey-stages";
 import { journeyTransition } from "./transition";
 import { ReflectionNote, useNoteEditor } from "./note-editor";
-import { flipPage } from "./page-flip";
 import { verifyJourneyEmail, type JourneyState } from "./journey-api";
-import { CelestialChandeliers, GlitterField, MysticEyeCrest } from "../voice/sanctuary";
 
 type Step = "email" | "calendar" | "transition" | "roar";
 type Props = {
@@ -23,13 +21,9 @@ type Props = {
 export function PrimingDialog({ active, initialized, profile, verificationError, update, complete }: Props) {
   const [step, setStep] = useState<Step>("email");
   const [index, setIndex] = useState(0);
-  const [turning, setTurning] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState("");
   const [verifying, setVerifying] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  const overlays = useRef<HTMLDivElement>(null);
-  const move = useRef<AbortController | null>(null);
   const verifyRequest = useRef<AbortController | null>(null);
   const key = step === "roar" ? "roar_2027" : reflections[index].id;
   const editor = useNoteEditor(key, profile, update);
@@ -49,8 +43,8 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   }, [active]);
 
   useLayoutEffect(() => {
-    if (active && !turning && step !== "transition") focusPage(step);
-  }, [active, index, step, turning]);
+    if (active && step !== "transition") focusPage(step);
+  }, [active, index, step]);
 
   // A reload resumes from saved prompt keys. Subsequent saves are handled by the active page.
   const loadedIdentity = useRef<string | null>(null);
@@ -70,39 +64,17 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   }, [initialized, profile]);
 
   useEffect(() => () => {
-    move.current?.abort();
     verifyRequest.current?.abort();
     journeyTransition.cancel();
   }, []);
 
-  async function turnTo(nextStep: Step, nextIndex: number, backwards = false, nextProfile?: JourneyState) {
-    if (move.current) return;
-    const request = new AbortController();
-    move.current = request;
-    setTurning(true);
-    const render = () => {
-      if (nextProfile) update(nextProfile);
-      setIndex(nextIndex);
-      setStep(nextStep);
-    };
-    try {
-      if (sheet.current && overlays.current) await flipPage(sheet.current, overlays.current, render, backwards, request.signal);
-      else render();
-    } finally {
-      if (move.current === request) {
-        move.current = null;
-        if (!request.signal.aborted) setTurning(false);
-      }
-    }
-  }
-
   async function next() {
-    if (move.current || editor.isLocked || !profile || step !== "calendar") return;
+    if (editor.isLocked || !profile || step !== "calendar") return;
     const answer = editor.answer.trim();
     const shouldSkip = !answer && (!Object.hasOwn(profile.notes, key) || editor.changed);
     if ((shouldSkip || editor.changed) && !await editor.save(shouldSkip ? null : answer)) return;
     if (index < reflections.length - 1) {
-      await turnTo("calendar", index + 1);
+      setIndex(index + 1);
       return;
     }
     setStep("transition");
@@ -153,8 +125,11 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   return <dialog id="onboardingModal" ref={modal} aria-labelledby="journalTitle"
     className={step === "email" ? "modal-card" : "modal-card priming-stage"}
     onCancel={event => event.preventDefault()}>
-    <GlitterField />
-    <CelestialChandeliers />
+    <div className="lotus-sky" aria-hidden="true">
+      <span>☽</span>
+      <div className="lotus-orbit"></div>
+      <span>∞</span>
+    </div>
     <header id="journalHeading" className="journal-heading" hidden={step === "email" || step === "transition" || step === "roar"}>
       <h2 id="journalTitle">Your 2027 vision</h2>
       <button id="verifyEmailBtn" className="btn-ghost" type="button"
@@ -163,33 +138,28 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
       <p id="emailVerificationStatus" role="status" hidden={!status}>{status}</p>
     </header>
     <div id="journalCalendar" className="journal-calendar" hidden={step === "transition" || step === "roar"}>
-      <button id="journalFlip" className="journal-flip" type="submit" aria-label="Flip to the next page"
-        form={step === "email" ? "emailForm" : "questionnaireForm"} disabled={turning || editor.isLocked}>Flip me ↷</button>
-      <div className="journal-rings" aria-hidden="true" />
       <div className="journal-stack">
-        <div id="journalSheet" className="journal-sheet" ref={sheet}>
+        <div id="journalSheet" className="journal-sheet">
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
-              <MysticEyeCrest />
-              <h3>Manifest 2027</h3>
-              <p className="journal-cover-quote">✦ Your dreams are real · Trust the Universe ✦</p>
-              <PrimingEmail ready={initialized && !turning} onStarted={fresh => {
+              <h3>Manifest <em>2027</em></h3>
+              <p className="journal-cover-quote">Your dreams are real · Trust the Universe</p>
+              <PrimingEmail ready={initialized} onStarted={fresh => {
                 loadedIdentity.current = fresh.email;
-                void turnTo("calendar", 0, false, fresh);
+                update(fresh);
+                setIndex(0);
+                setStep("calendar");
               }} />
             </div>
-            <div className="journal-cover-art" aria-hidden="true" />
           </div>
           <div id="stepQuestions" hidden={step !== "calendar"}>
-            <ReflectionCalendar index={index} locked={turning || editor.isLocked}
-              back={() => { if (index && !editor.isLocked) void turnTo("calendar", index - 1, true); }}
+            <ReflectionCalendar index={index} locked={editor.isLocked}
+              back={() => { if (index && !editor.isLocked) setIndex(index - 1); }}
               next={() => void next()}>
               {step === "calendar" && <ReflectionNote editor={editor} prompt={key} />}
             </ReflectionCalendar>
-            <p className="journal-whisper">✦ Everything is always working out in my favor ✦</p>
           </div>
         </div>
-        <div ref={overlays} style={{ display: "contents" }} aria-hidden="true" />
       </div>
     </div>
     <JourneyStages roarVisible={step === "roar"} roarReady={!editor.isLocked} onContinue={() => void beginHero()}>
