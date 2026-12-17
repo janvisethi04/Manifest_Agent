@@ -1405,7 +1405,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .manifest-year {{ font-family: "Fraunces", Georgia, serif; font-size: 68px; font-weight: 500; font-style: normal; line-height: 0.92; color: #b8562e; }}
   .word-of-year {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-size: 20px; font-weight: 500; color: #1b2642; margin-top: 4px; }}
   .manifest-quote {{ font-family: "Fraunces", Georgia, serif; font-weight: 400; font-style: normal; font-size: 14px; line-height: 1.4; color: #2f3542; max-width: 360px; margin: 6px auto 0; }}
-  .iam-line {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 12.5px; line-height: 1.32; margin-top: 6px; }}
+  .iam-line {{ font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif; font-style: normal; font-weight: 400; font-size: 12.5px; line-height: 1.38; margin-top: 6px; }}
   .board-footer {{ display: flex; align-items: center; gap: 14px; font-family: "Inter", sans-serif; padding: 0 4px; }}
   .footer-rule {{ flex: 1; height: 1px; background: #d8cfba; }}
   .footer-mantra {{ font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 400; font-size: 13.5px; color: #2f3542; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 900px; }}

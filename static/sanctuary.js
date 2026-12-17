@@ -81,7 +81,7 @@
         boardSkeleton.hidden = true;
         boardImageWrap.hidden = false;
         boardLink.hidden = false;
-        boardStatus.textContent = "Your board, built from your words.";
+        boardStatus.textContent = "Your words become your reality";
       };
       boardImage.onerror = () => {
         boardSkeleton.hidden = true;
