@@ -1726,13 +1726,34 @@
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      .sunlight::before { animation: sunlight-sway 8s ease-in-out infinite alternate; }
+      /* Move both layers together and feather the edges exposed by the drift. */
+      .sunlight {
+        mask-image: linear-gradient(to right, transparent, black 7% 94%, transparent);
+        animation: sun-drift 9s ease-in-out -3s infinite alternate;
+      }
+
+      .sunlight::before {
+        mask-image: linear-gradient(transparent, black 6% 72%, transparent 83%);
+        animation: sun-rise 4.5s ease-in-out -3s infinite alternate,
+                   sunlight-sway 3.5s ease-in-out infinite alternate;
+      }
+
       .sunlight::after { animation: water-shimmer 2.8s ease-in-out infinite alternate; }
     }
 
+    @keyframes sun-drift {
+      from { transform: translateX(-3vw); }
+      to { transform: translateX(8vw); }
+    }
+
+    @keyframes sun-rise {
+      from { translate: 0 3%; }
+      to { translate: 0 -2%; }
+    }
+
     @keyframes sunlight-sway {
-      from { transform: skewX(-2deg); opacity: 0.76; }
-      to { transform: skewX(3deg); opacity: 1; }
+      from { transform: skewX(-6deg); opacity: 0.72; }
+      to { transform: skewX(7deg); opacity: 1; }
     }
 
     @keyframes water-shimmer {
