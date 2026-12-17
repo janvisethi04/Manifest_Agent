@@ -483,6 +483,19 @@
     const editOnboardingBtn = document.getElementById("editOnboardingBtn");
 
     const VISIT_KEY = "hero_voice_journey_state";
+    const HERO_ENTERED_PREFIX = "hero_entered_journey:";
+    function heroEnteredKey() {
+      return HERO_ENTERED_PREFIX + (currentEmail || "");
+    }
+    function markHeroEntered() {
+      try { if (currentEmail) localStorage.setItem(heroEnteredKey(), "1"); } catch (_) {}
+    }
+    function clearHeroEntered() {
+      try { if (currentEmail) localStorage.removeItem(heroEnteredKey()); } catch (_) {}
+    }
+    function heroEnteredFlagSet() {
+      try { return localStorage.getItem(heroEnteredKey()) === "1"; } catch (_) { return false; }
+    }
     let callCompleted = false;
     let reflectionPage = 0;
     let journeyNotes = {};
@@ -1000,6 +1013,7 @@
       managedBoardCard?.reset();
       managedBoard?.cancel();
       sessionStorage.removeItem(VISIT_KEY);
+      clearHeroEntered();
       callCompleted = false;
       setOnboardingComplete(false);
       voiceCallId = null;
@@ -1163,6 +1177,7 @@
       }
       setOnboardingComplete(true);
       saveVisitState({ callCompleted: false, transcript: [], completedCallId: null });
+      markHeroEntered();
       onboardingModal.close();
       startCall(journeyVoiceMode(), false, playbackContext);
     }
@@ -1203,6 +1218,14 @@
             emailVerificationStatus.textContent = "This link could not be verified. Request a new one.";
           }
           if (journeyNotes.roar_2027) restoreVisitState();
+          // journeyNotes.roar_2027 being present is the backend's "onboardingComplete" signal (the
+          // roar screen was answered/skipped). If the user already clicked "Continue with Hero" on
+          // this device (hero-entered flag in localStorage, which outlives sessionStorage across new
+          // tabs/browser restarts, unlike VISIT_KEY), keep them straight on the Hero screen instead of
+          // falling through to the roar_2027 modal again.
+          if (!onboardingComplete && journeyNotes.roar_2027 && heroEnteredFlagSet()) {
+            setOnboardingComplete(true);
+          }
           if (!onboardingComplete) enterPriming();
           const boardId = new URLSearchParams(location.search).get("board");
           if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
