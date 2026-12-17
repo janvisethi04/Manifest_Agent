@@ -557,11 +557,12 @@ class BoardConversationTests(unittest.TestCase):
                     self.assertNotIn(noise, rendered)
 
     def test_cold_live_config_keeps_manifest_knowledge_separate_from_persona(self):
-        persona, knowledge, *_ = server.build_live_config().system_instruction.parts
-        self.assertIn("WHO YOU ARE & HOW YOU SPEAK", persona.text)
-        self.assertIn("WHAT YOU KNOW ABOUT MANIFEST 2027", knowledge.text)
-        self.assertIn("a personal visual board", knowledge.text)
-        self.assertIn("even with no profile or questionnaire", knowledge.text)
+        texts = [part.text for part in server.build_live_config().system_instruction.parts]
+        persona = next(t for t in texts if "WHO YOU ARE & HOW YOU SPEAK" in t)
+        knowledge = next(t for t in texts if "WHAT YOU KNOW ABOUT MANIFEST 2027" in t)
+        self.assertNotIn("WHAT YOU KNOW ABOUT MANIFEST 2027", persona)
+        self.assertIn("a personal visual board", knowledge)
+        self.assertIn("even with no profile or questionnaire", knowledge)
 
     def test_board_keeps_user_reflections_without_using_them_as_miro_card_content(self):
         response = SimpleNamespace(text=json.dumps({

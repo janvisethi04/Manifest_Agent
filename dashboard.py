@@ -81,6 +81,8 @@ def consume_coach_link(token: str, response: Response, request: Request):
         return RedirectResponse("/?link=expired")
     slug = _user_slug(load_user_memory(profile_id).get("user_name"))
     redirect = RedirectResponse(f"/sanctuary/{slug}")
+    # Always overwrite any existing dashboard session cookie — see dashboard_login_verify for why.
+    redirect.delete_cookie(COOKIE)
     redirect.set_cookie(COOKIE, session_token, max_age=SESSION_TTL_SECONDS, httponly=True,
                          samesite="lax", secure=request.url.scheme == "https")
     return redirect
@@ -115,10 +117,20 @@ def dashboard_login_verify(payload: LoginVerify, response: Response, request: Re
     profile_id = dashboard_otp.verify_login_code(email, payload.code)
     if not profile_id:
         raise HTTPException(401, "That code is invalid or expired.")
+    # Defense in depth: never trust profile_id alone — re-confirm the profile this code resolved to
+    # actually belongs to the email that was just verified before minting a session for it. Multiple
+    # users can share the same first name, so profile_id/name must never substitute for this check.
+    profile = load_user_memory(profile_id)
+    if (profile.get("email") or "").strip().lower() != email:
+        logger.error("Dashboard OTP resolved profile_id=%s with mismatched email; refusing to log in", profile_id)
+        raise HTTPException(401, "That code is invalid or expired.")
     session_token = issue_session_token(profile_id)
     if not session_token:
         raise HTTPException(429, "Too many login attempts. Try again in a bit.")
-    slug = _user_slug(load_user_memory(profile_id).get("user_name"))
+    slug = _user_slug(profile.get("user_name"))
+    # Always overwrite any existing dashboard session cookie on login — explicit clear-then-set so a
+    # stale cookie from a previous user on a shared browser can never linger past a fresh login.
+    response.delete_cookie(COOKIE)
     response.set_cookie(COOKIE, session_token, max_age=SESSION_TTL_SECONDS, httponly=True,
                          samesite="lax", secure=request.url.scheme == "https")
     return {"redirect": f"/sanctuary/{slug}"}
@@ -174,7 +186,8 @@ def _all_boards_for(profile_id: str, call_id: str | None = None):
 
 
 @router.get("/api/dashboard/me")
-def dashboard_me(request: Request):
+def dashboard_me(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     profile_id = require_coach_profile(request)
     profile = load_user_memory(profile_id)
     board_data = _board_data_for(profile_id)

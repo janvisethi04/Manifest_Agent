@@ -90,11 +90,8 @@ VOICE_CHECKIN_SILENCE_SECONDS = 18
 PLAYBACK_ACK_FALLBACK_SECONDS = 15  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
 VOICE_DEADLINE_GRACE_SECONDS = 8  # let HERO's in-flight wrap-up audio finish draining before a hard call_expired cutoff
 VOICE_WRAP_UP_PROMPT = (
-    "We're nearing the end of this call. Please close with a short spoken mirror now. "
-    "Connect the future I described and who I'm becoming to one concrete thing I already did, "
-    "if I shared one. Use my words and let it land. "
-    "Tell me my manifestation board — my surprise — will be ready and land in my inbox in about 7 days. "
-    "Leave any missing parts open and finish without a new question."
+    "The session is ending. Say exactly one sentence in English: "
+    "You will get your surprise after 7 days."
 )
 VOICE_CHECKIN_PROMPT = (
     "The user has been quiet for a short while since your last turn. Gently check in once, "
@@ -587,9 +584,13 @@ def process_board_delivery(job: dict):
 
 async def generate_board(payload: BoardGeneratePayload, profile_id: str | None = None, *, allow_miro: bool = False,
                          profile_snapshot: dict | None = None):
-    user_id = profile_id or (payload.email or payload.user_name or "").strip().lower()
+    # Never fall back to a bare user_name as the storage/lookup key — multiple different people can
+    # share the same first name (e.g. "Janvi"), and a name-keyed profile would let them collide onto
+    # the same file and see each other's board. Only profile_id (per-browser-session token hash) or
+    # a verified email may identify a profile.
+    user_id = profile_id or (payload.email or "").strip().lower()
     if not user_id:
-        raise HTTPException(status_code=400, detail="email or user_name is required.")
+        raise HTTPException(status_code=400, detail="email is required.")
 
     profile = profile_snapshot if profile_snapshot is not None else load_user_memory(user_id)
     transcript = payload.transcript
@@ -747,7 +748,16 @@ async def open_live_session(client: genai.Client, config: types.LiveConnectConfi
             seen.add(model)
             try:
                 gemini_fallback.maybe_inject_fault("live", model)
-                ctx = active_client.aio.live.connect(model=model, config=config)
+                model_config = config
+                if model.removeprefix("models/") in {
+                    "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+                    "gemini-4-live", "gemini-live-1",
+                } and config.speech_config:
+                    english_speech = config.speech_config.model_copy(
+                        update={"language_code": "en-IN"}
+                    )
+                    model_config = config.model_copy(update={"speech_config": english_speech})
+                ctx = active_client.aio.live.connect(model=model, config=model_config)
                 session = await ctx.__aenter__()
                 logger.info(
                     "Connected to Gemini Live API using model=%s key_slot=%s",
@@ -1633,7 +1643,7 @@ async def dashboard_voice_ws(websocket: WebSocket):
         turns=types.Content(role="user", parts=[types.Part(
             text="This is a short voice debrief about the user's already-generated vision board, not a "
                  "fresh onboarding call. Greet them by name in one short, warm sentence and ask what "
-                 "they'd like to talk through about their board."
+                 "they'd like to talk through about their board. Use English for this greeting and every spoken reply."
         )]),
         turn_complete=True,
     )
