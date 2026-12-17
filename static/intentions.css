@@ -1,10 +1,12 @@
 #onboardingModal:has(#journalCalendar:not([hidden])) {
-  width: min(600px, 100% - 32px);
-  padding: clamp(22px, 4svh, 42px) clamp(20px, 5vw, 60px);
+  --gutter: clamp(20px, 5vw, 52px);
+  --scene: clamp(132px, min(25svh, 44vw), 218px);
+  width: min(628px, 100% - 28px);
+  padding: 0 var(--gutter) clamp(24px, 4svh, 40px);
   text-align: center;
   background:
-    radial-gradient(ellipse at 50% 14%, #0b535b80, transparent 54%),
-    linear-gradient(160deg, #051921f5, #04121bf7 70%, #08252bf5);
+    linear-gradient(transparent calc(var(--scene) * .73), #041721 var(--scene)),
+    url("/static/vision-lake.webp") center top / 100% var(--scene) no-repeat #041721;
   border: 1px solid #f3cc807a;
   border-radius: 34px;
   box-shadow: inset 0 0 48px #0d868b24, 0 28px 84px #0009;
@@ -13,21 +15,20 @@
 .lotus-sky {
   position: relative;
   width: min(100%, 400px);
-  height: clamp(126px, 23svh, 200px);
-  margin: 0 auto 4px;
+  height: var(--scene);
+  margin: 0 auto;
   color: var(--gold);
   pointer-events: none;
 }
 
 .priming-stage .lotus-sky {
-  height: clamp(70px, 13svh, 115px);
-  width: min(100%, 290px);
+  width: min(100%, 360px);
 }
 
 .lotus-sky::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 12% 0 4%;
   background: url("/static/lotus.webp") center / contain no-repeat;
   mix-blend-mode: screen;
   mask-image: radial-gradient(ellipse, black 51%, transparent 75%);
@@ -75,43 +76,131 @@
 #emailInput { min-height: 50px; padding-inline: 18px; }
 #emailNextBtn { width: 100%; margin-top: 8px; min-height: 50px; }
 #onboardingModal .btn-call { border-radius: 30px; }
-#journalHeading { margin: 8px 0; }
-#journalTitle {
-  color: #bdd8d8;
-  font: 500 .73rem/1.4 "Inter", sans-serif;
-  text-transform: uppercase;
-  letter-spacing: .18em;
+#journalHeading { margin: 0; }
+#journalTitle, #primingRecorder .typed-note label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#emailVerificationStatus:not(:empty), #verifyEmailBtn { margin-bottom: 14px; }
+.reflection-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 4px 0 20px;
 }
 #journalProgress {
-  margin: 10px 0 14px;
-  color: var(--gold);
-  font-size: .82rem;
+  color: #fadc9d;
+  font: 600 .7rem/1.5 "Inter", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  white-space: nowrap;
 }
 .reflection-stars {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  width: min(85%, 276px);
-  margin: 16px auto;
-  background: linear-gradient(#edcc8255, #edcc8255) center / 100% 1px no-repeat;
+  width: min(49%, 200px);
+  background: linear-gradient(#edcc8244, #edcc8244) center / 100% 1px no-repeat;
 }
 .reflection-stars i {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   transform: rotate(45deg);
-  background: #102e36;
-  border: 1px solid #ceaf70;
-  transition: background .3s, box-shadow .3s;
+  background: #12303b;
+  border: 1px solid #bca779;
 }
 .reflection-stars .lit { background: var(--gold); }
 .reflection-stars .current {
   background: #fff6cf;
-  box-shadow: 0 0 0 3px #0b2630, 0 0 0 4px #f8cd75, 0 0 16px 4px #efb74999;
+  box-shadow: 0 0 0 2px #0b2630, 0 0 0 3px #f8cd75, 0 0 13px 3px #efb74999;
 }
-#questionnaireForm .note-recorder { justify-content: center; }
-#questionnaireForm .modal-actions { flex-wrap: wrap; }
-#startCallFromModalBtn { min-width: 42%; }
+#questionnaireForm .priming-title {
+  font-size: clamp(2rem, 5.8vw, 3rem);
+  line-height: 1.07;
+  text-wrap: balance;
+  margin-bottom: 20px;
+}
+#primingRecorder .note-recorder {
+  position: relative;
+  justify-content: center;
+}
+#primingRecorder #typedReply {
+  display: block;
+  resize: none;
+  min-height: 64px;
+  padding: 19px 68px 19px 19px;
+  background: #092530;
+  border: 1px solid #78caca59;
+  border-radius: 18px;
+  font-size: 1rem;
+  line-height: 24px;
+}
+#typedReply::placeholder { color: #a2bbc1; }
+#primingRecorder #typedReply:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px #f4d58d17;
+  outline: none;
+}
+#primingRecorder #recordNoteBtn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 0;
+  gap: 0;
+  width: 44px;
+  min-height: 44px;
+  font-size: 0;
+  background: #16414a;
+  border: 1px solid #63b7be80;
+  color: #acf4e9;
+  box-shadow: none;
+}
+#primingRecorder #recordNoteBtn::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='13' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#primingRecorder #recordNoteBtn[aria-pressed="true"] {
+  background: #632538;
+  border-color: #ff8596;
+  color: #ffbdc8;
+}
+#primingRecorder #recordNoteBtn[aria-pressed="true"]::before {
+  mask: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+#questionnaireForm .modal-actions { gap: 14px; margin-top: 20px; }
+#questionnaireForm #qBackBtn {
+  border-radius: 14px;
+  min-height: 51px;
+  padding-inline: clamp(12px, 4vw, 28px);
+}
+#questionnaireForm #startCallFromModalBtn, #emailNextBtn {
+  flex: 1;
+  min-height: 51px;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #ffe4a6, #efbc60 62%, #ffda8b);
+  box-shadow: 0 6px 24px #efbb5526;
+  font-size: 1rem;
+}
+#startCallFromModalBtn:disabled { opacity: .72; box-shadow: none; }
 #questionnaireForm .record-status:empty { display: none; }
+@media (max-height: 650px) {
+  #onboardingModal.priming-stage:has(#stepQuestions:not([hidden])) { --scene: 104px; }
+}
+@media (max-width: 420px) {
+  .reflection-progress { gap: 12px; }
+  #journalProgress { letter-spacing: .06em; font-size: .66rem; }
+  .reflection-stars { width: 44%; }
+  .reflection-stars i { width: 5px; height: 5px; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .lotus-sky::before { animation: lotus-breathe 4s ease-in-out infinite alternate; }

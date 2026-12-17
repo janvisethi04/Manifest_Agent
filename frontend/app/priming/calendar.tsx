@@ -20,14 +20,16 @@ export function ReflectionCalendar({ index, locked, back, next, children }: {
 }) {
   return (
     <form id="questionnaireForm" onSubmit={event => { event.preventDefault(); next(); }}>
-      <div className="reflection-stars" aria-hidden="true">
-        {reflections.map((item, position) => (
-          <i key={item.id} className={position === index ? "current" : position < index ? "lit" : ""} />
-        ))}
+      <div className="reflection-progress">
+        <p id="journalProgress" className="journal-progress" aria-live="polite">
+          Question {index + 1} of {reflections.length}
+        </p>
+        <div className="reflection-stars" aria-hidden="true">
+          {reflections.map((item, position) => (
+            <i key={item.id} className={position === index ? "current" : position < index ? "lit" : ""} />
+          ))}
+        </div>
       </div>
-      <p id="journalProgress" className="journal-progress" aria-live="polite">
-        {index > 0 ? `Reflection ${index} of ${reflections.length - 1}` : "Before you reflect"}
-      </p>
       {reflections.map((reflection, page) => (
         <div key={reflection.id} data-reflection-page={reflection.id} hidden={page !== index}>
           <h3 className="priming-title">{reflection.title}</h3>
@@ -36,7 +38,7 @@ export function ReflectionCalendar({ index, locked, back, next, children }: {
       ))}
       <div id="primingRecorder">{children}</div>
       <div className="modal-actions">
-        <button id="qBackBtn" type="button" className="btn-ghost" disabled={locked || index === 0}
+        <button id="qBackBtn" type="button" className="btn-ghost" hidden={index === 0} disabled={locked}
           onClick={back}>← Back</button>
         <button id="startCallFromModalBtn" type="submit" className="btn-call" disabled={locked}>
           {index < reflections.length - 1 ? "Next →" : "Continue →"}

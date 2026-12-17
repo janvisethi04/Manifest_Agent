@@ -1893,8 +1893,10 @@
 
             <div id="stepQuestions" hidden>
               <form id="questionnaireForm">
-                <div class="reflection-stars" aria-hidden="true"></div>
-                <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+                <div class="reflection-progress">
+                  <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+                  <div class="reflection-stars" aria-hidden="true"></div>
+                </div>
                 <div data-reflection-page="name">
                   <h3 class="priming-title">What should we call you?</h3>
                 </div>
@@ -2145,10 +2147,11 @@
       else {
         reflectionPage = index;
         reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-        journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+        journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length}`;
         startCallFromModalBtn.textContent = index < reflectionPages.length - 1
           ? "Next →" : "Continue →";
       }
+      qBackBtn.hidden = index === 0;
       const stars = document.querySelector(".reflection-stars");
       stars.replaceChildren(...reflectionPages.map((_, position) => {
         const star = document.createElement("i");
@@ -2263,6 +2266,7 @@
 
     function prepareNoteEditor() {
       typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? recordedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
+      typedReply.placeholder = activeNote === "name" ? "Type or say your name" : "Type or record your answer";
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
@@ -2296,6 +2300,8 @@
       recordNoteBtn.disabled = noteBusy;
       const hasRecording = journeyNotes[activeNote] && !Object.hasOwn(typedAnswers, activeNote);
       recordNoteBtn.textContent = recording ? "Stop recording" : (hasRecording || draft ? "Record again" : "Record");
+      recordNoteBtn.title = recordNoteBtn.textContent;
+      recordNoteBtn.setAttribute("aria-pressed", String(Boolean(recording)));
       typedReply.disabled = busy && !transcribingNote;
       retryNoteBtn.hidden = busy || !draft || draft.saved;
       const deleteBtn = document.getElementById("deleteNoteBtn");

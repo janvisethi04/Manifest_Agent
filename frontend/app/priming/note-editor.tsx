@@ -142,15 +142,17 @@ export function useNoteEditor(key: string, profile: JourneyState | null, apply: 
 }
 
 export function ReflectionNote({ editor, prompt }: { editor: ReturnType<typeof useNoteEditor>; prompt: string }) {
+  const recordLabel = editor.recording ? "Stop recording" : editor.hasRecording || editor.draft ? "Record again" : "Record";
   return <div id="noteRecorder" className="note-recorder">
     <div className="typed-note">
       <label htmlFor="typedReply">Your answer</label>
       <textarea id="typedReply" className="field-textarea" rows={prompt === "name" ? 1 : 3}
-        maxLength={prompt === "name" ? 80 : 6000} placeholder="Type your answer…"
+        maxLength={prompt === "name" ? 80 : 6000} placeholder={prompt === "name" ? "Type or say your name" : "Type or record your answer"}
         disabled={editor.isLocked} value={editor.answer} onChange={event => editor.setAnswer(event.currentTarget.value)} />
     </div>
-    <button id="recordNoteBtn" className="btn-call" type="button" disabled={editor.busy} onClick={() => void editor.record()}>
-      {editor.recording ? "Stop recording" : editor.hasRecording || editor.draft ? "Record again" : "Record"}
+    <button id="recordNoteBtn" className="btn-call" type="button" title={recordLabel} aria-pressed={editor.recording}
+      disabled={editor.busy} onClick={() => void editor.record()}>
+      {recordLabel}
     </button>
     <audio id="notePlayback" controls preload="none" aria-label="Replay voice note"
       src={editor.draft?.url} hidden={editor.isLocked || !editor.draft} />
