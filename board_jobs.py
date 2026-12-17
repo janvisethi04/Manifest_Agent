@@ -128,12 +128,13 @@ def claim_job(*, mail: bool = False) -> dict | None:
         return {**dict(row), "token": token, "tries": row[attempt] + 1}
 
 
-def finish_board(job: dict, result: dict, photos: dict | None = None) -> None:
+def finish_board(job: dict, result: dict, photos: dict | None = None, *, mail_delay_seconds: int = 0) -> None:
     board_ready = result["board_data"].get("generation_mode") != "privacy_hold"
     with _db() as db:
         updated = db.execute("""UPDATE board_jobs SET state='ready',result=?,claim=NULL,
                    mail_state=?,mail_available_at=? WHERE profile_id=? AND call_id=? AND claim=?""",
-                   (json.dumps(result), "queued" if board_ready else "withheld", int(time.time()),
+                   (json.dumps(result), "queued" if board_ready else "withheld",
+                    int(time.time()) + (mail_delay_seconds if board_ready else 0),
                     job["profile_id"], job["call_id"], job["token"]))
         if updated.rowcount:
             db.executemany("INSERT OR REPLACE INTO board_photos VALUES(?,?,?,?,?)", [

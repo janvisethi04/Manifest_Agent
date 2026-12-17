@@ -68,6 +68,23 @@ VOICE_WRAP_UP = object()
 VOICE_CONTEXT_REFRESH = object()
 PREMATURE_BOARD_READY_CORRECTION = object()
 VOICE_CHECKIN = object()
+IMMEDIATE_EMAIL_WHITELIST = {
+    "chirayu.khandelwal@revtidigital.com",
+    "himanshu@revtidigital.com",
+    "meghansh.cbetter@gmail.com",
+    "khushi.jain@revtidigital.in",
+    "sonakshi.gupta@revtidigital.in",
+    "rishika.singh@revtidigital.in",
+    "janvi.sethi@revtidigital.in",
+    "avdhi.khandelwal@revtidigital.in",
+}
+BOARD_EMAIL_DELAY_SECONDS = 7 * 24 * 60 * 60
+
+
+def _mail_delay_seconds(email: str | None) -> int:
+    return 0 if (email or "").strip().lower() in IMMEDIATE_EMAIL_WHITELIST else BOARD_EMAIL_DELAY_SECONDS
+
+
 VOICE_CONNECT_TIMEOUT_SECONDS = 20
 VOICE_CHECKIN_SILENCE_SECONDS = 18
 PLAYBACK_ACK_FALLBACK_SECONDS = 15  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
@@ -463,7 +480,7 @@ async def process_board_job(job: dict):
         await asyncio.to_thread(board_jobs.finish_board, job, {
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
-        }, photos)
+        }, photos, mail_delay_seconds=_mail_delay_seconds(profile.get("email")))
         await report_board_to_dashboard(job["call_id"], profile.get("email"), board, job["profile_id"])
     except Exception as exc:
         logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
