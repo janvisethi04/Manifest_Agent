@@ -1708,6 +1708,46 @@
       }
     }
 
+    .sunlight {
+      position: absolute;
+      inset: 0;
+      min-width: 110svh;
+      mix-blend-mode: screen;
+    }
+
+    /* Separate the rays and their reflection at the waterline. */
+    .sunlight::before, .sunlight::after {
+      content: "";
+      position: absolute;
+      inset: -2%;
+      background: url("/static/sunlight.webp") center / 100% 100% no-repeat;
+    }
+
+    .sunlight::before {
+      mask-image: linear-gradient(black 72%, transparent 83%);
+      transform-origin: 13% 11%;
+    }
+
+    .sunlight::after {
+      mask-image: linear-gradient(transparent 76%, black 84%);
+      transform-origin: 13% 84%;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .sunlight::before { animation: sunlight-sway 8s ease-in-out infinite alternate; }
+      .sunlight::after { animation: water-shimmer 2.8s ease-in-out infinite alternate; }
+    }
+
+    @keyframes sunlight-sway {
+      from { transform: skewX(-2deg); opacity: 0.76; }
+      to { transform: skewX(3deg); opacity: 1; }
+    }
+
+    @keyframes water-shimmer {
+      from { transform: scaleY(0.95); opacity: 0.68; }
+      to { transform: scaleY(1.07) translateX(0.7%); opacity: 1; }
+    }
+
     .bg-nebula-teal {
       position: absolute;
       inset: -18%;
@@ -1832,6 +1872,7 @@
   <div id="cosmicBackdrop" class="cosmic-backdrop" aria-hidden="true">
     <div class="bg-nebula-teal"></div>
     <div class="bg-nebula-gold"></div>
+    <div class="sunlight"></div>
     <canvas id="cosmicGlitterCanvas" class="cosmic-glitter-canvas" aria-hidden="true"></canvas>
     <div class="bg-beam-1111"></div>
     <svg class="bg-horizon-waves" viewBox="0 0 1440 220" preserveAspectRatio="none">

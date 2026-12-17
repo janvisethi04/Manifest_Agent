@@ -560,6 +560,7 @@ export function CosmicBackdrop() {
     <div id="cosmicBackdrop" className="cosmic-backdrop" aria-hidden="true">
       <div className="bg-nebula-teal" />
       <div className="bg-nebula-gold" />
+      <div className="sunlight" />
       <CosmicGlitterCanvas />
       <div className="bg-beam-1111" />
 
