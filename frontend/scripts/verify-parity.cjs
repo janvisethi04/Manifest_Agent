@@ -202,8 +202,8 @@ async function run() {
     await page.reload();
     await dialog.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
     const keys = [
-      'start_2026', 'pride_before_july', 'thankful_before_july', 'pride_after_july',
-      'thankful_after_july', 'july_2026', 'ritual_2026', 'gift_2026', 'meaning_2027',
+      'start_2026', 'role_or_context', 'q_2026_highlight', 'thankful_before_july',
+      'ritual_2026', 'gift_2026', 'q_2027_goal', 'q_2027_blocker', 'q_priority',
     ];
     for (const key of keys) {
       await page.locator('#startCallFromModalBtn').click();

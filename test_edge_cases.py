@@ -32,12 +32,13 @@ async def get_hero_reply(session) -> str:
     return "".join(transcript_parts).strip()
 
 
-async def run_scenario(title: str, user_name: str, turns: list[str]):
+async def run_scenario(title: str, user_name: str, turns: list[str]) -> list[str]:
     print(f"\n================ {title} ================", flush=True)
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
     config = build_live_config(voice_name="Aoede", user_name=user_name)
     ctx, session, model = await open_live_session(client, config)
+    replies: list[str] = []
     try:
         for i, msg in enumerate(turns, 1):
             print(f"USER {i}: {msg}", flush=True)
@@ -47,8 +48,36 @@ async def run_scenario(title: str, user_name: str, turns: list[str]):
             )
             reply = await get_hero_reply(session)
             print(f"HERO {i}: {reply}\n", flush=True)
+            replies.append(reply)
     finally:
         await ctx.__aexit__(None, None, None)
+    return replies
+
+
+OFF_TOPIC_TANGENT_WORDS = ("traffic", "slipper", "dog", "goa", "wedding", "dj", "90s songs")
+OFF_TOPIC_GOAL_WORDS = ("2027", "studio", "design", "routine", "sunny lead", "lead")
+
+
+def assert_off_topic_redirects_to_goal(replies: list[str]) -> None:
+    """Fail loudly if HERO never steers the rambling user back toward their 2027 goal."""
+    full_text = " ".join(r.lower() for r in replies)
+    tangent_hits = [w for w in OFF_TOPIC_TANGENT_WORDS if w in full_text]
+    goal_hits = [w for w in OFF_TOPIC_GOAL_WORDS if w in full_text]
+    final_reply = replies[-1].lower() if replies else ""
+    final_on_goal = any(w in final_reply for w in OFF_TOPIC_GOAL_WORDS)
+    assert goal_hits, (
+        f"Off-topic rambler scenario never redirected toward the user's 2027 goal "
+        f"(no goal-related terms found in any reply). Tangent terms picked up: {tangent_hits}. "
+        f"Full transcript: {replies}"
+    )
+    assert final_on_goal, (
+        f"Off-topic rambler scenario's FINAL reply stayed off-topic instead of landing on the "
+        f"user's stated 2027 goal/future-self name. Final reply was: {replies[-1]!r}"
+    )
+    print(
+        f"[assertion PASSED] off-topic redirection confirmed — goal terms found: {goal_hits}",
+        flush=True,
+    )
 
 
 async def main():
@@ -70,7 +99,7 @@ async def main():
             "Anchor.",
         ],
     )
-    await run_scenario(
+    off_topic_replies = await run_scenario(
         "3. OFF-TOPIC RAMBLER USER",
         "Maya",
         [
@@ -81,6 +110,7 @@ async def main():
             "Let's go with 'Sunny Lead'. That actually feels nice to say out loud.",
         ],
     )
+    assert_off_topic_redirects_to_goal(off_topic_replies)
 
 
 if __name__ == "__main__":

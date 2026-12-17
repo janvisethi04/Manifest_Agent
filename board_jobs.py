@@ -88,6 +88,24 @@ def read(profile_id: str, call_id: str) -> dict:
         return status
 
 
+def latest_for_profile(profile_id: str) -> dict | None:
+    """Most recent completed board for a profile, read the same way as read() but without needing
+    a call_id — the dashboard only knows the profile, not which call produced the board it wants.
+    finish_board() never calls memory.save_board_result, so this (not memory.load_user_memory) is
+    the ground truth for a user's board_data in the real async-worker production path."""
+    with _db() as db:
+        row = db.execute(
+            "SELECT * FROM board_jobs WHERE profile_id=? AND state='ready' ORDER BY available_at DESC LIMIT 1",
+            (profile_id,),
+        ).fetchone()
+        if not row:
+            return None
+        status = {"status": row["state"], "delivery_status": row["mail_state"], "call_id": row["call_id"]}
+        if row["result"]:
+            status.update(json.loads(row["result"]))
+        return status
+
+
 def claim_job(*, mail: bool = False) -> dict | None:
     now = int(time.time())
     state, attempt, available, claim = (

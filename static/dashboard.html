@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manifest 2027 — Your Dashboard</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    @font-face { font-family: 'Fraunces'; src: url('/static/fonts/Fraunces-Bold.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+    @font-face { font-family: 'Fraunces'; src: url('/static/fonts/Fraunces-Italic.ttf') format('truetype'); font-weight: 100 900; font-style: italic; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('/static/fonts/Inter-Variable.ttf') format('truetype'); font-weight: 100 900; font-style: normal; font-display: swap; }
+
+    :root {
+      --bg: #0d1222;
+      --ink: #1b2642;
+      --muted: #6b7180;
+      --navy: #1b2642;
+      --terracotta: #b8562e;
+      --ochre: #e2a538;
+      --olive: #5b684b;
+      --sky: #d9e4ea;
+      --sand: #f3e7cf;
+      --cream: #faf6ee;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      padding: clamp(16px, 2.6vw, 30px) clamp(20px, 4vw, 48px) 40px;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Thin gold celestial arcs in the corners — quiet, not a full glow field, matching the clean
+       flat navy backdrop of the reference. */
+    .sacred-geometry { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.5; }
+    .sacred-geometry svg { position: absolute; }
+    .sg-top-left { top: -12%; left: -10%; width: 34vw; max-width: 460px; animation: sg-spin 180s linear infinite; }
+    .sg-bottom-left { bottom: -14%; left: -12%; width: 30vw; max-width: 420px; animation: sg-spin 200s linear infinite reverse; }
+    .sg-top-right-dot { top: 9%; right: 6%; width: 10px; height: 10px; border-radius: 50%; background: var(--ochre); opacity: 0.7; }
+    @keyframes sg-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .wrap { position: relative; z-index: 1; max-width: 1340px; margin: 0 auto; }
+
+    /* TOP NAV — transparent on the navy page, thin hairline underneath. */
+    header.topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding-bottom: 18px; border-bottom: 1px solid rgba(255,255,255,0.14); flex-wrap: wrap;
+    }
+    .brand-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 24px; letter-spacing: 0.04em; color: #fff; }
+    .brand-title em { font-style: italic; color: var(--terracotta); font-weight: 600; }
+    .topnav { display: flex; align-items: center; gap: 6px; }
+    .topnav a {
+      display: inline-flex; align-items: center; gap: 8px; text-decoration: none; cursor: pointer;
+      font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.82); padding: 10px 18px; border-radius: 999px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .topnav a.active { background: var(--cream); color: var(--navy); }
+    .topnav a:not(.active):hover { color: #fff; }
+    .nav-icon { width: 15px; height: 15px; flex-shrink: 0; }
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%; background: var(--cream); color: var(--navy);
+      display: flex; align-items: center; justify-content: center; font-family: "Fraunces", Georgia, serif;
+      font-weight: 600; font-size: 14px; flex-shrink: 0;
+    }
+    .logout-link {
+      font: inherit; cursor: pointer; border: none; background: none; color: rgba(255,255,255,0.6);
+      font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
+    }
+    .logout-link:hover { color: #fff; }
+
+    .greeting {
+      font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: clamp(26px, 3.4vw, 36px);
+      color: #fff; margin: 26px 0 20px;
+    }
+
+    #loadError { background: var(--cream); border-radius: var(--radius); padding: 24px 26px; margin-top: 20px; }
+    #linkError { color: #a3402b; font-size: 14px; }
+
+    /* CARD PRIMITIVE */
+    .card {
+      background: var(--cream); color: var(--navy); border-radius: var(--radius);
+      padding: 24px 26px; position: relative; overflow: hidden;
+      box-shadow: 0 18px 50px -28px rgba(0,0,0,0.6);
+    }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+    h2.card-title { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 25px; line-height: 1.1; color: var(--navy); }
+    .card-link {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700;
+      color: var(--terracotta); text-decoration: none; white-space: nowrap;
+    }
+    .card-link:hover { opacity: 0.8; }
+
+    /* BENTO GRID — exact 2x2, equal columns */
+    .bento { display: grid; grid-template-columns: 1.08fr 1fr; gap: 18px; margin-bottom: 18px; align-items: stretch; }
+    @media (max-width: 900px) { .bento { grid-template-columns: 1fr; } }
+
+    /* VISION BOARD CARD — embeds the already-bento-styled live board poster image as-is. */
+    #boardSection { display: flex; flex-direction: column; }
+    #boardImageWrap { border-radius: 10px; overflow: hidden; background: #e6ddc9; flex: 1; display: flex; }
+    #boardImage { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 10px; cursor: zoom-in; }
+    .skeleton { height: 280px; border-radius: 10px; background: linear-gradient(90deg, #e6ddc9, #f2ead8, #e6ddc9); background-size: 200% 100%; animation: shimmer 1.6s infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .board-sub { font-size: 12px; opacity: 0.6; margin-top: 10px; }
+
+    /* FULLSCREEN BOARD MODAL — used by both "View full board" and the "Vision Board" nav tab. */
+    #boardModal {
+      position: fixed; inset: 0; z-index: 50; background: rgba(13,18,34,0.92);
+      display: flex; align-items: center; justify-content: center; padding: 30px; flex-direction: column; gap: 16px;
+    }
+    #boardModal img { max-width: 100%; max-height: 80vh; border-radius: 10px; box-shadow: 0 30px 80px -30px rgba(0,0,0,0.8); }
+    .modal-actions { display: flex; gap: 10px; }
+
+    /* VOICE GUIDE CARD */
+    #coachCard { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .voice-stage { position: relative; width: 100%; min-height: 220px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+    .voice-waves { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.55; }
+    .voice-waves path { animation: wave-drift 9s ease-in-out infinite; }
+    .voice-waves path:nth-child(2) { animation-delay: -3s; opacity: 0.7; }
+    .voice-waves path:nth-child(3) { animation-delay: -6s; opacity: 0.5; }
+    @keyframes wave-drift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(14px); } }
+
+    .orb-wrap { position: relative; width: 140px; height: 140px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; z-index: 1; }
+    .orb-ring { position: absolute; border-radius: 50%; border: 1.5px solid rgba(184,86,46,0.35); opacity: 0.8; }
+    .orb-ring.r1 { width: 100px; height: 100px; }
+    .orb-ring.r2 { width: 122px; height: 122px; }
+    .orb-ring.r3 { width: 140px; height: 140px; }
+    .orb {
+      position: relative; z-index: 2; width: 84px; height: 84px; border-radius: 50%;
+      background: radial-gradient(circle at 34% 30%, #cc6a3c, var(--terracotta) 70%);
+      box-shadow: 0 10px 30px -8px rgba(184,86,46,0.65);
+      display: flex; align-items: center; justify-content: center;
+      animation: orb-idle 4.5s ease-in-out infinite;
+      transition: box-shadow 0.4s ease, transform 0.4s ease;
+    }
+    .orb-bars { display: flex; align-items: center; justify-content: center; gap: 3px; height: 28px; }
+    .orb-bars span { display: block; width: 3px; border-radius: 2px; background: #fff; animation: bar-bounce 1.6s ease-in-out infinite; }
+    .orb-bars span:nth-child(1) { height: 40%; animation-delay: 0s; }
+    .orb-bars span:nth-child(2) { height: 70%; animation-delay: 0.1s; }
+    .orb-bars span:nth-child(3) { height: 100%; animation-delay: 0.2s; }
+    .orb-bars span:nth-child(4) { height: 65%; animation-delay: 0.3s; }
+    .orb-bars span:nth-child(5) { height: 85%; animation-delay: 0.4s; }
+    .orb-bars span:nth-child(6) { height: 45%; animation-delay: 0.5s; }
+    .orb-bars span:nth-child(7) { height: 70%; animation-delay: 0.6s; }
+    @keyframes bar-bounce { 0%, 100% { transform: scaleY(0.5); } 50% { transform: scaleY(1); } }
+    @keyframes orb-idle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+    @keyframes ring-pulse { 0% { transform: scale(0.74); opacity: 0.75; } 100% { transform: scale(1.1); opacity: 0; } }
+
+    .orb-wrap.listening .orb { animation: orb-idle 1.8s ease-in-out infinite; box-shadow: 0 10px 36px -6px rgba(226,165,56,0.75); }
+    .orb-wrap.listening .orb-ring { animation: ring-pulse 1.8s ease-out infinite; border-color: rgba(226,165,56,0.55); }
+    .orb-wrap.listening .orb-ring.r2 { animation-delay: 0.3s; }
+    .orb-wrap.listening .orb-ring.r3 { animation-delay: 0.6s; }
+    .orb-wrap.speaking .orb { animation: orb-idle 0.9s ease-in-out infinite; box-shadow: 0 10px 40px -4px rgba(226,165,56,0.9); }
+    .orb-wrap.speaking .orb-bars span { animation-duration: 0.7s; }
+    .orb-wrap.speaking .orb-ring { animation: ring-pulse 0.9s ease-out infinite; border-color: rgba(226,165,56,0.7); }
+    .orb-wrap.speaking .orb-ring.r2 { animation-delay: 0.15s; }
+    .orb-wrap.speaking .orb-ring.r3 { animation-delay: 0.3s; }
+
+    .voice-reflect { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 500; font-size: 19px; color: var(--navy); opacity: 0.85; margin-bottom: 18px; }
+    .btn {
+      font: inherit; cursor: pointer; border: none; border-radius: 999px; padding: 13px 26px;
+      font-weight: 700; font-size: 14px; transition: opacity 0.15s ease, transform 0.1s ease; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn:hover { opacity: 0.88; }
+    .btn:active { transform: scale(0.98); }
+    .btn-terracotta { background: var(--terracotta); color: #fff; }
+    .btn-terracotta.is-live { background: #8c3c22; }
+    .btn-ghost-light { background: rgba(27,38,66,0.08); color: var(--navy); }
+    .voice-status { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .voice-status.is-live { color: var(--terracotta); font-weight: 600; }
+
+    /* Collapsible transcript — hidden entirely until a debrief is active, matching the reference's
+       clean idle state; once live it unfolds inline below the orb/button. */
+    #voicePanel { width: 100%; text-align: left; margin-top: 18px; }
+    #chatLog { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; max-height: 220px; margin-bottom: 10px; }
+    .msg { padding: 9px 13px; border-radius: 10px; max-width: 86%; font-size: 13px; line-height: 1.5; }
+    .msg.user { align-self: flex-end; background: rgba(27,38,66,0.08); color: var(--navy); }
+    .msg.hero { align-self: flex-start; background: rgba(184,86,46,0.1); color: var(--navy); }
+    #chatForm { display: flex; gap: 8px; }
+    #chatInput { flex: 1; padding: 11px 14px; border-radius: 999px; border: 1px solid rgba(27,38,66,0.16); background: #fff; color: var(--navy); font: inherit; font-size: 13px; }
+    #chatInput:focus { outline: 1px solid var(--terracotta); }
+    #chatForm button { border-radius: 999px; padding: 11px 18px; font-size: 13px; }
+
+    /* DAILY PRACTICE CARD */
+    .progress-count { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+    .progress-track { height: 8px; border-radius: 99px; background: rgba(27,38,66,0.1); overflow: hidden; margin-bottom: 18px; }
+    .progress-fill { height: 100%; border-radius: 99px; background: var(--terracotta); width: 0%; transition: width 0.3s ease; }
+    .practice-item { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid rgba(27,38,66,0.08); }
+    .practice-item:first-child { border-top: none; padding-top: 0; }
+    .practice-check {
+      width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; cursor: pointer;
+      border: 1.5px solid rgba(27,38,66,0.3); background: #fff;
+      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 700;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .practice-check.checked { background: var(--terracotta); border-color: var(--terracotta); }
+    .practice-item input[type="checkbox"] { display: none; }
+    .practice-title { font-size: 14.5px; font-weight: 500; color: var(--navy); flex: 1; }
+    .practice-time { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .empty-note { font-size: 13px; opacity: 0.65; }
+
+    /* RECOMMENDED CARD */
+    .reco-item { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-top: 1px solid rgba(27,38,66,0.08); }
+    .reco-item:first-child { border-top: none; padding-top: 0; }
+    .reco-thumb { width: 54px; height: 54px; border-radius: 10px; flex-shrink: 0; overflow: hidden; }
+    .reco-thumb svg { display: block; width: 100%; height: 100%; }
+    .reco-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .reco-body .reco-title { font-size: 14.5px; font-weight: 700; color: var(--navy); }
+    .reco-body .reco-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .reco-arrow {
+      flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; color: var(--terracotta); text-decoration: none; font-size: 19px;
+      transition: background 0.15s ease;
+    }
+    .reco-arrow:hover { background: rgba(184,86,46,0.1); }
+    .manifest-bg-quotes { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .mq { position: absolute; font-family: "Fraunces", Georgia, serif; font-style: italic; color: rgba(243, 210, 133, 0.52); text-shadow: 0 0 22px rgba(226, 165, 56, 0.38); letter-spacing: 0.03em; white-space: nowrap; }
+  .mq-1 { top: 14%; left: 2%; font-size: 19px; transform: rotate(-4deg); }
+  .mq-2 { top: 42%; right: 1.5%; font-size: 18px; transform: rotate(3deg); }
+  .mq-3 { bottom: 16%; left: 2.5%; font-size: 18px; transform: rotate(2deg); }
+  .mq-4 { bottom: 8%; right: 2%; font-size: 19px; transform: rotate(-3deg); }
+</style>
+</head>
+<body>
+  <div class="manifest-bg-quotes" aria-hidden="true">
+    <div class="mq mq-1">✦ I manifest peace, abundance &amp; clarity</div>
+    <div class="mq mq-2">☾ Today, I choose me</div>
+    <div class="mq mq-3">✧ Everything I am working for falls into place</div>
+    <div class="mq mq-4">◈ Calm mind, steady action</div>
+  </div>
+  <div class="sacred-geometry">
+    <svg class="sg-top-left" viewBox="0 0 400 400" fill="none">
+      <circle cx="200" cy="200" r="190" stroke="#e2a538" stroke-width="1"/>
+      <circle cx="200" cy="200" r="150" stroke="#b8562e" stroke-width="1"/>
+    </svg>
+    <svg class="sg-bottom-left" viewBox="0 0 400 400" fill="none">
+      <circle cx="200" cy="200" r="190" stroke="#5b684b" stroke-width="1"/>
+      <circle cx="200" cy="200" r="150" stroke="#e2a538" stroke-width="1"/>
+    </svg>
+    <div class="sg-top-right-dot"></div>
+  </div>
+
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand-title">MANIFEST <em>2027</em></div>
+      <nav class="topnav">
+        <a href="#" class="active" id="navDashboard">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+          Dashboard
+        </a>
+        <a href="#" id="navVisionBoard">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 5-6 4 4"/></svg>
+          Vision Board
+        </a>
+      </nav>
+      <div class="topbar-right">
+        <button class="logout-link" id="logoutBtn">Log out</button>
+        <div class="avatar" id="avatarInitial">?</div>
+      </div>
+    </header>
+
+    <div id="loadError" hidden>
+      <p id="linkError">Your dashboard link has expired or is invalid. Please check your email for the latest one, or start a new reflection.</p>
+    </div>
+
+    <main id="content" hidden>
+      <h1 class="greeting" id="greeting">Good day</h1>
+
+      <div class="bento">
+        <section class="card" id="boardSection">
+          <div class="card-head">
+            <h2 class="card-title">Your vision board</h2>
+            <a class="card-link" id="boardLink" href="#">View full board <span>→</span></a>
+          </div>
+          <select id="pastSessions" hidden style="margin:4px 0 10px;padding:6px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12.5px;color:#1b2642;"></select>
+          <p class="board-sub" id="boardStatus">Loading your board…</p>
+          <div id="boardImageWrap" hidden>
+            <img id="boardImage" alt="Your 2027 vision board" />
+          </div>
+          <div class="skeleton" id="boardSkeleton"></div>
+        </section>
+
+        <section class="card" id="coachCard">
+          <div class="card-head" style="width:100%; justify-content:center;">
+            <h2 class="card-title">Voice guide</h2>
+          </div>
+          <div class="voice-stage">
+            <svg class="voice-waves" viewBox="0 0 400 220" preserveAspectRatio="none">
+              <path d="M0 140 Q 50 110 100 140 T 200 140 T 300 140 T 400 140" stroke="#e2a538" stroke-width="2" fill="none"/>
+              <path d="M0 160 Q 50 130 100 160 T 200 160 T 300 160 T 400 160" stroke="#b8562e" stroke-width="2" fill="none"/>
+              <path d="M0 120 Q 50 150 100 120 T 200 120 T 300 120 T 400 120" stroke="#f3e7cf" stroke-width="2" fill="none"/>
+            </svg>
+            <div class="orb-wrap" id="orbWrap">
+              <div class="orb-ring r1"></div>
+              <div class="orb-ring r2"></div>
+              <div class="orb-ring r3"></div>
+              <div class="orb">
+                <div class="orb-bars">
+                  <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="voice-reflect">Reflect on what matters today.</p>
+          <button class="btn btn-terracotta" id="voiceToggleBtn" type="button">🎙 Start conversation</button>
+          <p id="voiceStatus" class="voice-status"></p>
+
+          <div id="voicePanel" hidden>
+            <div id="chatLog"></div>
+            <form id="chatForm">
+              <input id="chatInput" type="text" placeholder="Ask Hero about your board…" maxlength="2000" autocomplete="off" />
+              <button class="btn btn-terracotta" type="submit">Send</button>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      <div class="bento">
+        <section class="card" id="practiceCard">
+          <div class="card-head">
+            <h2 class="card-title">Daily practice</h2>
+            <span class="progress-count" id="practiceCount">0 of 0 complete</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="practiceProgress"></div></div>
+          <div id="practiceList"></div>
+      <form id="addPracticeForm" style="display:flex;gap:8px;margin-top:12px;"><input id="newPracticeInput" type="text" placeholder="+ Add your own daily practice..." style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" /><button type="submit" style="padding:8px 14px;border-radius:8px;border:none;background:#b8562e;color:#fff;font-family:Inter,sans-serif;font-size:12px;font-weight:600;cursor:pointer;">Add</button></form>
+        </section>
+
+        <section class="card" id="recoCard">
+          <div class="card-head">
+            <h2 class="card-title">Recommended for you</h2>
+          </div>
+          <div id="recoList"></div>
+          <form id="addRecoForm" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+            <input id="newRecoTitle" type="text" placeholder="Title (e.g. a book, article, video)" required style="flex:1 1 180px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <input id="newRecoUrl" type="url" placeholder="Link" required style="flex:1 1 180px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <input id="newRecoWhy" type="text" placeholder="Why it fits (optional)" style="flex:2 1 220px;padding:8px 10px;border-radius:8px;border:1px solid #d5cbb8;background:#fff;font-family:Inter,sans-serif;font-size:12px;color:#1b2642;" />
+            <button type="submit" style="padding:8px 14px;border-radius:8px;border:none;background:#b8562e;color:#fff;font-family:Inter,sans-serif;font-size:12px;font-weight:600;cursor:pointer;">Add</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="boardModal" hidden>
+    <img id="boardModalImage" alt="Your 2027 vision board, full size" />
+    <div class="modal-actions">
+      <a class="btn btn-terracotta" id="boardDownload" href="#" download="manifest-2027-vision-board.png">Download</a>
+      <button class="btn btn-ghost-light" id="boardModalClose" type="button">Close</button>
+    </div>
+  </div>
+
+  <script>
+    const chatLog = document.getElementById("chatLog");
+    const chatForm = document.getElementById("chatForm");
+    const chatInput = document.getElementById("chatInput");
+    let chatHistory = [];
+    let boardData = {};
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + (role === "user" ? "user" : "hero");
+      div.textContent = text;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return div;
+    }
+
+    const orbWrap = document.getElementById("orbWrap");
+    function setOrbState(state) {
+      orbWrap.classList.remove("listening", "speaking");
+      if (state) orbWrap.classList.add(state);
+    }
+
+    // Approximate per-kind durations — the API doesn't carry an explicit duration field, so this
+    // mirrors the reference design's "N min" labels without inventing facts about the content itself.
+    const PRACTICE_MINUTES = {
+      affirmation: "1 min", ritual: "3 min", meditation: "2 min", non_negotiable: "2 min",
+      todo: "2 min", gift: "1 min", resource: "3 min",
+    };
+
+    // Small editorial-style SVG thumbnails cycled per recommendation row, matching the vision
+    // board's own illustration palette rather than fetching external images.
+    const RECO_THUMBS = [
+      `<svg viewBox="0 0 54 54"><rect width="54" height="54" fill="#d9e4ea"/><circle cx="27" cy="34" r="12" fill="#e2a538"/><path d="M0 40 Q 14 28 27 38 T 54 36 V54 H0 Z" fill="#5b684b" opacity="0.5"/></svg>`,
+      `<svg viewBox="0 0 54 54"><rect width="54" height="54" fill="#f3e7cf"/><rect x="12" y="16" width="30" height="24" rx="2" fill="#faf6ee"/><line x1="27" y1="16" x2="27" y2="40" stroke="#b8562e" stroke-width="1.5"/><line x1="16" y1="24" x2="24" y2="24" stroke="#1b2642" stroke-width="1.2"/><line x1="16" y1="30" x2="24" y2="30" stroke="#1b2642" stroke-width="1.2"/></svg>`,
+      `<svg viewBox="0 0 54 54"><rect width="54" height="54" fill="#1b2642"/><circle cx="37" cy="17" r="6" fill="#e2a538"/><path d="M8 40 Q 20 24 32 36 T 54 32 V54 H0 Z" fill="#5b684b"/></svg>`,
+      `<svg viewBox="0 0 54 54"><rect width="54" height="54" fill="#b8562e"/><path d="M27 10 L33 22 H21 Z" fill="#faf6ee" opacity="0.85"/><rect x="18" y="26" width="18" height="18" rx="2" fill="#faf6ee" opacity="0.85"/></svg>`,
+    ];
+
+    function showLoadError() {
+      document.getElementById("loadError").hidden = false;
+      document.getElementById("content").hidden = true;
+    }
+
+    function greetingWord() {
+      const h = new Date().getHours();
+      if (h < 12) return "morning";
+      if (h < 17) return "afternoon";
+      return "evening";
+    }
+
+    function recalcPracticeProgress() {
+      const items = document.querySelectorAll("#practiceList .practice-check");
+      const total = items.length;
+      const done = Array.from(items).filter((el) => el.classList.contains("checked")).length;
+      document.getElementById("practiceCount").textContent = total ? `${done} of ${total} complete` : "";
+      document.getElementById("practiceProgress").style.width = total ? `${(done / total) * 100}%` : "0%";
+    }
+
+    async function loadDashboard() {
+      let response;
+      try {
+        response = await fetch("/api/dashboard/me");
+      } catch {
+        showLoadError();
+        return;
+      }
+      if (!response.ok) {
+        showLoadError();
+        return;
+      }
+      const data = await response.json();
+      boardData = data.board_data || {};
+      document.getElementById("content").hidden = false;
+
+      const name = (data.user_name || "").trim();
+      document.getElementById("greeting").textContent = name
+        ? `Good ${greetingWord()}, ${name}`
+        : `Good ${greetingWord()}`;
+      document.getElementById("avatarInitial").textContent = name ? name.trim()[0].toUpperCase() : "✦";
+
+      const boardStatus = document.getElementById("boardStatus");
+      const boardLink = document.getElementById("boardLink");
+      const boardDownload = document.getElementById("boardDownload");
+      const boardImageWrap = document.getElementById("boardImageWrap");
+      const boardImage = document.getElementById("boardImage");
+      const boardModalImage = document.getElementById("boardModalImage");
+      const boardSkeleton = document.getElementById("boardSkeleton");
+
+      function openBoardModal() {
+        if (boardImage.hidden || !boardImage.src) return;
+        boardModalImage.src = boardImage.src;
+        document.getElementById("boardModal").hidden = false;
+      }
+      document.getElementById("boardModalClose").addEventListener("click", () => {
+        document.getElementById("boardModal").hidden = true;
+      });
+      document.getElementById("boardModal").addEventListener("click", (e) => {
+        if (e.target.id === "boardModal") document.getElementById("boardModal").hidden = true;
+      });
+      document.getElementById("navVisionBoard").addEventListener("click", (e) => {
+        e.preventDefault();
+        openBoardModal();
+      });
+
+      const pastSessionsSelect = document.getElementById("pastSessions");
+      const boards = data.boards || [];
+
+      function renderBoardFor(callId, boardUrl) {
+        const suffix = callId ? `&call_id=${encodeURIComponent(callId)}` : "";
+        const boardImageUrl = `/api/dashboard/board-image?ts=${Date.now()}${suffix}`;
+        boardImage.onload = () => {
+          boardSkeleton.hidden = true;
+          boardImageWrap.hidden = false;
+        };
+        boardImage.onerror = () => {
+          boardSkeleton.hidden = true;
+          boardStatus.textContent = "Your board is still being prepared — check back soon.";
+        };
+        boardImage.src = boardImageUrl;
+        boardDownload.href = boardImageUrl;
+        if (boardUrl) {
+          boardLink.href = boardUrl;
+          boardLink.target = "_blank";
+          boardLink.rel = "noopener";
+        } else {
+          boardLink.href = "#";
+          boardLink.onclick = (e) => { e.preventDefault(); openBoardModal(); };
+        }
+      }
+
+      if (boards.length >= 2) {
+        pastSessionsSelect.hidden = false;
+        pastSessionsSelect.innerHTML = boards.map((b, i) =>
+          `<option value="${b.call_id}" data-url="${b.board_url || ""}">${i === 0 ? "Latest — " : ""}${b.character_name || "Session " + (i + 1)}</option>`
+        ).join("");
+        pastSessionsSelect.addEventListener("change", () => {
+          const opt = pastSessionsSelect.selectedOptions[0];
+          renderBoardFor(opt.value, opt.dataset.url);
+        });
+      }
+
+      if (boardData.board_url || (boardData.generation_mode && boardData.generation_mode !== "privacy_hold")) {
+        boardStatus.textContent = "Your board, built from your words.";
+        renderBoardFor(null, boardData.board_url);
+        boardImage.addEventListener("click", openBoardModal);
+      } else {
+        boardSkeleton.hidden = true;
+        boardStatus.textContent = "Your board is still being prepared — check back soon.";
+        boardLink.style.visibility = "hidden";
+      }
+
+      const recommendations = boardData.recommendations || [];
+      const recoList = document.getElementById("recoList");
+      recoList.innerHTML = "";
+      if (recommendations.length) {
+        recommendations.forEach((item, i) => {
+          const div = document.createElement("div");
+          div.className = "reco-item";
+          const title = item.title || "Resource";
+          const url = item.url || "#";
+          const why = item.why_it_fits || "";
+          div.innerHTML = `
+            <span class="reco-thumb">${RECO_THUMBS[i % RECO_THUMBS.length]}</span>
+            <span class="reco-body"><span class="reco-title">${title}</span><span class="reco-sub">${why}</span></span>
+            <a class="reco-arrow" href="${url}" target="_blank" rel="noopener">→</a>
+            <button type="button" class="reco-delete" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:0 4px;">×</button>`;
+          div.querySelector(".reco-delete").addEventListener("click", async () => {
+            try {
+              const res = await fetch(`/api/dashboard/recommendations/${encodeURIComponent(item.reco_key)}`, { method: "DELETE" });
+              if (!res.ok) return;
+              div.remove();
+              if (!recoList.children.length) {
+                recoList.innerHTML = '<p class="empty-note">Nothing matched to your board yet — ask Hero in the debrief and check back soon.</p>';
+              }
+            } catch {}
+          });
+          recoList.appendChild(div);
+        });
+      } else {
+        recoList.innerHTML = '<p class="empty-note">Nothing matched to your board yet — ask Hero in the debrief and check back soon.</p>';
+      }
+
+      const practice = data.daily_practice || [];
+      const practiceList = document.getElementById("practiceList");
+      practiceList.innerHTML = "";
+      if (practice.length) {
+        for (const item of practice) {
+          const checked = localStorage.getItem("practice_" + item.id) === "1";
+          const minutes = PRACTICE_MINUTES[item.kind] || "2 min";
+          const div = document.createElement("div");
+          div.className = "practice-item";
+          div.innerHTML = `
+            <span class="practice-check ${checked ? "checked" : ""}" data-id="${item.id}">✓</span>
+            <span class="practice-title">${item.title}</span>
+            <span class="practice-time">${minutes}</span>
+            <button type="button" class="practice-delete" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:0 4px;">×</button>`;
+          div.querySelector(".practice-check").addEventListener("click", (event) => {
+            const el = event.currentTarget;
+            const isChecked = !el.classList.contains("checked");
+            el.classList.toggle("checked", isChecked);
+            localStorage.setItem("practice_" + item.id, isChecked ? "1" : "0");
+            recalcPracticeProgress();
+          });
+          div.querySelector(".practice-delete").addEventListener("click", async () => {
+            try {
+              const res = await fetch(`/api/dashboard/practice/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+              if (!res.ok) return;
+              localStorage.removeItem("practice_" + item.id);
+              div.remove();
+              recalcPracticeProgress();
+              if (!practiceList.children.length) {
+                practiceList.innerHTML = '<p class="empty-note">Your daily practice is still being prepared — talk it through with Hero in the debrief.</p>';
+              }
+            } catch {}
+          });
+          practiceList.appendChild(div);
+        }
+      } else {
+        practiceList.innerHTML = '<p class="empty-note">Your daily practice is still being prepared — talk it through with Hero in the debrief.</p>';
+      }
+      recalcPracticeProgress();
+
+      if (!chatLog.children.length) {
+        addMessage("hero", name
+          ? `Hi ${name}. I know your board and everything you told me on our call — ask me anything about it.`
+          : "Hi. I know your board and everything you told me on our call — ask me anything about it.");
+      }
+    }
+
+    chatForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const message = chatInput.value.trim();
+      if (!message) return;
+      addMessage("user", message);
+      chatHistory.push({ role: "user", text: message });
+      chatInput.value = "";
+      chatInput.disabled = true;
+      try {
+        const response = await fetch("/api/dashboard/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, history: chatHistory.slice(-20) }),
+        });
+        if (!response.ok) {
+          addMessage("hero", "Sorry, I couldn't respond just now. Please try again.");
+        } else {
+          const data = await response.json();
+          addMessage("hero", data.reply);
+          chatHistory.push({ role: "hero", text: data.reply });
+        }
+      } catch {
+        addMessage("hero", "Sorry, I couldn't respond just now. Please try again.");
+      } finally {
+        chatInput.disabled = false;
+        chatInput.focus();
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      if (voiceActive) stopVoice();
+      try { await fetch("/api/dashboard/logout", { method: "POST" }); } catch {}
+      window.location.href = "/";
+    });
+
+    // --- Voice debrief: minimal client for /ws/dashboard-voice. Same wire protocol as the
+    // onboarding call (16kHz PCM mic frames out, 24kHz PCM frames in, JSON control messages) but
+    // without that page's call-timing/reconnect/barge-in-metrics machinery — a short on-demand
+    // debrief doesn't need it.
+    const voiceToggleBtn = document.getElementById("voiceToggleBtn");
+    const voiceStatus = document.getElementById("voiceStatus");
+    const voicePanel = document.getElementById("voicePanel");
+    let voiceWs = null;
+    let voiceActive = false;
+    let captureCtx = null, captureNode = null, micStream = null;
+    let playCtx = null, playerNode = null;
+    // activeBubble tracks the chat bubble currently being filled, keyed by role — chunks for a
+    // role are appended live as they arrive instead of being buffered until turn_complete, which
+    // is what the proven /ws/voice page (static/index.html) already does. The previous version
+    // only created the user's bubble at turn_complete using a buffered string; since the hero's
+    // bubble for the same turn had already been created earlier (as its own chunks streamed in),
+    // the user's own words either rendered out of order or never rendered at all whenever
+    // turn_complete didn't fire cleanly (e.g. on barge-in).
+    let activeBubble = { role: null, el: null, text: "" };
+
+    function setVoiceStatus(text, live) {
+      voiceStatus.textContent = text;
+      voiceStatus.classList.toggle("is-live", Boolean(live));
+    }
+
+    async function initPlayback() {
+      playCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      const code = `
+        class PcmPlayer extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._ring = new Float32Array(24000 * 20);
+            this._r = 0; this._w = 0; this._count = 0;
+            this.port.onmessage = (e) => {
+              if (e.data.type === "clear") { this._r = 0; this._w = 0; this._count = 0; return; }
+              const arr = e.data.samples;
+              for (let i = 0; i < arr.length; i++) {
+                if (this._count < this._ring.length) {
+                  this._ring[this._w] = arr[i];
+                  this._w = (this._w + 1) % this._ring.length;
+                  this._count++;
+                }
+              }
+            };
+          }
+          process(inputs, outputs) {
+            const out = outputs[0][0];
+            for (let i = 0; i < out.length; i++) {
+              if (this._count > 0) {
+                out[i] = this._ring[this._r];
+                this._r = (this._r + 1) % this._ring.length;
+                this._count--;
+              } else {
+                out[i] = 0;
+              }
+            }
+            return true;
+          }
+        }
+        registerProcessor("pcm-player", PcmPlayer);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await playCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      playerNode = new AudioWorkletNode(playCtx, "pcm-player");
+      playerNode.connect(playCtx.destination);
+    }
+
+    function playPcm24k(buffer) {
+      if (!playerNode) return;
+      const evenLen = buffer.byteLength - (buffer.byteLength % 2);
+      if (evenLen <= 0) return;
+      const pcm16 = new Int16Array(buffer, 0, evenLen / 2);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / 32768.0;
+      playerNode.port.postMessage({ samples: float32 }, [float32.buffer]);
+    }
+
+    function clearPlayback() {
+      if (playerNode) playerNode.port.postMessage({ type: "clear" });
+    }
+
+    async function startMic() {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      captureCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const source = captureCtx.createMediaStreamSource(micStream);
+      const code = `
+        class PcmProcessor extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._buf = new Int16Array(1024); this._idx = 0;
+            this._ratio = sampleRate / 16000; this._acc = 0; this._accCount = 0; this._phase = 0;
+          }
+          _push(s) {
+            const c = Math.max(-1, Math.min(1, s));
+            this._buf[this._idx++] = c < 0 ? c * 0x8000 : c * 0x7FFF;
+            if (this._idx >= this._buf.length) {
+              this.port.postMessage({ buffer: this._buf.buffer }, [this._buf.buffer]);
+              this._buf = new Int16Array(1024); this._idx = 0;
+            }
+          }
+          process(inputs) {
+            const input = inputs[0];
+            if (input && input[0]) {
+              const f32 = input[0];
+              for (let i = 0; i < f32.length; i++) {
+                this._acc += f32[i]; this._accCount++; this._phase += 1;
+                if (this._phase >= this._ratio) {
+                  this._push(this._acc / this._accCount);
+                  this._acc = 0; this._accCount = 0; this._phase -= this._ratio;
+                }
+              }
+            }
+            return true;
+          }
+        }
+        registerProcessor("pcm-processor", PcmProcessor);
+      `;
+      const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      await captureCtx.audioWorklet.addModule(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+      captureNode = new AudioWorkletNode(captureCtx, "pcm-processor");
+      captureNode.port.onmessage = (e) => {
+        if (voiceWs && voiceWs.readyState === WebSocket.OPEN) voiceWs.send(e.data.buffer);
+      };
+      const sink = captureCtx.createGain();
+      sink.gain.value = 0;
+      source.connect(captureNode);
+      captureNode.connect(sink);
+      sink.connect(captureCtx.destination);
+    }
+
+    function stopVoice() {
+      voiceActive = false;
+      voiceToggleBtn.textContent = "🎙 Start conversation";
+      voiceToggleBtn.classList.remove("is-live");
+      setVoiceStatus("");
+      setOrbState(null);
+      activeBubble = { role: null, el: null, text: "" };
+      if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+        try { voiceWs.send(JSON.stringify({ type: "end" })); } catch {}
+      }
+      if (voiceWs) { voiceWs.close(); voiceWs = null; }
+      if (captureNode) { captureNode.disconnect(); captureNode = null; }
+      if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+      if (captureCtx) { captureCtx.close().catch(() => {}); captureCtx = null; }
+      if (playCtx) { playCtx.close().catch(() => {}); playCtx = null; playerNode = null; }
+    }
+
+    async function startVoice() {
+      try {
+        await initPlayback();
+        await startMic();
+      } catch (err) {
+        setVoiceStatus("Microphone access is needed for voice.", false);
+        stopVoice();
+        return;
+      }
+      voicePanel.hidden = false;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      voiceWs = new WebSocket(`${proto}//${location.host}/ws/dashboard-voice`);
+      voiceWs.binaryType = "arraybuffer";
+      voiceActive = true;
+      voiceToggleBtn.textContent = "⏹ End conversation";
+      voiceToggleBtn.classList.add("is-live");
+      setVoiceStatus("Connecting…", false);
+
+      voiceWs.onopen = () => {
+        voiceWs.send(JSON.stringify({ type: "config", voice: "Aoede" }));
+      };
+      voiceWs.onmessage = (event) => {
+        if (typeof event.data !== "string") {
+          playPcm24k(event.data);
+          return;
+        }
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        if (msg.type === "ready") {
+          setVoiceStatus("Hero is listening…", true);
+          setOrbState("listening");
+        } else if (msg.type === "interrupted") {
+          clearPlayback();
+          activeBubble = { role: null, el: null, text: "" };
+          setOrbState("listening");
+        } else if (msg.type === "transcript") {
+          if (activeBubble.role !== msg.role) {
+            activeBubble = { role: msg.role, el: addMessage(msg.role, ""), text: "" };
+          }
+          activeBubble.text += msg.text;
+          activeBubble.el.textContent = activeBubble.text;
+          setOrbState(msg.role === "hero" ? "speaking" : "listening");
+        } else if (msg.type === "turn_complete") {
+          activeBubble = { role: null, el: null, text: "" };
+          setOrbState("listening");
+        } else if (msg.type === "error") {
+          setVoiceStatus(msg.message || "Voice error.", false);
+        }
+      };
+      voiceWs.onclose = () => {
+        if (voiceActive) stopVoice();
+      };
+      voiceWs.onerror = () => {
+        setVoiceStatus("Voice connection lost.", false);
+      };
+    }
+
+    voiceToggleBtn.addEventListener("click", () => {
+      if (voiceActive) stopVoice();
+      else startVoice();
+    });
+
+    loadDashboard();
+  
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'addPracticeForm') return;
+    e.preventDefault();
+    const inp = document.getElementById('newPracticeInput');
+    const title = (inp && inp.value || '').trim();
+    if (!title) return;
+    const res = await fetch('/api/dashboard/practice', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title, duration: '5 min'})
+    });
+    if (res.ok) { inp.value = ''; location.reload(); }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'addRecoForm') return;
+    e.preventDefault();
+    const titleInp = document.getElementById('newRecoTitle');
+    const urlInp = document.getElementById('newRecoUrl');
+    const whyInp = document.getElementById('newRecoWhy');
+    const title = (titleInp && titleInp.value || '').trim();
+    const url = (urlInp && urlInp.value || '').trim();
+    const why_it_fits = (whyInp && whyInp.value || '').trim();
+    if (!title || !url) return;
+    const res = await fetch('/api/dashboard/recommendations', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title, url, why_it_fits})
+    });
+    if (res.ok) { titleInp.value = ''; urlInp.value = ''; whyInp.value = ''; location.reload(); }
+  });
+
+</script>
+</body>
+</html>

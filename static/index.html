@@ -1126,27 +1126,15 @@
                 <div data-reflection-page="start_2026" hidden>
                   <h3 class="priming-title">How did your 2026 begin?</h3>
                 </div>
-                <div data-reflection-page="pride_before_july" hidden>
-                  <p class="reflection-period">Before July</p>
-                  <h3 class="priming-title">What’s one moment you’re proud of?</h3>
+                <div data-reflection-page="role_or_context" hidden>
+                  <h3 class="priming-title">What is your current role or life context?</h3>
+                </div>
+                <div data-reflection-page="q_2026_highlight" hidden>
+                  <h3 class="priming-title">What’s your biggest 2026 highlight or proud moment?</h3>
                   <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
                 </div>
                 <div data-reflection-page="thankful_before_july" hidden>
-                  <p class="reflection-period">Before July</p>
                   <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
-                </div>
-                <div data-reflection-page="pride_after_july" hidden>
-                  <p class="reflection-period">After July</p>
-                  <h3 class="priming-title">What’s one moment you’re proud of?</h3>
-                  <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
-                </div>
-                <div data-reflection-page="thankful_after_july" hidden>
-                  <p class="reflection-period">After July</p>
-                  <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
-                </div>
-                <div data-reflection-page="july_2026" hidden>
-                  <h3 class="priming-title">July itself. What happened?</h3>
-                  <p class="modal-sub">A whole month is a lot to remember. One little thing is enough.</p>
                 </div>
                 <div data-reflection-page="ritual_2026" hidden>
                   <h3 class="priming-title">What’s a ritual you actually practise that carried you through 2026?</h3>
@@ -1154,8 +1142,14 @@
                 <div data-reflection-page="gift_2026" hidden>
                   <h3 class="priming-title">What’s the big gift 2026 is handing you?</h3>
                 </div>
-                <div data-reflection-page="meaning_2027" hidden>
-                  <h3 class="priming-title">What’s your 2027 dream? Say it out loud.</h3>
+                <div data-reflection-page="q_2027_goal" hidden>
+                  <h3 class="priming-title">What’s your top 2027 aspiration?</h3>
+                </div>
+                <div data-reflection-page="q_2027_blocker" hidden>
+                  <h3 class="priming-title">What’s your biggest blocker or friction right now?</h3>
+                </div>
+                <div data-reflection-page="q_priority" hidden>
+                  <h3 class="priming-title">What’s your main energy or focus priority for 2027?</h3>
                 </div>
                 <div id="primingRecorder"></div>
                 <div class="modal-actions">
@@ -1565,6 +1559,7 @@
       currentName = data.name;
       journeyNotes = data.notes;
       typedAnswers = data.typed_answers || {};
+      recordedAnswers = data.recorded_answers || {};
       if (Object.hasOwn(data, "email_verification_available")) {
         verifyEmailBtn.hidden = !data.email_verification_available || data.email_verified;
         emailVerificationStatus.hidden = !data.email_verified;
@@ -1587,18 +1582,17 @@
     });
 
     function prepareNoteEditor() {
-      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
+      typedReply.value = typedDrafts.get(activeNote) ?? typedAnswers[activeNote] ?? recordedAnswers[activeNote] ?? (typeof journeyNotes[activeNote] === "string" ? journeyNotes[activeNote] : "");
       typedReply.rows = activeNote === "name" ? 1 : 3;
       typedReply.maxLength = activeNote === "name" ? 80 : 6000;
     }
 
     function typedAnswerChanged() {
-      return typedReply.value.trim() !== (typedAnswers[activeNote] || journeyNotes[activeNote] || "").trim();
+      return typedReply.value.trim() !== (typedAnswers[activeNote] || recordedAnswers[activeNote] || "").trim();
     }
 
     function roarCanContinue() {
-      return !noteIsLocked() && (Boolean(typedReply.value.trim())
-        || (!typedAnswerChanged() && Boolean(journeyNotes.roar_2027)));
+      return !noteIsLocked();
     }
 
     function setRecordStatus(text, error = false) {
@@ -1735,7 +1729,7 @@
         if (!res.ok || !data) throw new Error(data?.detail || "Could not transcribe the recording. Type your answer or retry.");
         applyJourneyState(data);
         typedDrafts.delete(key);
-        typedReply.value = typeof journeyNotes[key] === "string" ? journeyNotes[key] : (typedAnswers[key] || "");
+        typedReply.value = typedAnswers[key] || recordedAnswers[key] || "";
         draft.saved = true;
         if (key === "roar_2027") await new Promise((resolve) => setTimeout(resolve, 650));
       } catch (error) {
@@ -2090,8 +2084,23 @@
       return "voice";
     }
 
+    async function skipRoar() {
+      noteBusy = true;
+      renderRecorder();
+      try {
+        const response = await fetch("/api/journey/notes/roar_2027", { method: "DELETE" });
+        if (response.ok) applyJourneyState(await response.json());
+        return response.ok;
+      } finally {
+        noteBusy = false;
+        renderRecorder();
+      }
+    }
+
     async function continueToHero() {
       if (!roarCanContinue()) return;
+      const roarAnswer = typedReply.value.trim();
+      const shouldSkip = !roarAnswer && (!Object.hasOwn(journeyNotes, "roar_2027") || typedAnswerChanged());
       let playbackContext;
       if (typedAnswerChanged()) {
         const Audio = window.AudioContext || window.webkitAudioContext;
@@ -2104,7 +2113,8 @@
           }
         }
       }
-      if (!await saveTypedDraft() || !onboardingModal.open || !journeyNotes.roar_2027) {
+      const saved = shouldSkip ? await skipRoar() : await saveTypedDraft();
+      if (!saved || !onboardingModal.open || !Object.hasOwn(journeyNotes, "roar_2027")) {
         playbackContext?.close().catch(() => {});
         return;
       }

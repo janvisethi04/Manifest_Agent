@@ -16,9 +16,8 @@ ORIGIN = BASE.replace("https://", "wss://", 1) + "/ws/voice"
 if urlsplit(BASE).scheme != "https":
     raise ValueError("Use an HTTPS staging origin for the synthetic journeys.")
 NOTES = (
-    "name", "start_2026", "pride_before_july", "thankful_before_july",
-    "pride_after_july", "thankful_after_july", "july_2026", "ritual_2026",
-    "gift_2026", "meaning_2027",
+    "name", "start_2026", "role_or_context", "q_2026_highlight", "thankful_before_july",
+    "ritual_2026", "gift_2026", "q_2027_goal", "q_2027_blocker", "q_priority",
 )
 
 SCENARIOS = (
@@ -149,7 +148,7 @@ if __name__ == "__main__":
         raise SystemExit(0 if asyncio.run(batch(subset)) else 1)
     asyncio.run(run_case("Janvi illustration", {
         "name": "Janvi", "start_2026": "I felt uncertain at the start of the year.",
-        "pride_after_july": "I left my old job and built two small AI projects to learn.",
+        "q_2026_highlight": "I left my old job and built two small AI projects to learn.",
         "ritual_2026": "I journal every morning.",
         "roar_2027": "I want to build an AI company where people feel heard and ideas become real.",
     }, [

@@ -37,11 +37,77 @@ _GROUNDING = re.compile(
 )
 _MIRROR = re.compile(r"\b(?:what i heard (?:you say|is)|what i hear is|the thread i heard|let me reflect)\b", re.I)
 _CLOSURE = re.compile(r"\b(?:i(?:'m| am) done|i(?:'d| would) like to (?:stop|end)|let's (?:wrap up|end here))\b", re.I)
+PREMATURE_BOARD_READY = re.compile(
+    r"\b(?:your |my |the )?(?:manifestation )?board (?:is|will be|'?s) (?:now |already )?ready to be prepared\b|"
+    r"\bready to (?:prepare|start preparing) your (?:manifestation )?board\b",
+    re.I,
+)
+
+FACETS = {
+    "meaning_horizon": re.compile(
+        r"\b(?:it matters(?: to me)?|i care about|because i (?:want|hope)|my (?:dream|goal) is|"
+        r"mera sapna|what(?:'s| is) your (?:dream|vision|goal))\b", re.I,
+    ),
+    "people_authority": re.compile(
+        r"\b(?:my (?:family|parents|mother|father|mom|dad|mentor|boss|manager|team|friends|partner|spouse|wife|husband)|"
+        r"(?:who|the people) (?:supports?|believes? in|guides? you)|collaborat\w*)\b", re.I,
+    ),
+    "time_energy": re.compile(
+        r"\b(?:my (?:schedule|routine|energy|mornings?|evenings?)|when (?:do|are) you (?:work|most productive)|"
+        r"how much time|peak energy|time (?:you have|available)|busy (?:with|during))\b", re.I,
+    ),
+    "thinking_habits": re.compile(
+        r"\b(?:how (?:do|did) you (?:build|test|figure out|approach)|my process|i (?:usually|tend to) (?:build|test|plan)|"
+        r"trial and error|i learn by)\b", re.I,
+    ),
+    "unknowns_edges": re.compile(
+        r"\b(?:i(?:'m| am) not sure|the (?:hard|tricky|unclear) part|next prototype|still figuring out|"
+        r"what i don['’]t know|open question)\b", re.I,
+    ),
+    "friction_reality": re.compile(
+        r"\b(?:what(?:'s| is) holding (?:you|me) back|i(?:'m| am) worried|my doubt|what scares me|"
+        r"the thing stopping me|i struggle with)\b", re.I,
+    ),
+}
+
+FACET_LABELS = {
+    "meaning_horizon": "Meaning & horizon",
+    "people_authority": "People & authority",
+    "time_energy": "Time & energy",
+    "thinking_habits": "Thinking habits",
+    "unknowns_edges": "Unknowns & edges",
+    "friction_reality": "Friction & reality",
+}
+
+FACET_DIRECTION_HINTS = {
+    "meaning_horizon": "If natural, ask what this 2027 vision would mean to them, not just what it looks like.",
+    "people_authority": "If natural, ask who in their life supports, mentors, or collaborates with them on this.",
+    "time_energy": "If natural, ask about their real 2026 schedule or energy rhythm, not just a timeframe.",
+    "thinking_habits": "If natural, ask how they tend to build or test ideas before committing to them.",
+    "unknowns_edges": "If natural, ask what part of this is still unclear or what they're still figuring out.",
+    "friction_reality": "If natural, ask what doubts or friction have made this harder, without dwelling on it.",
+}
+
+
+def facets_touched(transcript: list[dict]) -> dict:
+    """Which of the six board facets have been touched by either party, with first-touch turn."""
+    touched = {key: None for key in FACETS}
+    start = max(0, len(transcript) - 200)
+    for index, turn in enumerate(transcript[start:], start=start):
+        if turn.get("interrupted"):
+            continue
+        text = turn.get("text", "")
+        if not text:
+            continue
+        for key, pattern in FACETS.items():
+            if touched[key] is None and pattern.search(text):
+                touched[key] = index
+    return touched
+
 
 REFLECTION_INTENTS = {
     "name": re.compile(r"\b(?:what should i call you|what (?:is|was) your name|what name do you (?:go by|prefer))\b", re.I),
     "start_2026": re.compile(r"\b(?:how (?:did|was) (?:your )?2026 (?:start|begin)|how did you (?:start|begin) 2026)\b", re.I),
-    "july_2026": re.compile(r"\bwhat happened (?:to you )?in july\b", re.I),
     "ritual_2026": re.compile(r"\b(?:what (?:daily )?(?:habit|ritual) (?:carried|helped|grounded) you|what kept you grounded)\b", re.I),
     "gift_2026": re.compile(r"\bwhat (?:gift|lesson) (?:did 2026 give you|are you taking from 2026)\b", re.I),
     "roar_2027": re.compile(r"\b(?:what(?:'s| is) your (?:dream|vision|goal) for 2027|what do you want (?:to achieve )?in 2027)\b", re.I),
@@ -66,8 +132,8 @@ def conversation_context(notes: dict, transcript: list[dict], *, completed: bool
         "close_on_user_or_deadline": {"state": "open"},
     }
     for objective, prompts in (
-        ("2026_proud_moment", ("pride_before_july", "pride_after_july")),
-        ("2027_meaning", ("meaning_2027", "roar_2027")),
+        ("2026_proud_moment", ("q_2026_highlight",)),
+        ("2027_meaning", ("q_2027_goal", "roar_2027")),
     ):
         answered = next((prompt for prompt in prompts if notes.get(prompt)), None)
         if answered:
@@ -209,6 +275,8 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
         "builder_and_dreamer": "If natural, recognize both the dreamer and the practical builder inside them.",
         "personalized_support_and_action": "If natural, help them land on one concrete, realistic next action.",
     }
+    touched = facets_touched(transcript)
+    untouched_facets = [key for key, turn in touched.items() if turn is None]
     return {
         "covered_reflections": [*context["answered_prompts"], *context["skipped_prompts"]],
         "latest_corrections": context["latest_corrections"][-2:],
@@ -222,6 +290,10 @@ def live_text_context(notes: dict, transcript: list[dict]) -> dict:
                                 and item["delivery"] == "browser_output_drained"][-2:],
         "unexplored_objectives": unexplored,
         "next_natural_direction": _DIRECTION_HINTS.get(unexplored[0]) if unexplored else None,
+        "untouched_board_facets": [FACET_LABELS[key] for key in untouched_facets],
+        "next_facet_direction": (
+            FACET_DIRECTION_HINTS[untouched_facets[0]] if len(untouched_facets) >= 2 else None
+        ),
     }
 
 

@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 import requests
 
 import board_artwork
+import board_poster
 import memory
 import miro_board
 import recommendations
@@ -21,7 +22,7 @@ import server
 PROFILE = {
     "user_name": "Maya <QA>",
     "questionnaire": {
-        "meaning_2027": "Teach free Saturday pottery classes.",
+        "q_2027_goal": "Teach free Saturday pottery classes.",
         "pride_2026": "Helped three beginners finish their first mugs.",
         "people_support": "My sister Nisha and my pottery mentor Jo.",
         "next_prototype": "Invite three neighbors to a practice workshop.",
@@ -44,6 +45,13 @@ class MiroPublicationTests(unittest.TestCase):
         session_patch = patch.object(miro_board.requests, "Session")
         self.addCleanup(session_patch.stop)
         session_patch.start().return_value.__enter__.return_value = self.http
+        # Default every test to the sticky-note fallback path (no real browser launch in the suite);
+        # the poster success path gets its own dedicated tests below with this patch overridden.
+        poster_patch = patch.object(
+            miro_board.board_poster, "render_board_poster", side_effect=RuntimeError("no browser in tests"),
+        )
+        self.addCleanup(poster_patch.stop)
+        poster_patch.start()
 
     @staticmethod
     def respond(url, **kwargs):
@@ -68,15 +76,26 @@ class MiroPublicationTests(unittest.TestCase):
             self.assertIn("Saturday pottery classes", call.args[1])
 
         frame = self.post.call_args_list[1].kwargs["json"]
-        self.assertEqual(frame["style"]["fillColor"], "#F8E7D5")
-        item_calls = self.post.call_args_list[2:-2]
+        self.assertEqual(frame["style"]["fillColor"], miro_board.KRAFT_BACKGROUND)
+        panel = self.post.call_args_list[2]
+        self.assertTrue(panel.args[0].endswith("/shapes"))
+        self.assertEqual(panel.kwargs["json"]["style"]["fillColor"], miro_board.KRAFT_PANEL)
+        self.assertEqual(panel.kwargs["json"]["parent"]["id"], "frame-1")
+        item_calls = self.post.call_args_list[3:-2]
         items = [call.kwargs["json"] for call in item_calls]
-        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 3)
-        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 5)
+        # Title + optional "future self" line are plain text; the affirmation is now a large central
+        # sticky note (the focal point), so the goal-card sticky count gains one over the old layout.
+        # A trailing "Go Deeper" CTA card is always appended last, adding one more sticky note.
+        self.assertEqual(sum(call.args[0].endswith("/texts") for call in item_calls), 2)
+        self.assertEqual(sum(call.args[0].endswith("/sticky_notes") for call in item_calls), 7)
         self.assertTrue(all(item["parent"]["id"] == "frame-1" for item in items))
         self.assertTrue(all(set(item["position"]) == {"x", "y"} for item in items))
         self.assertIn("Maya &lt;QA&gt;", items[0]["data"]["content"])
-        self.assertIn("Invite three neighbors", items[-1]["data"]["content"])
+        affirmation_item = next(item for item in items if "My 2027 Affirmation" in item["data"]["content"])
+        self.assertEqual(affirmation_item["style"]["fillColor"], miro_board.AFFIRMATION_FOCAL_COLOR)
+        self.assertEqual(affirmation_item["position"], {"x": miro_board.CENTER_X, "y": miro_board.CENTER_Y})
+        self.assertIn("Invite three neighbors", json.dumps(items))
+        self.assertIn("Go Deeper", items[-1]["data"]["content"])
 
         uploads = [call.kwargs["files"] for call in self.post.call_args_list[-2:]]
         self.assertEqual([upload["resource"][0] for upload in uploads], ["scene.png", "avatar.png"])
@@ -144,7 +163,7 @@ class MiroPublicationTests(unittest.TestCase):
         ])
         second = miro_board.extract_manifestation_board("", {
             "user_name": "Riya",
-            "questionnaire": {"meaning_2027": "Play an acoustic set on a stage in a green jacket."},
+            "questionnaire": {"q_2027_goal": "Play an acoustic set on a stage in a green jacket."},
         }, [{"role": "user", "text": "My board should be teal. My affirmation is My songs deserve a stage."}])
 
         boards = []
@@ -153,14 +172,21 @@ class MiroPublicationTests(unittest.TestCase):
             publication = miro_board.create_miro_board("test-token", board, illustration_fallback=True)
             self.assertEqual(publication.illustrated_images, ("scene", "avatar"))
             calls = self.post.call_args_list
+            affirmation_call = next(
+                call for call in calls
+                if call.args and call.args[0].endswith("/sticky_notes")
+                and "My 2027 Affirmation" in call.kwargs["json"]["data"]["content"]
+            )
             boards.append((
                 calls[1].kwargs["json"]["style"]["fillColor"],
-                calls[3].kwargs["json"]["data"]["content"],
+                affirmation_call.kwargs["json"]["data"]["content"],
                 [call.kwargs["files"]["resource"][1] for call in calls[-2:]],
             ))
         self.assertEqual(first["design_preferences"], {"outfit": "blue apron", "palette": "purple"})
         self.assertEqual(second["design_preferences"], {"outfit": "green jacket", "palette": "teal"})
-        self.assertEqual([board[0] for board in boards], ["#EDE4F7", "#DCF2F2"])
+        # Frame background is now a fixed warm kraft tone for every board (the scrapbook look);
+        # personalization still shows up via sticky-note colors and artwork, asserted below.
+        self.assertEqual([board[0] for board in boards], [miro_board.KRAFT_BACKGROUND, miro_board.KRAFT_BACKGROUND])
         self.assertIn("Keep making room for beginners", boards[0][1])
         self.assertIn("My songs deserve a stage", boards[1][1])
         self.assertNotEqual(boards[0][2][0], boards[1][2][0])
@@ -202,6 +228,36 @@ class MiroPublicationTests(unittest.TestCase):
 
 
 class BoardConversationTests(unittest.TestCase):
+    def test_dynamic_sections_render_instead_of_fixed_facet_cards(self):
+        board = {
+            "movie_scene": "A quiet studio with wheels turning and warm light.",
+            "dynamic_sections": [
+                {"heading": "Building My AI Studio", "content": "I want to launch a studio that teaches beginners."},
+                {"heading": "Evenings With My Kid", "content": "I set aside every evening to be fully present with her."},
+            ],
+            "facets": {"meaning_and_horizon": "Should never appear", "people_and_authority": "Should never appear"},
+            "editorial": {"ritual": "Should never appear", "gift": "Should never appear"},
+            "grounding_story": "Should never appear",
+        }
+        goals = miro_board._goal_cards(board)
+        titles = [title for title, _, _, _ in goals]
+        self.assertIn("Building My AI Studio", titles)
+        self.assertIn("Evenings With My Kid", titles)
+        self.assertIn("My Vision", titles)
+        self.assertNotIn("My 2027 Goals", titles)
+        self.assertNotIn("My Daily Ritual", titles)
+        self.assertFalse(any("Should never appear" in detail for _, detail, _, _ in goals))
+
+    def test_empty_dynamic_sections_falls_back_to_fixed_facet_cards(self):
+        board = {
+            "dynamic_sections": [],
+            "facets": {"meaning_and_horizon": "Teach free pottery classes on Saturdays."},
+            "editorial": {},
+        }
+        goals = miro_board._goal_cards(board)
+        titles = [title for title, _, _, _ in goals]
+        self.assertIn("My 2027 Goals", titles)
+
     def test_privacy_hold_withholds_direct_image_and_publication_operations(self):
         board = {"generation_mode": "privacy_hold", "movie_scene": "Confidential detail."}
         with patch.object(miro_board, "generate_asset") as generate, patch.object(miro_board.requests, "Session") as client:
@@ -224,8 +280,7 @@ class BoardConversationTests(unittest.TestCase):
 
     def test_editorial_evidence_uses_corrected_user_turns_and_clean_calendar_sources(self):
         profile = {"questionnaire": {
-            "pride_before_july": "I completed a course.",
-            "pride_after_july": "I helped three beginners.",
+            "q_2026_highlight": "I completed a course.",
             "roar_2027": "I want to create a painting studio.",
         }}
         transcript = [
@@ -234,8 +289,8 @@ class BoardConversationTests(unittest.TestCase):
             {"role": "user", "text": "My board quote is Make room to learn."},
         ]
         evidence = miro_board.extract_manifestation_board("", profile, transcript)["evidence"]
-        self.assertEqual(evidence["sections"]["proud_before_july"]["sources"],
-                         [{"kind": "calendar", "prompt": "pride_before_july"}])
+        self.assertEqual(evidence["sections"]["proud_2026"]["sources"],
+                         [{"kind": "calendar", "prompt": "q_2026_highlight"}])
         self.assertEqual(evidence["sections"]["2027_goal"],
                          {"text": "teach pottery", "sources": [{"kind": "user_turn", "turn": 1}]})
         self.assertEqual(evidence["sections"]["user_quote"]["text"], "Make room to learn")
@@ -248,18 +303,18 @@ class BoardConversationTests(unittest.TestCase):
             {"role": "user", "text": "I no longer need a mentor. I only have one hour each week."},
         ]
         evidence = miro_board.extract_manifestation_board("", {"questionnaire": {
-            "roar_2027": "Teach coding to beginners.", "july_2026": "I helped at the library.",
+            "roar_2027": "Teach coding to beginners.", "q_2027_blocker": "I only have one hour each week.",
         }}, transcript)["evidence"]
         assessment = evidence["support_assessment"]
         self.assertEqual(assessment["pathway"], "baseline")
         self.assertEqual(assessment["signals"]["practical_constraints"], [{"kind": "user_turn", "turn": 1}])
         self.assertEqual(assessment["signals"]["additional_support_declined"], [{"kind": "user_turn", "turn": 1}])
-        self.assertIn("july_reflection", evidence["sections"])
+        self.assertIn("blocker_2027", evidence["sections"])
         self.assertEqual(evidence["copy"]["affirmation"]["kind"], "generated_affirmation")
 
     def test_road_trip_timing_and_skipped_facets_publish_only_usable_cards(self):
         profile = {"user_name": "Maya", "questionnaire": {
-            "meaning_2027": "A road trip with my family.",
+            "q_2027_goal": "A road trip with my family.",
             "next_prototype": "Not yet.",
             "time_energy": "",
         }}
@@ -277,7 +332,7 @@ class BoardConversationTests(unittest.TestCase):
                 shared = miro_board.extract_manifestation_board(key, profile, [timing])
                 self.assertIn("July 2027", shared["facets"]["time_and_energy"])
                 self.assertEqual(shared["facets"]["unknowns_and_edges"], "")
-                self.assertIn("Creative Rhythm", json.dumps(miro_board._board_items(shared, "frame")))
+                self.assertIn("Creative Rhythm", json.dumps(miro_board._goal_cards(shared)))
 
                 model.return_value = SimpleNamespace(text=json.dumps({
                     "movie_scene": "A family picnic by the lake.",
@@ -289,7 +344,7 @@ class BoardConversationTests(unittest.TestCase):
                     {"role": "user", "text": "Let's skip the dates and the next step."},
                     alternate,
                 ])
-                rendered = json.dumps(miro_board._board_items(skipped, "frame"))
+                rendered = json.dumps(miro_board._goal_cards(skipped)) + json.dumps(miro_board._board_items(skipped, "frame"))
                 for missing in ("Creative Rhythm", "My First Step", "Friction &amp; Reality", "Not yet"):
                     self.assertNotIn(missing, rendered)
                 self.assertIn("picnic by the lake", rendered)
@@ -303,7 +358,7 @@ class BoardConversationTests(unittest.TestCase):
             "user_name": "Maya",
             "questionnaire": {
                 "people_support": "My brother Arjun Sharma would come to the studio.",
-                "meaning_2027": "Hosting free pottery classes with Arjun.",
+                "q_2027_goal": "Hosting free pottery classes with Arjun.",
             },
         }
         transcript = [
@@ -327,7 +382,7 @@ class BoardConversationTests(unittest.TestCase):
             self.assertEqual(board["character_name"], "Maya in the Blue Apron")
             self.assertNotRegex(json.dumps(board), r"(?i)arjun|sharma")
             self.assertIn("my brother", board["facets"]["people_and_authority"].lower())
-            items = json.dumps(miro_board._board_items(board, "frame"))
+            items = json.dumps(miro_board._board_items(board, "frame")) + json.dumps(miro_board._goal_cards(board))
             self.assertIn("Future Self", items)
             self.assertIn("Maya in the Blue Apron", items)
             self.assertNotRegex(items, r"(?i)arjun|sharma")
@@ -364,14 +419,14 @@ class BoardConversationTests(unittest.TestCase):
     def test_calendar_answers_reach_hero_and_respect_board_name_privacy(self):
         answers = {
             "start_2026": "I took a ceramics class.",
-            "pride_before_july": "I finished a portfolio.",
-            "thankful_before_july": "My sister Nisha",
-            "pride_after_july": "I taught a pottery class.",
-            "thankful_after_july": "My mentor Leena",
-            "july_2026": "I moved to a new city.",
+            "role_or_context": "I work as a part-time ceramics teacher.",
+            "q_2026_highlight": "I taught a pottery class.",
+            "thankful_before_july": "My sister Nisha and my mentor Leena",
             "ritual_2026": "A morning walk",
             "gift_2026": "Confidence",
-            "meaning_2027": "Open a studio.",
+            "q_2027_goal": "Open a studio.",
+            "q_2027_blocker": "I don't have a kiln of my own.",
+            "q_priority": "Finding a reliable mentor.",
         }
         prompt = server.build_system_instruction(questionnaire=answers)
         for answer in answers.values():
@@ -379,7 +434,7 @@ class BoardConversationTests(unittest.TestCase):
 
         profile = {"user_name": "Maya", "questionnaire": answers}
         board = miro_board.extract_manifestation_board("", profile, [])
-        self.assertEqual(board["reflection"]["past_pride"], answers["pride_after_july"])
+        self.assertEqual(board["reflection"]["past_pride"], answers["q_2026_highlight"])
         self.assertIn("Nisha", board["facets"]["people_and_authority"])
         self.assertIn("Leena", board["facets"]["people_and_authority"])
 
@@ -472,7 +527,7 @@ class BoardConversationTests(unittest.TestCase):
 
     def test_legacy_questionnaire_noise_stays_out_of_hero_and_miro(self):
         answers = {
-            "meaning_2027": "Teach free Saturday pottery classes. hbfhrbfhkbgf",
+            "q_2027_goal": "Teach free Saturday pottery classes. hbfhrbfhkbgf",
             "pride_2026": "ASDFGHJKL",
             "people_support": "jkjhgftr",
             "future_self": "qqqqqq",
@@ -498,7 +553,8 @@ class BoardConversationTests(unittest.TestCase):
                 self.assertNotIn(noise, prompt)
                 self.assertNotIn(noise, model_prompt)
                 for candidate in (board, fallback):
-                    self.assertNotIn(noise, json.dumps(miro_board._board_items(candidate, "frame")))
+                    rendered = json.dumps(miro_board._board_items(candidate, "frame")) + json.dumps(miro_board._goal_cards(candidate))
+                    self.assertNotIn(noise, rendered)
 
     def test_cold_live_config_keeps_manifest_knowledge_separate_from_persona(self):
         persona, knowledge, *_ = server.build_live_config().system_instruction.parts
@@ -517,7 +573,8 @@ class BoardConversationTests(unittest.TestCase):
             board = miro_board.extract_manifestation_board("key", PROFILE)
         self.assertEqual(board["reflection"]["emotion_words"], "Relieved")
         self.assertEqual(board["reflection"]["skipped"], "")
-        self.assertNotIn(board["reflection"]["requests"], json.dumps(miro_board._board_items(board, "frame")))
+        rendered = json.dumps(miro_board._board_items(board, "frame")) + json.dumps(miro_board._goal_cards(board))
+        self.assertNotIn(board["reflection"]["requests"], rendered)
 
     def test_last_stated_call_action_and_time_survive_the_board_fallback(self):
         transcript = [
@@ -561,10 +618,38 @@ class BoardConversationTests(unittest.TestCase):
                     for api_key, mode in (("key", "model"), ("", "fallback")):
                         board = miro_board.extract_manifestation_board(api_key, PROFILE, transcript)
                         self.assertEqual(board["generation_mode"], mode)
-                        card = next(item for item in miro_board._board_items(board, "frame")
-                                    if "My 2026 Courage" in item["data"]["content"])
-                        self.assertIn("played from memory", card["data"]["content"])
-                        self.assertIn("first three notes", card["data"]["content"])
+                        card = next(detail for title, detail, _, _ in miro_board._goal_cards(board)
+                                    if title == "My 2026 Courage")
+                        self.assertIn("played from memory", card)
+                        self.assertIn("first three notes", card)
+
+
+class ClosingCTACardTests(unittest.TestCase):
+    def test_cta_card_is_always_last_with_fixed_facets(self):
+        board = {"facets": {"meaning_and_horizon": "Open a studio."}, "editorial": {}}
+        cards = miro_board._goal_cards(board)
+        self.assertEqual(cards[-1][0], "Go Deeper")
+        self.assertEqual(cards[0][0], "My 2027 Goals")
+
+    def test_cta_card_is_the_only_card_when_board_is_empty(self):
+        cards = miro_board._goal_cards({"facets": {}, "editorial": {}})
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0][0], "Go Deeper")
+
+    def test_cta_card_is_last_with_seven_dynamic_sections(self):
+        board = {
+            "dynamic_sections": [
+                {"heading": f"Theme {i}", "content": f"Detail about theme {i}."} for i in range(7)
+            ],
+        }
+        cards = miro_board._goal_cards(board)
+        self.assertEqual(len(cards), 8)
+        self.assertEqual(cards[-1][0], "Go Deeper")
+
+    def test_bento_layout_has_a_hand_tuned_template_for_eight_cards(self):
+        hero_rect, card_rects = board_poster._bento_layout(8, 0, 0, 1400, 800)
+        self.assertEqual(len(card_rects), 8)
+        self.assertIn(8, board_poster._BENTO_TEMPLATES)
 
 
 class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
@@ -572,7 +657,7 @@ class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
         email = "maya@example.com"
         answers = {
             "pride_2026": "MBA",
-            "meaning_2027": "Teaching",
+            "q_2027_goal": "Teaching",
             "people_support": "मेरी बहन",
             "next_prototype": "15 minutes",
         }
@@ -582,9 +667,9 @@ class PostCallBoardTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual((await server.get_user_profile(email))["questionnaire"], answers)
             saved = await server.save_onboarding(server.OnboardingPayload(
-                email=email, user_name="Maya", questionnaire={"meaning_2027": "hbfhrbfhkbgf"}
+                email=email, user_name="Maya", questionnaire={"q_2027_goal": "hbfhrbfhkbgf"}
             ))
-            answers.pop("meaning_2027")
+            answers.pop("q_2027_goal")
             self.assertEqual(saved["questionnaire"], answers)
             persisted = json.loads(memory._profile_path(email).read_text(encoding="utf-8"))
             self.assertEqual(persisted["questionnaire"], answers)

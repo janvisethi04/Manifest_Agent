@@ -6,13 +6,14 @@ from conversation_context import ONGOING_SUPPORT_REQUEST, SUPPORT_WITHDRAWAL
 
 
 _CALENDAR_SECTIONS = (
-    ("proud_before_july", "pride_before_july"),
-    ("proud_after_july", "pride_after_july"),
-    ("july_reflection", "july_2026"),
+    ("role_or_context", "role_or_context"),
+    ("proud_2026", "q_2026_highlight"),
     ("gratitude_before_july", "thankful_before_july"),
-    ("gratitude_after_july", "thankful_after_july"),
     ("ritual", "ritual_2026"),
     ("gift_of_2026", "gift_2026"),
+    ("goal_2027", "q_2027_goal"),
+    ("blocker_2027", "q_2027_blocker"),
+    ("priority_2027", "q_priority"),
 )
 _SUPPORT_PATTERNS = {
     "intensity": re.compile(r"\b(?:this is my top priority|i care deeply about|this matters a lot to me)\b", re.I),

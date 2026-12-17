@@ -2,8 +2,10 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from html import escape
+from io import BytesIO
 import json
 import logging
+import math
 import os
 import re
 from time import monotonic
@@ -14,7 +16,9 @@ from board_evidence import editorial_evidence
 import requests
 from google import genai
 from google.genai import types
+from PIL import Image
 
+import board_poster
 from board_artwork import board_palette, design_preferences, generate_illustrations
 from board_consent import board_privacy, chosen_character_name, use_written_support_names
 from board_images import generate_asset, validate_asset
@@ -28,6 +32,8 @@ DEFAULT_IMAGE_MODEL = "gemini-3.1-flash-image"
 BOARD_TEXT_MODELS = ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")
 board_model_retry_after: dict[str, float] = {}
 DEFAULT_AFFIRMATION = "I can take one meaningful step today."
+KRAFT_BACKGROUND = "#EBD9C1"
+KRAFT_PANEL = "#F5E6D3"
 GROUNDING_CARD_LIMIT = 260
 MISSING_GROUNDING = "No specific grounding story shared yet."
 _UNUSABLE_BOARD_DETAIL = re.compile(
@@ -100,20 +106,31 @@ def _provider_retry_seconds(exc: Exception) -> float:
     return 60.0
 
 
+def _normalize_text(value: Any) -> str:
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
 def _short_text(value: Any, fallback: str, limit: int) -> str:
-    text = " ".join(value.split()) if isinstance(value, str) else ""
+    """For short identifiers only (names, titles) — never for narrative card content, which must
+    never be ellipsis-truncated. Longer cards get a bigger Miro object instead of cut text."""
+    text = _normalize_text(value)
     if len(text) > limit:
         text = text[:limit - 1].rsplit(" ", 1)[0] + "…"
     return text or fallback
 
 
-def _usable_board_detail(value: Any, limit: int = 260) -> str:
-    detail = _short_text(value, "", 10000)
+def _full_text(value: Any, fallback: str = "") -> str:
+    """Narrative/card content: normalize whitespace only, never truncate or add an ellipsis."""
+    return _normalize_text(value) or fallback
+
+
+def _usable_board_detail(value: Any) -> str:
+    detail = _normalize_text(value)
     if (not any(char.isalnum() for char in detail)
             or _UNUSABLE_BOARD_DETAIL.fullmatch(detail.strip(" .!?…"))
             or _OPEN_DETAIL_COMMENT.search(detail)):
         return ""
-    return _short_text(detail, "", limit)
+    return detail
 
 
 def _skipped_board_facets(user_turns: list[str]) -> set[str]:
@@ -132,7 +149,7 @@ def _stated_timing(user_turns: list[str]) -> str:
                 r"next (?:week|month|weekend|summer)|every (?:week|month|weekend))\b",
                 sentence, re.I,
             ):
-                return _usable_board_detail(sentence, 145)
+                return _usable_board_detail(sentence)
     return ""
 
 
@@ -146,7 +163,7 @@ def _stated_scene(user_turns: list[str]) -> str:
     for turn in reversed(user_turns):
         for sentence in re.split(r"(?<=[.!?])\s+", turn):
             if scene_intro.search(sentence) and not _SKIP_REQUEST.search(sentence):
-                return _usable_board_detail(sentence, 250)
+                return _usable_board_detail(sentence)
     return ""
 
 
@@ -164,12 +181,12 @@ def _stated_next_step(transcript: List[Dict[str, str]]) -> str:
             text = turn.get("text") or ""
             steps = list(wording.finditer(text))
             if steps:
-                return _short_text(steps[-1].group(1), "", 145)
+                return _full_text(steps[-1].group(1))
             if (index and transcript[index - 1].get("role") == "hero"
                     and question.search(transcript[index - 1].get("text") or "")
                     and not _SKIP_REQUEST.search(text) and "?" not in text
                     and not re.search(r"\b(?:wrap up|end the call|see (?:the|my) (?:vision )?board)\b", text, re.I)):
-                value = _usable_board_detail(text, 145)
+                value = _usable_board_detail(text)
                 if value:
                     return value
     return ""
@@ -200,26 +217,26 @@ def _stated_grounding(user_turns: list[str]) -> str:
                 if GROUNDING_ACTION.search(detail):
                     evidence.append(detail)
             if GROUNDING_ACTION.search(sentence) or evidence:
-                return _short_text(" ".join([sentence, *evidence]), "", GROUNDING_CARD_LIMIT)
+                return _full_text(" ".join([sentence, *evidence]))
     return ""
 
 
-def _user_stated_detail(text: str, pattern: str, limit: int = 160) -> str:
+def _user_stated_detail(text: str, pattern: str) -> str:
     matches = re.findall(pattern, text, re.IGNORECASE)
-    return _short_text(matches[-1], "", limit) if matches else ""
+    return _full_text(matches[-1]) if matches else ""
 
 
 def _personal_affirmation(questionnaire: Dict[str, Any], stated_step: str) -> str:
     anchor = questionnaire.get("future_self") or stated_step or questionnaire.get("next_prototype")
-    anchor = _short_text(anchor, "", 140)
+    anchor = _full_text(anchor)
     if not anchor:
-        anchor = _short_text(questionnaire.get("roar_2027") or questionnaire.get("meaning_2027"), "", 140)
+        anchor = _full_text(questionnaire.get("roar_2027") or questionnaire.get("q_2027_goal"))
     if not anchor:
         return DEFAULT_AFFIRMATION
     anchor = re.split(r"[.!?]", anchor, maxsplit=1)[0]
     if re.match(r"^I\b", anchor, re.I):
-        return _short_text(anchor, DEFAULT_AFFIRMATION, 65)
-    return _short_text(f"My focus: {anchor[0].lower()}{anchor[1:]}", DEFAULT_AFFIRMATION, 65)
+        return _full_text(anchor, DEFAULT_AFFIRMATION)
+    return _full_text(f"My focus: {anchor[0].lower()}{anchor[1:]}", DEFAULT_AFFIRMATION)
 
 
 def _art_context(board_data: Dict[str, Any]) -> str:
@@ -238,7 +255,9 @@ def extract_manifestation_board(
     profile: Dict[str, Any],
     transcript: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Synthesize questionnaire and transcript into a privacy-safe six-facet board."""
+    """Synthesize questionnaire and transcript into a privacy-safe board, with dynamic,
+    conversation-specific sections as the primary output and the fixed six facets only as a
+    backward-compatible fallback when the model can't produce usable dynamic_sections."""
     user_name = profile.get("user_name") or "Friend"
     questionnaire = usable_questionnaire(profile.get("questionnaire"))
 
@@ -258,7 +277,7 @@ def extract_manifestation_board(
         return {"generation_mode": "privacy_hold", "user_name": "Your", "facets": {}}
     user_name = privacy.clean_text(user_name)
     questionnaire = privacy.clean(questionnaire)
-    future_vision = questionnaire.get("roar_2027") or questionnaire.get("meaning_2027", "")
+    future_vision = questionnaire.get("roar_2027") or questionnaire.get("q_2027_goal", "")
     if privacy.omit_support:
         for key in SUPPORT_ANSWER_KEYS:
             questionnaire.pop(key, None)
@@ -280,11 +299,11 @@ def extract_manifestation_board(
     convo_text = "\n".join(user_turns)
     character_name = privacy.clean_text(chosen_character_name(transcript))
     preference_lines = [
-        questionnaire.get(key) for key in ("roar_2027", "meaning_2027", "future_self", "next_prototype")
+        questionnaire.get(key) for key in ("roar_2027", "q_2027_goal", "future_self", "next_prototype")
     ]
     design = design_preferences("\n".join([*(value for value in preference_lines if isinstance(value, str)), convo_text]))
     explicit_affirmation = _user_stated_detail(
-        convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)", 65,
+        convo_text, r"(?:my (?:affirmation|board quote) (?:is|should be)|(?:put|add) this quote)[:\s]+[“\"]?([^.!?\n”\"]+)",
     )
     stated_step = privacy.clean_text(_stated_next_step(transcript))
     support_requests = [
@@ -294,22 +313,30 @@ def extract_manifestation_board(
     stated_grounding = _stated_grounding(user_turns)
     stated_scene = _stated_scene(user_turns)
     past_pride = [questionnaire[key] for key in (
-        "pride_after_july", "pride_before_july", "pride_2026"
+        "q_2026_highlight", "pride_2026"
     ) if questionnaire.get(key)]
     questionnaire_grounding = next(
-        (_short_text(answer, "", GROUNDING_CARD_LIMIT) for answer in past_pride if GROUNDING_ACTION.search(answer)),
+        (_full_text(answer) for answer in past_pride if GROUNDING_ACTION.search(answer)),
         MISSING_GROUNDING,
     )
 
     fallback = {
         "user_name": user_name,
         "character_name": character_name or f"2027 {user_name}",
+        "dynamic_sections": [],
         "editorial": {
             "identity_confirmed": bool(character_name),
             "ritual": _usable_board_detail(questionnaire.get("ritual_2026")),
             "gift": _usable_board_detail(questionnaire.get("gift_2026")),
             "direct_quote": explicit_affirmation,
             "support_requests": support_requests,
+            # No model call happens on this fallback path, so these stay deterministic/empty rather
+            # than inventing anything — board_poster.py falls back to its own generic evergreen
+            # copy when iam_lines/letting_go/mantra are empty, same "empty is success" pattern used
+            # everywhere else in this fallback dict.
+            "iam_lines": [],
+            "letting_go": [],
+            "mantra": "",
         },
         "generation_mode": "fallback",
         "affirmation": explicit_affirmation or _personal_affirmation(questionnaire, stated_step),
@@ -338,7 +365,7 @@ def extract_manifestation_board(
         },
     }
     fallback["facets"] = {
-        key: "" if key in skipped_facets else _usable_board_detail(value, 145)
+        key: "" if key in skipped_facets else _usable_board_detail(value)
         for key, value in fallback["facets"].items()
     }
     fallback["evidence"] = editorial_evidence(
@@ -367,13 +394,50 @@ def extract_manifestation_board(
 
     # If a requested exclusion cannot be resolved, avoid forwarding uncertain
     # personal context to the model and use the conservative board.
-    if not api_key or privacy.omit_support or goal_correction:
+    if not api_key or privacy.omit_support:
         return fallback
 
     prompt = (
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
-        "voice call transcript into a warm, deeply personal 6-facet Manifestation Board using the "
-        "user's own words wherever possible.\n\n"
+        "voice call transcript into a warm, deeply personal Manifestation Board using the "
+        "user's own words wherever possible. This is a poster, not a report — every piece of copy must "
+        "read as crisp, poster-ready editorial text: short, concrete, and specific, never a paraphrase "
+        "or a vague summary.\n\n"
+        "Generate dynamic_sections: an array of 0 to 7 objects, each with a 'heading' and 'content'. "
+        "'heading' must be a short, punchy, poster-ready title of 3-6 words (e.g. 'A Studio That Runs "
+        "Without Me', 'Phone-Free Sundays', 'Kyoto, Alone, In Autumn') — never a generic facet label "
+        "like 'Meaning & Horizon', 'Thinking Habits', 'Time & Energy', 'People & Authority', or "
+        "'Friction & Reality', and never a full sentence. 'content' must be one crisp, concrete line of "
+        "at most 15-20 words that includes a specific number, date, place, or name the user actually "
+        "gave whenever one exists in the source material (e.g. '21.1 km under 2:15. Strength training "
+        "three times a week, 7 hours of sleep.') — never a vague restatement like 'they want to get "
+        "fit.' Only include a section if the questionnaire or conversation genuinely supports a "
+        "concrete, distinct theme; do not pad to reach a minimum — output fewer sections, or an empty "
+        "array, if that is all the material supports. "
+        "Every rule in this prompt (no fabrication, privacy exclusions, rejected-preference exclusion, "
+        "stale-friction exclusion, latest-correction-wins, tentative-language, third-party isolation) "
+        "applies to dynamic_sections exactly as it applies to every other field, including the heading "
+        "text itself — never title or word a heading in a way that implies or restates a connection or "
+        "fact the user explicitly rejected. Two sections must never cover the same underlying fact, and "
+        "no section may restate the affirmation, movie_scene, or grounding_story — merge or drop the "
+        "weaker one instead. Leave facets entirely empty when dynamic_sections is non-empty — never "
+        "duplicate the same content into both; only fall back to filling facets if dynamic_sections "
+        "cannot be produced with any confidence.\n\n"
+        "Also generate, inside the 'editorial' object:\n"
+        "- iam_lines (array of 3-6 short first-person declarative sentences, each 6-14 words, in the "
+        "style 'I build a business that serves my life.' / 'My body is strong and I keep my promises to "
+        "it.') — each line must be grounded in a DISTINCT fact, goal, or value the user actually "
+        "expressed (one about their work/goal, one about a relationship or body or money fact if "
+        "present, etc.); never near-duplicate lines, never invent a value they never expressed. If "
+        "fewer than 3 distinct grounded facts exist, output fewer lines rather than padding.\n"
+        "- letting_go (array of 0-4 short phrases, 1-3 words each, e.g. 'Overthinking', 'Doomscrolling') "
+        "— ONLY things the user explicitly named as a habit, pattern, or mindset they want to stop, "
+        "reduce, or move past (their own friction/blocker language counts). Leave this an empty array "
+        "if the user never named anything like this — do not invent generic self-improvement cliches.\n"
+        "- mantra (string, 3-6 words) — a punchy, memorable condensation of the user's own affirmation "
+        "or ritual in their own tone (e.g. 'Fewer things, done fully.'), never a generic phrase "
+        "unconnected to what they actually said. Leave empty if the affirmation/ritual don't support a "
+        "clean short phrase.\n\n"
         "Write a concrete future scene. In grounding_story, retain what they actually did and what happened next, "
         "even when the actions came in separate answers. Use one or two complete sentences within 250 characters. "
         "Leave out inferred reactions and filler. "
@@ -395,8 +459,20 @@ def extract_manifestation_board(
         "unless the user also says they were there in the past. Copy only feelings the user explicitly named. "
         "For insights, use only realizations the user described as their own, and leave it empty if none. "
         "Distinguish real past actions from imagined scenes. For time_and_energy, use actual timing, "
-        "availability, or energy they described. For friction_and_reality, use limits or doubts they identify. "
-        "Ignore unreadable or placeholder answers.\n\n"
+        "availability, or energy they described. For friction_and_reality, use a limit or doubt the user "
+        "still holds by the end of the conversation — if they named a friction early on but resolved it "
+        "themselves later (e.g. built a clear vision after saying they had none), that is no longer "
+        "current friction; leave the field empty rather than using the now-resolved statement. "
+        "If you proposed a connection between two facts and the user said no, drop that connection "
+        "entirely — do not reuse the same underlying fact reframed elsewhere unless they raise it again. "
+        "Ignore unreadable or placeholder answers. "
+        "grounding_story reports only what they actually did and what actually happened — never add a "
+        "realization, lesson, or feeling they did not themselves state, even to round out the story. "
+        "If the user later replaced an earlier goal ('actually, I want X instead of Y'), use only the "
+        "replacement goal everywhere (affirmation, movie_scene, every facet) — never let the superseded "
+        "goal resurface anywhere on the board. Make every field say something distinct; if two fields "
+        "would end up as the same sentence or a near-paraphrase, keep it in the single best-fitting field "
+        "and leave the other empty rather than repeating it.\n\n"
         f"User Name: {user_name}\n"
         f"Pre-Call Questionnaire:\n{json.dumps(questionnaire, indent=2, ensure_ascii=False)}\n\n"
         f"User's Words From The Call:\n{convo_text or 'No call transcript yet.'}"
@@ -409,9 +485,26 @@ def extract_manifestation_board(
             for section in ("reflection", "facets")
         },
     }
+    required_fields = list(fields)
+    fields["dynamic_sections"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {"heading": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["heading", "content"],
+        },
+    }
+    fields["editorial"] = {
+        "type": "object",
+        "properties": {
+            "iam_lines": {"type": "array", "items": {"type": "string"}},
+            "letting_go": {"type": "array", "items": {"type": "string"}},
+            "mantra": {"type": "string"},
+        },
+    }
     config = types.GenerateContentConfig(
         response_mime_type="application/json",
-        response_json_schema={"type": "object", "properties": fields, "required": list(fields)},
+        response_json_schema={"type": "object", "properties": fields, "required": required_fields},
         max_output_tokens=1800,
     )
     http_options = types.HttpOptions(timeout=25000, retry_options=types.HttpRetryOptions(attempts=1))
@@ -436,41 +529,106 @@ def extract_manifestation_board(
                     else:
                         logger.warning("Board synthesis failed model=%s HTTP=%s error=%s", model, code, type(exc).__name__)
                     continue
-                if not isinstance(parsed, dict) or not isinstance(parsed.get("facets"), dict):
-                    logger.warning("Board model %s returned no usable set of facets", model)
+                raw_sections = parsed.get("dynamic_sections") if isinstance(parsed, dict) else None
+                dynamic_sections = [
+                    {"heading": heading, "content": content}
+                    for entry in (raw_sections if isinstance(raw_sections, list) else [])
+                    if isinstance(entry, dict)
+                    and (heading := _short_text(entry.get("heading"), "", 80))
+                    and (content := _usable_board_detail(entry.get("content")))
+                ][:7]
+                if not isinstance(parsed, dict) or not (dynamic_sections or isinstance(parsed.get("facets"), dict)):
+                    logger.warning("Board model %s returned no usable sections or facets", model)
                     continue
                 reflection = parsed.get("reflection")
                 if not isinstance(reflection, dict):
                     reflection = {}
-                affirmation = explicit_affirmation or _short_text(parsed.get("affirmation"), fallback["affirmation"], 65)
+                affirmation = explicit_affirmation or _full_text(parsed.get("affirmation"), fallback["affirmation"])
                 fallback["evidence"]["copy"]["affirmation"]["text"] = affirmation
+                parsed_editorial = parsed.get("editorial") if isinstance(parsed.get("editorial"), dict) else {}
+                parsed_iam_lines = [
+                    line.strip() for line in (parsed_editorial.get("iam_lines") or [])
+                    if isinstance(line, str) and _usable_board_detail(line)
+                ][:6]
+                parsed_letting_go = [
+                    item.strip() for item in (parsed_editorial.get("letting_go") or [])
+                    if isinstance(item, str) and _usable_board_detail(item)
+                ][:4]
+                parsed_mantra = _usable_board_detail(parsed_editorial.get("mantra"))
+                merged_editorial = {
+                    **fallback["editorial"],
+                    "iam_lines": parsed_iam_lines,
+                    "letting_go": parsed_letting_go,
+                    "mantra": parsed_mantra,
+                }
                 return privacy.clean({
                     "user_name": user_name,
                     "character_name": fallback["character_name"],
-                    "editorial": fallback["editorial"],
+                    "editorial": merged_editorial,
                     "evidence": fallback["evidence"],
                     "generation_mode": "model",
                     "generation_model": model,
                     "affirmation": affirmation,
                     "design_preferences": design,
-                    "movie_scene": stated_scene or _usable_board_detail(parsed.get("movie_scene"), 250) or fallback["movie_scene"],
-                    "grounding_story": stated_grounding or _short_text(
-                        parsed.get("grounding_story"), fallback["grounding_story"], GROUNDING_CARD_LIMIT,
+                    "movie_scene": stated_scene or _usable_board_detail(parsed.get("movie_scene")) or fallback["movie_scene"],
+                    "grounding_story": stated_grounding or _full_text(
+                        parsed.get("grounding_story"), fallback["grounding_story"],
                     ),
                     "reflection": {
-                        key: _short_text(reflection.get(key), default, 200)
+                        key: _full_text(reflection.get(key), default)
                         for key, default in fallback["reflection"].items()
                     },
-                    "facets": {
-                        key: default if key in skipped_facets or key == "unknowns_and_edges"
-                        else (_usable_board_detail(parsed["facets"].get(key), 145) or default)
-                        for key, default in fallback["facets"].items()
-                    },
+                    "dynamic_sections": dynamic_sections,
+                    # When the model produced usable dynamic_sections, facets is left empty so the
+                    # renderer doesn't double-render the same themes in both card styles.
+                    "facets": (
+                        dict.fromkeys(fallback["facets"], "") if dynamic_sections
+                        else {
+                            key: default if key in skipped_facets or key == "unknowns_and_edges"
+                            else (_usable_board_detail((parsed.get("facets") or {}).get(key)) or default)
+                            for key, default in fallback["facets"].items()
+                        }
+                    ),
                 })
     except Exception as exc:
         logger.warning("Could not initialize board synthesis (%s)", type(exc).__name__)
 
     return fallback
+
+
+CENTER_X = 1740
+CENTER_Y = 2400
+AFFIRMATION_FOCAL_COLOR = "yellow"
+CARD_TEXT_BUDGET = 150  # ~18-25 words / 2 lines, so copy stays short and sits clear of the card's illustration
+AFFIRMATION_TEXT_BUDGET = 150  # the center focal note stays a short, punchy declaration
+
+
+def _cap_lines(text: str, max_chars: int = CARD_TEXT_BUDGET) -> str:
+    """Keep card content short and punchy (~18-25 words / 2 lines by default). Trims at the last
+    full sentence within budget instead of cutting mid-word or mid-sentence, so what remains still
+    reads as a complete thought."""
+    text = _normalize_text(text)
+    if len(text) <= max_chars:
+        return text
+    truncated = text[:max_chars]
+    boundary = max(truncated.rfind(". "), truncated.rfind("! "), truncated.rfind("? "))
+    if boundary > max_chars * 0.4:
+        return truncated[:boundary + 1].strip()
+    return truncated.rsplit(" ", 1)[0].strip()
+
+
+def _ring_positions(count: int, radius_x: float, radius_y: float, *, gap_degrees: float = 40) -> List[tuple]:
+    """Evenly spaced points on a centered ellipse, leaving a top gap (reserved for the header) so the
+    arrangement stays mirror-symmetric left/right around the central focal note."""
+    if count <= 0:
+        return []
+    usable_span = 360 - gap_degrees
+    start_angle = -90 + gap_degrees / 2
+    points = []
+    for index in range(count):
+        angle = math.radians(start_angle + usable_span * (index + 0.5) / count)
+        points.append((CENTER_X + radius_x * math.cos(angle), CENTER_Y + radius_y * math.sin(angle)))
+    return points
 
 
 def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, Any]]:
@@ -480,66 +638,141 @@ def _board_items(board_data: Dict[str, Any], frame_id: str) -> List[Dict[str, An
     palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
     items = []
 
-    for content, x, width, font_size in (
-        ((board_data["character_name"] if editorial.get("identity_confirmed") else f"{name}’s 2027 Vision Board"), 960, 1740, "125"),
-        (_short_text(board_data.get("affirmation"), DEFAULT_AFFIRMATION, 65), 2670, 1430, "78"),
-    ):
-        items.append({
-            "type": "text",
-            "data": {"content": f"<p>{escape(content)}</p>"},
-            "style": {"fontFamily": "caveat", "fontSize": font_size, "color": palette.ink, "textAlign": "center"},
-            "geometry": {"width": width},
-            "position": {"x": x, "y": 160},
-            "parent": {"id": frame_id},
-        })
+    title_text = board_data["character_name"] if editorial.get("identity_confirmed") else f"{name}’s 2027 Vision Board"
+    items.append({
+        "type": "text",
+        "data": {"content": f"<p>{escape(title_text)}</p>"},
+        "style": {"fontFamily": "caveat", "fontSize": "140", "color": palette.ink, "textAlign": "center"},
+        "geometry": {"width": 2400},
+        "position": {"x": CENTER_X, "y": 150},
+        "parent": {"id": frame_id},
+    })
 
-    character = _short_text(board_data.get("character_name"), "", 70)
+    character = _cap_lines(board_data.get("character_name"))
     if character:
         items.append({
             "type": "text",
             "data": {"content": f"<p><strong>{'Future Self' if editorial.get('identity_confirmed') else 'Suggested Future Self'}</strong></p><p>{escape(character)}</p>"},
-            "style": {"fontFamily": "caveat", "fontSize": "62", "color": palette.ink, "textAlign": "center"},
-            "geometry": {"width": 1000},
-            "position": {"x": 1740, "y": 1160},
+            "style": {"fontFamily": "caveat", "fontSize": "70", "color": palette.ink, "textAlign": "center"},
+            "geometry": {"width": 1500},
+            "position": {"x": CENTER_X, "y": 530},
             "parent": {"id": frame_id},
         })
 
-    goals = [
-        (title, detail, width)
-        for title, text, width, limit in (
-            ("My 2027 Goals", facets.get("meaning_and_horizon"), 500, 145),
-            ("Gratitude and People", facets.get("people_and_authority"), 500, 145),
-            ("My Daily Ritual", editorial.get("ritual"), 500, 145),
-            ("The Gift of 2026", editorial.get("gift"), 500, 145),
-            ("Creative Rhythm", facets.get("time_and_energy"), 500, 145),
-            ("Mindset", facets.get("thinking_habits"), 500, 145),
-            ("Friction & Reality", facets.get("friction_and_reality"), 500, 145),
-            ("My 2026 Courage", board_data.get("grounding_story"), 540, GROUNDING_CARD_LIMIT),
-            ("My First Step", facets.get("unknowns_and_edges"), 500, 145),
-        )
-        if (detail := _usable_board_detail(text, limit))
-    ]
-    notes = []
-    for offset in range(0, len(goals), 6):
-        row = goals[offset:offset + 6]
-        spacing = 550
-        start = 1740 - spacing * (len(row) - 1) / 2
-        notes.extend((title, detail, start + index * spacing, 1510 + (offset // 6) * 535, min(width, spacing - 12))
-                     for index, (title, detail, width) in enumerate(row))
-    scene = _usable_board_detail(board_data.get("movie_scene"), 250)
-    if scene:
-        notes.insert(0, ("My Vision", scene, 1770, 690, 640))
-    for index, (title, detail, x, y, width) in enumerate(notes):
-        content = escape(detail)
+    # Central focal note: the user's affirmation, large and unmissable in the middle of the board.
+    affirmation = _cap_lines(board_data.get("affirmation") or DEFAULT_AFFIRMATION, AFFIRMATION_TEXT_BUDGET)
+    items.append({
+        "type": "sticky_note",
+        "data": {"content": f"<p><strong>My 2027 Affirmation</strong></p><p>{escape(affirmation)}</p>", "shape": "square"},
+        "style": {"fillColor": AFFIRMATION_FOCAL_COLOR, "textAlign": "center"},
+        "geometry": {"width": 900},
+        "position": {"x": CENTER_X, "y": CENTER_Y},
+        "parent": {"id": frame_id},
+    })
+
+    goals = _goal_cards(board_data)
+    # Fixed widths (no per-card scaling) at the full safe ring radius every time — cards are capped
+    # to ~6-7 lines (_cap_lines), so there's no unbounded-content case to budget extra room for, and
+    # using the full radius consistently gives every card maximum breathing room from its neighbors.
+    positions = _ring_positions(len(goals), radius_x=1350, radius_y=1400)
+    for (title, detail, width, fill_color), (x, y) in zip(goals, positions):
         items.append({
             "type": "sticky_note",
-            "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{content}</p>", "shape": "square"},
-            "style": {"fillColor": palette.note_colors[index % len(palette.note_colors)], "textAlign": "center"},
+            "data": {"content": f"<p><strong>{escape(title)}</strong></p><p>{escape(detail)}</p>", "shape": "square"},
+            "style": {"fillColor": fill_color, "textAlign": "center"},
             "geometry": {"width": width},
             "position": {"x": x, "y": y},
             "parent": {"id": frame_id},
         })
     return items
+
+
+def _closing_cta_card() -> tuple:
+    """Trailing soft call-to-action card appended last on every board, inviting a paid 1:1
+    follow-up without ever using the words "paid" or "entry" on the card itself."""
+    return (
+        "Go Deeper",
+        "Your board is the start. A short 1:1 check-in with Hero can help turn this into a plan "
+        "— look out for an invite.",
+        560,
+    )
+
+
+def _dynamic_goal_cards(board_data: Dict[str, Any], palette) -> List[tuple]:
+    """Conversation-specific heading/content cards, used instead of the fixed facet cards whenever
+    the synthesis step produced dynamic_sections. Width scales up for longer headings or content so
+    long, free-form headings don't overflow a card sized for the old short, fixed facet labels."""
+    scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
+    goals = [("My Vision", scene, 700)] if scene else []
+    for section in board_data.get("dynamic_sections") or []:
+        heading = _short_text(section.get("heading"), "", 80)
+        detail = _cap_lines(_usable_board_detail(section.get("content")))
+        if not heading or not detail:
+            continue
+        width = 700 if len(heading) > 28 or len(detail) > 180 else 560
+        goals.append((heading, detail, width))
+    goals.append(_closing_cta_card())
+    return [
+        (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
+        for index, (title, detail, width) in enumerate(goals)
+    ]
+
+
+def _goal_cards(board_data: Dict[str, Any]) -> List[tuple]:
+    """Supported goal/reflection cards with their fill colors and content-aware widths, in display
+    order. Content is capped to about 6-7 lines per card so the fixed-radius layout below stays
+    overlap-free without needing to know Miro's actual rendered height in advance. A trailing soft
+    call-to-action card is always appended last, from both the dynamic and fixed-facet branches."""
+    facets = board_data.get("facets") or {}
+    editorial = board_data.get("editorial") or {}
+    palette = board_palette(_art_context(board_data), (board_data.get("design_preferences") or {}).get("palette", ""))
+    if board_data.get("dynamic_sections"):
+        return _dynamic_goal_cards(board_data, palette)
+    goals = [
+        (title, detail, width)
+        for title, text, width in (
+            ("My 2027 Goals", facets.get("meaning_and_horizon"), 560),
+            ("Gratitude and People", facets.get("people_and_authority"), 560),
+            ("My Daily Ritual", editorial.get("ritual"), 560),
+            ("The Gift of 2026", editorial.get("gift"), 560),
+            ("Creative Rhythm", facets.get("time_and_energy"), 560),
+            ("Mindset", facets.get("thinking_habits"), 560),
+            ("Friction & Reality", facets.get("friction_and_reality"), 560),
+            ("My 2026 Courage", board_data.get("grounding_story"), 600),
+            ("My First Step", facets.get("unknowns_and_edges"), 560),
+        )
+        if (detail := _cap_lines(_usable_board_detail(text)))
+    ]
+    scene = _cap_lines(_usable_board_detail(board_data.get("movie_scene")))
+    if scene:
+        goals.insert(0, ("My Vision", scene, 700))
+    goals.append(_closing_cta_card())
+    return [
+        (title, detail, width, palette.note_colors[index % len(palette.note_colors)])
+        for index, (title, detail, width) in enumerate(goals)
+    ]
+
+
+def _poster_payload(board_data: Dict[str, Any]) -> tuple[str, str, str, List[tuple], str, str, str, List[str], List[str], str]:
+    """Plain, already-sanitized strings for board_poster's pure rendering layer — reuses the exact
+    same card selection (_goal_cards) as the sticky-note fallback, so both layouts always agree on
+    which cards appear; only presentation differs."""
+    name = _short_text(board_data.get("user_name"), "Your", 30)
+    editorial = board_data.get("editorial") or {}
+    title_text = f"{name}’s Manifest 2027"
+    character_text = _cap_lines(board_data.get("character_name")) if editorial.get("identity_confirmed") else ""
+    affirmation_text = _cap_lines(board_data.get("affirmation") or DEFAULT_AFFIRMATION, AFFIRMATION_TEXT_BUDGET)
+    cards = [(card_title, detail) for card_title, detail, _, _ in _goal_cards(board_data)]
+    ritual_text = _cap_lines(editorial.get("ritual"))
+    gift_text = _cap_lines(editorial.get("gift"))
+    grounding_text = _cap_lines(board_data.get("grounding_story"))
+    iam_lines = [_cap_lines(line, 90) for line in (editorial.get("iam_lines") or []) if _usable_board_detail(line)][:6]
+    letting_go = [_short_text(item, "", 24) for item in (editorial.get("letting_go") or []) if _usable_board_detail(item)][:5]
+    mantra_text = _cap_lines(editorial.get("mantra"), 48)
+    return (
+        title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
+        iam_lines, letting_go, mantra_text,
+    )
 
 
 def _generate_image(api_key: str, prompt: str, aspect_ratio: str) -> tuple[bytes, str]:
@@ -610,17 +843,27 @@ def generate_board_photos(board_data: Dict[str, Any], api_key: str) -> tuple[dic
         + (f"The avatar specifically wears a {outfit}. " if outfit else "") + context
     )
 
+    api_keys = [key for key in dict.fromkeys(
+        (api_key, os.getenv("GEMINI_API_KEY_SECONDARY", "").strip())
+    ) if key]
+
     images = {}
     generation_errors = {}
     def gemini(prompt: str, ratio: str) -> tuple[bytes, str]:
-        return _generate_image(api_key, prompt, ratio)
+        last_exc = None
+        for key in api_keys:
+            try:
+                return _generate_image(key, prompt, ratio)
+            except Exception as exc:
+                last_exc = exc
+        raise last_exc
 
-    image_provider = gemini if api_key else None
+    image_provider = gemini if api_keys else None
     with ThreadPoolExecutor(max_workers=2) as executor:
         pending = {
             "scene": executor.submit(generate_asset, scene_prompt, "3:2", image_provider),
             "avatar": executor.submit(generate_asset, avatar_prompt, "1:1", image_provider),
-        } if api_key or os.getenv("OPENAI_API_KEY") else {}
+        } if api_keys or os.getenv("OPENAI_API_KEY") else {}
         for kind, future in pending.items():
             try:
                 images[kind] = future.result()
@@ -681,6 +924,52 @@ def _add_board_images(
     return tuple(added), tuple(errors), illustrated
 
 
+POSTER_IMAGE_WIDTH = 3200  # target render width on the board; frame height is derived to match exactly
+
+
+def _render_poster(board_data: Dict[str, Any]) -> Optional[tuple[bytes, int, int]]:
+    """Render board_data into one high-res PNG (Option B). Returns (png_bytes, width, height) at the
+    board's target resolution, or None on any rendering failure so the caller can fall back to the
+    original sticky-note layout — the board must never end up with neither."""
+    (title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
+     iam_lines, letting_go, mantra_text) = _poster_payload(board_data)
+    try:
+        poster_png = board_poster.render_board_poster(
+            title_text=title_text, character_text=character_text, affirmation_text=affirmation_text, cards=cards,
+            ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
+            iam_lines=iam_lines, letting_go=letting_go, mantra_text=mantra_text,
+        )
+    except Exception as exc:
+        logger.warning("Poster rendering failed (%s); falling back to sticky-note layout", type(exc).__name__)
+        return None
+    with Image.open(BytesIO(poster_png)) as probe:
+        actual_width, actual_height = probe.size
+    return poster_png, POSTER_IMAGE_WIDTH, round(POSTER_IMAGE_WIDTH * actual_height / actual_width)
+
+
+def _upload_poster(
+    session: requests.Session, board_path: str, frame_id: str, poster_png: bytes, width: int, height: int,
+) -> bool:
+    """Upload the poster so it exactly fills a frame already sized to (width, height) — same aspect
+    ratio in both, so there's no letterboxing or wasted frame margin. Returns False on upload failure
+    so the caller can fall back to the original sticky-note layout."""
+    metadata = {
+        "data": {"title": "2027 Vision Board", "altText": "The full manifestation board poster"},
+        "position": {"x": width / 2, "y": height / 2},
+        "geometry": {"width": width},
+        "parent": {"id": frame_id},
+    }
+    try:
+        _miro_post(session, f"{board_path}/images", files={
+            "data": (None, json.dumps(metadata), "application/json"),
+            "resource": ("board_poster.png", poster_png, "image/png"),
+        })
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("Poster upload failed (%s); falling back to sticky-note layout", type(exc).__name__)
+        return False
+    return True
+
+
 def create_miro_board(
     miro_token: str, board_data: Dict[str, Any], api_key: str = "", *, illustration_fallback: bool = False
 ) -> BoardPublication:
@@ -708,20 +997,49 @@ def create_miro_board(
 
         try:
             require_private()
-            frame = _miro_post(session, f"{board_path}/frames", json={
-                "data": {"title": title, "format": "custom"},
-                "style": {"fillColor": palette.background},
-                "geometry": {"width": 3480, "height": 2430},
-                "position": {"x": 0, "y": 0},
-            })
-            frame_id = frame["id"]
-            for item in _board_items(board_data, frame_id):
-                endpoint = "texts" if item["type"] == "text" else "sticky_notes"
-                body = {key: value for key, value in item.items() if key != "type"}
-                _miro_post(session, f"{board_path}/{endpoint}", json=body)
-            images_added, image_errors, illustrated = _add_board_images(
-                session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
-            )
+            # Render the poster before the frame exists, so a successful render can size the frame to
+            # its exact aspect ratio instead of always creating the tall sticky-note-layout frame first.
+            poster = _render_poster(board_data)
+            if poster is not None:
+                poster_png, frame_width, frame_height = poster
+                frame = _miro_post(session, f"{board_path}/frames", json={
+                    "data": {"title": title, "format": "custom"},
+                    "style": {"fillColor": KRAFT_BACKGROUND},
+                    "geometry": {"width": frame_width, "height": frame_height},
+                    "position": {"x": 0, "y": 0},
+                })
+                frame_id = frame["id"]
+                # No header panel or illustration photos here — the poster already renders the title,
+                # affirmation, and every card, and the frame is sized to exactly match it, so there is
+                # no empty margin left to put anything else in.
+                if not _upload_poster(session, board_path, frame_id, poster_png, frame_width, frame_height):
+                    poster = None
+            if poster is None:
+                frame = _miro_post(session, f"{board_path}/frames", json={
+                    "data": {"title": title, "format": "custom"},
+                    "style": {"fillColor": KRAFT_BACKGROUND},
+                    "geometry": {"width": 3480, "height": 4300},
+                    "position": {"x": 0, "y": 0},
+                })
+                frame_id = frame["id"]
+                # Lighter kraft panel behind the title/affirmation header, same background family as the frame.
+                _miro_post(session, f"{board_path}/shapes", json={
+                    "data": {"shape": "rectangle"},
+                    "style": {"fillColor": KRAFT_PANEL, "borderOpacity": "0"},
+                    "geometry": {"width": 3200, "height": 300},
+                    "position": {"x": 1740, "y": 160},
+                    "parent": {"id": frame_id},
+                })
+                for item in _board_items(board_data, frame_id):
+                    endpoint = "texts" if item["type"] == "text" else "sticky_notes"
+                    body = {key: value for key, value in item.items() if key != "type"}
+                    _miro_post(session, f"{board_path}/{endpoint}", json=body)
+            if poster is not None:
+                images_added, image_errors, illustrated = (), (), ()
+            else:
+                images_added, image_errors, illustrated = _add_board_images(
+                    session, board_path, frame_id, board_data, api_key, illustration_fallback=illustration_fallback
+                )
             require_private()
         except (requests.RequestException, ValueError, KeyError):
             try:
