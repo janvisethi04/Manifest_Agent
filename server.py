@@ -643,9 +643,13 @@ async def _publish_board(
     board_data["recommendations"] = recommend(
         board_data.get("movie_scene") or (board_data.get("facets") or {}).get("meaning_and_horizon") or "",
         editorial.get("support_requests"),
+        limit=4,
         constraints=editorial.get("constraints"),
         excluded_topics=editorial.get("privacy_exclusions"),
     )
+    if not board_data["recommendations"]:
+        from recommendations import _context_fallback_recs
+        board_data["recommendations"] = _context_fallback_recs(board_data)
 
     miro_url = None
     miro_images_added = None
