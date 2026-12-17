@@ -174,3 +174,13 @@ dialog#boardModal img {
   display: block;
   margin: 0 auto;
 }
+
+/* Hide visible scrollbar while keeping scroll functional */
+html, body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
