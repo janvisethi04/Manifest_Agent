@@ -754,7 +754,7 @@ async def open_live_session(client: genai.Client, config: types.LiveConnectConfi
                     "gemini-4-live", "gemini-live-1",
                 } and config.speech_config:
                     english_speech = config.speech_config.model_copy(
-                        update={"language_code": "en-IN"}
+                        update={"language_code": "en-US"}
                     )
                     model_config = config.model_copy(update={"speech_config": english_speech})
                 ctx = active_client.aio.live.connect(model=model, config=model_config)
