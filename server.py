@@ -37,7 +37,7 @@ from memory import (
     save_session_and_summarize,
     save_voice_progress,
 )
-from miro_board import BOARD_TEXT_MODELS, MiroRequestError, create_miro_board, extract_manifestation_board, generate_board_photos
+from miro_board import BOARD_TEXT_MODELS, extract_manifestation_board, generate_board_photos
 from prompts import build_context_parts, build_system_instruction
 from conversation_context import (
     conversation_context, live_text_context, needs_spoken_context_refresh, PREMATURE_BOARD_READY,
@@ -61,7 +61,6 @@ if not os.getenv("GEMINI_API_KEY"):
         load_dotenv(fallback_env)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-MIRO_ACCESS_TOKEN = os.getenv("MIRO_ACCESS_TOKEN", "").strip()
 board_tasks: Dict[tuple[str, str], asyncio.Task] = {}
 DEFAULT_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live").strip()
 MIC_STREAM_END = object()
@@ -220,7 +219,6 @@ async def health():
         "status": "ok",
         "revision": revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None,
         "gemini_configured": bool(GEMINI_API_KEY),
-        "miro_configured": bool(MIRO_ACCESS_TOKEN),
         "default_model": DEFAULT_LIVE_MODEL,
         "board_text_models": BOARD_TEXT_MODELS,
         "private_board_jobs_enabled": board_jobs.enabled(),
@@ -462,42 +460,15 @@ async def process_board_job(job: dict):
         if not await asyncio.to_thread(context_is_current, job, revision):
             await asyncio.to_thread(board_jobs.withhold_stale_context, job)
             return
-        vps_url = (os.getenv("VPS_BOARD_WEBHOOK_URL") or "").strip()
-        vps_ok = False
-        if vps_url and board.get("generation_mode") != "privacy_hold":
-            try:
-                vps_headers = {"Content-Type": "application/json"}
-                vps_secret = (os.getenv("VPS_WEBHOOK_SECRET") or "").strip()
-                if vps_secret:
-                    vps_headers["X-Webhook-Secret"] = vps_secret
-                import requests
-                vps_resp = await asyncio.to_thread(
-                    requests.post, vps_url, json=board, headers=vps_headers, timeout=300,
-                )
-                vps_ok = vps_resp.ok
-                if vps_ok:
-                    board_url = (vps_resp.json() or {}).get("board_url")
-                    if board_url:
-                        board["board_url"] = board_url
-                else:
-                    logger.warning("VPS board webhook returned HTTP %s", vps_resp.status_code)
-            except Exception as vps_exc:
-                logger.warning("VPS board webhook failed: %s", type(vps_exc).__name__)
-        if not board.get("board_url") and MIRO_ACCESS_TOKEN and board.get("generation_mode") != "privacy_hold":
-            try:
-                miro_res = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board, GEMINI_API_KEY)
-                board["board_url"] = miro_res.url
-            except Exception as miro_exc:
-                logger.warning("Fallback Miro board creation failed: %s", type(miro_exc).__name__)
         await asyncio.to_thread(board_jobs.finish_board, job, {
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
         }, photos)
-        await report_board_to_dashboard(job["call_id"], profile.get("email"), board)
+        await report_board_to_dashboard(job["call_id"], profile.get("email"), board, job["profile_id"])
     except Exception as exc:
         logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
         await asyncio.to_thread(board_jobs.fail_job, job)
-        await report_board_to_dashboard(job["call_id"], None, {"status": "failed"})
+        await report_board_to_dashboard(job["call_id"], None, {"status": "failed"}, job["profile_id"])
 
 
 def _miro_board_id(url: str | None) -> str | None:
@@ -506,24 +477,38 @@ def _miro_board_id(url: str | None) -> str | None:
     return (urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]) or None
 
 
-async def report_board_to_dashboard(call_id: str, email: str | None, board: dict):
+def _issue_coach_link(profile_id: str | None) -> str | None:
+    """Mints a fresh /coach/{token} dashboard link for profile_id, so an admin can open that
+    user's Sanctuary Dashboard directly from the external admin dashboard without manual login."""
+    if not profile_id:
+        return None
+    coach_token = dashboard_auth.issue_dashboard_token(profile_id)
+    if not coach_token:
+        return None
+    return os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/coach/" + coach_token
+
+
+async def report_board_to_dashboard(call_id: str, email: str | None, board: dict, profile_id: str | None = None):
     """Tells the separate admin dashboard (manifest-agent-dashboard-zxiu.vercel.app) that a board
     reached a terminal state — previously never called, so that dashboard always showed every
-    session's board as permanently 'Pending' regardless of whether it actually finished."""
+    session's board as permanently 'Pending' regardless of whether it actually finished.
+    Also includes a fresh /coach/{token} link so the admin can open that user's Sanctuary
+    Dashboard in one click, without needing the user's email/manual login."""
     if not capture_enabled():
         return
     dashboard_email = email if valid_email(email) else None
+    coach_url = _issue_coach_link(profile_id)
     if board.get("status") == "failed" or (not board.get("board_url") and board.get("generation_mode") != "privacy_hold"):
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed")
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed", coachUrl=coach_url)
         return
     if board.get("generation_mode") == "privacy_hold":
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked")
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked", coachUrl=coach_url)
         return
     board_url = board.get("board_url")
     board_id = _miro_board_id(board_url)
     if board_url and board_id:
         await capture("speech-to-speech", call_id, "board", email=dashboard_email,
-                      boardId=board_id, url=board_url, status="public")
+                      boardId=board_id, url=board_url, status="public", coachUrl=coach_url)
 
 
 def process_board_delivery(job: dict):
@@ -583,7 +568,7 @@ def process_board_delivery(job: dict):
         board_jobs.fail_job(job, mail=True)
 
 
-async def generate_board(payload: BoardGeneratePayload, profile_id: str | None = None, *, allow_miro: bool = True,
+async def generate_board(payload: BoardGeneratePayload, profile_id: str | None = None, *, allow_miro: bool = False,
                          profile_snapshot: dict | None = None):
     user_id = profile_id or (payload.email or payload.user_name or "").strip().lower()
     if not user_id:
@@ -595,21 +580,17 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
         sessions = profile.get("sessions") or []
         transcript = sessions[-1].get("transcript", []) if sessions else []
     persist_profile = profile_snapshot is None
-    inputs = ["board-synthesis-v16", allow_miro, persist_profile, profile.get("user_name"), profile.get("questionnaire"), transcript]
+    inputs = ["board-synthesis-v16", persist_profile, profile.get("user_name"), profile.get("questionnaire"), transcript]
     fingerprint = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-    if (
-        profile.get("board_fingerprint") == fingerprint
-        and profile.get("board_data")
-        and (profile.get("miro_board_url") or not (allow_miro and MIRO_ACCESS_TOKEN))
-    ):
+    if profile.get("board_fingerprint") == fingerprint and profile.get("board_data"):
         result = {
             "status": "ok",
             "board_data": profile["board_data"],
-            "miro_board_url": profile.get("miro_board_url"),
-            "miro_images_added": profile.get("miro_images_added"),
-            "miro_image_errors": profile.get("miro_image_errors"),
-            "miro_illustrated_images": profile.get("miro_illustrated_images"),
-            "miro_configured": bool(MIRO_ACCESS_TOKEN),
+            "miro_board_url": None,
+            "miro_images_added": None,
+            "miro_image_errors": None,
+            "miro_illustrated_images": None,
+            "miro_configured": False,
             "miro_error": None,
         }
     else:
@@ -617,7 +598,7 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
         task = board_tasks.get(task_key)
         if task is None:
             task = asyncio.create_task(_publish_board(user_id, profile, transcript, fingerprint,
-                                                      allow_miro=allow_miro, persist_profile=persist_profile))
+                                                      persist_profile=persist_profile))
             board_tasks[task_key] = task
             task.add_done_callback(lambda _: board_tasks.pop(task_key, None))
         if isinstance(payload, dict) and payload.get("async_job"):
@@ -628,7 +609,7 @@ async def generate_board(payload: BoardGeneratePayload, profile_id: str | None =
 
 
 async def _publish_board(
-    user_id: str, profile: Dict[str, Any], transcript: List[Dict[str, str]], fingerprint: str, *, allow_miro: bool,
+    user_id: str, profile: Dict[str, Any], transcript: List[Dict[str, str]], fingerprint: str, *,
     persist_profile: bool
 ) -> Dict[str, Any]:
     board_data = await asyncio.to_thread(
@@ -651,37 +632,17 @@ async def _publish_board(
         from recommendations import _context_fallback_recs
         board_data["recommendations"] = _context_fallback_recs(board_data)
 
-    miro_url = None
-    miro_images_added = None
-    miro_image_errors = None
-    miro_illustrated_images = None
-    miro_error = None
-    if allow_miro and MIRO_ACCESS_TOKEN and board_data.get("generation_mode") != "privacy_hold":
-        try:
-            published = await asyncio.to_thread(create_miro_board, MIRO_ACCESS_TOKEN, board_data, GEMINI_API_KEY)
-            miro_url = published.url
-            miro_images_added = list(published.images_added)
-            miro_image_errors = list(published.image_errors)
-            miro_illustrated_images = list(published.illustrated_images)
-        except MiroRequestError as exc:
-            miro_error = str(exc)
-        except Exception as exc:
-            logger.warning("Miro board creation failed: %s", exc)
-            miro_error = "Could not publish the editable board to Miro."
-
     if persist_profile:
-        save_board_result(
-            user_id, board_data, miro_url, miro_images_added, fingerprint, miro_image_errors, miro_illustrated_images
-        )
+        save_board_result(user_id, board_data, None, None, fingerprint, None, None)
     return {
         "status": "ok",
         "board_data": board_data,
-        "miro_board_url": miro_url,
-        "miro_images_added": miro_images_added,
-        "miro_image_errors": miro_image_errors,
-        "miro_illustrated_images": miro_illustrated_images,
-        "miro_configured": bool(MIRO_ACCESS_TOKEN),
-        "miro_error": miro_error,
+        "miro_board_url": None,
+        "miro_images_added": None,
+        "miro_image_errors": None,
+        "miro_illustrated_images": None,
+        "miro_configured": False,
+        "miro_error": None,
     }
 
 
