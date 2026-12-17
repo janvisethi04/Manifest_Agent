@@ -14,7 +14,6 @@
       --amber: #e6a94b;
       --danger: #ff7b93;
       --shadow: 0 20px 54px rgba(2, 8, 15, 0.65);
-      --intention-art: url("/static/intention-glass.jpg");
     }
 
     @font-face {
@@ -47,48 +46,6 @@
         linear-gradient(160deg, #030811 0%, #071924 48%, #0a2530 78%, #050d17 100%);
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
-    }
-
-    /* Cosmic starfield & nebula shimmer */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: -2;
-      pointer-events: none;
-      background-image:
-        radial-gradient(1.4px 1.4px at 12% 18%, rgba(255, 240, 200, 0.85), transparent),
-        radial-gradient(1px 1px at 28% 42%, rgba(138, 226, 230, 0.7), transparent),
-        radial-gradient(1.6px 1.6px at 46% 14%, rgba(244, 213, 141, 0.9), transparent),
-        radial-gradient(1px 1px at 67% 31%, rgba(255, 255, 255, 0.75), transparent),
-        radial-gradient(1.5px 1.5px at 84% 22%, rgba(244, 213, 141, 0.85), transparent),
-        radial-gradient(1.2px 1.2px at 19% 74%, rgba(244, 213, 141, 0.7), transparent),
-        radial-gradient(1px 1px at 54% 66%, rgba(138, 226, 230, 0.65), transparent),
-        radial-gradient(1.6px 1.6px at 78% 79%, rgba(255, 232, 182, 0.8), transparent),
-        radial-gradient(1.1px 1.1px at 91% 54%, rgba(255, 255, 255, 0.65), transparent),
-        radial-gradient(1.2px 1.2px at 36% 88%, rgba(244, 213, 141, 0.75), transparent);
-      background-size: 420px 420px;
-      opacity: 0.82;
-      animation: star-drift 90s linear infinite;
-    }
-
-    body::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      pointer-events: none;
-      background:
-        radial-gradient(circle at 50% 42%, rgba(230, 169, 75, 0.08), transparent 52%),
-        var(--intention-art) center / cover no-repeat;
-      opacity: 0.14;
-      mix-blend-mode: screen;
-      mask-image: radial-gradient(ellipse at center, transparent 0 24%, #000 78%);
-    }
-
-    @keyframes star-drift {
-      from { background-position: 0 0; }
-      to { background-position: 420px 420px; }
     }
 
     @keyframes orbit-spin {
@@ -514,7 +471,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      body::before, .orb-glow, .orb-ring-outer, .orb-ring-inner { animation: none; }
+      .orb-glow, .orb-ring-outer, .orb-ring-inner { animation: none; }
       .orb, .orb-glow, .orb-ring-outer, .orb-ring-inner, .wave span { transition: none; }
     }
 
@@ -964,40 +921,44 @@
 
     .journal-cover-art {
       position: relative;
-      display: grid;
-      aspect-ratio: 0.84;
-      place-items: center;
-      border: 1px solid rgba(244, 213, 141, 0.36);
+      aspect-ratio: 4 / 5;
+      border: 1px solid var(--border-strong);
       border-radius: 14px;
       overflow: hidden;
-      background:
-        radial-gradient(circle at 50% 35%, rgba(244, 213, 141, 0.25), transparent 56%),
-        radial-gradient(circle at 50% 75%, rgba(87, 197, 208, 0.22), transparent 60%),
-        linear-gradient(155deg, #081e2c, #0c3544 60%, #05111a);
-      box-shadow: inset 0 0 24px rgba(244, 213, 141, 0.14);
+      background: #03151c;
+      box-shadow: 0 0 32px #e6a94b26;
     }
 
-    .journal-cover-art::before {
-      content: "☽  ✦  ☼";
+    .journal-cover-art::before,
+    .journal-cover-art::after {
+      content: "";
       position: absolute;
-      top: 12%;
-      color: rgba(244, 213, 141, 0.85);
-      font-size: 0.78rem;
-      letter-spacing: 0.28em;
+      inset: 0;
+      background: url("/static/solar-orb.webp") center / cover;
     }
 
     .journal-cover-art::after {
-      content: "";
-      width: 64%;
-      aspect-ratio: 1;
-      margin-top: 14px;
-      border-radius: 50%;
-      border: 1px solid rgba(244, 213, 141, 0.55);
-      background:
-        radial-gradient(circle at 38% 35%, rgba(255, 236, 184, 0.75), transparent 36%),
-        radial-gradient(circle at 60% 65%, rgba(230, 169, 75, 0.58), transparent 55%),
-        radial-gradient(circle at 50% 50%, #1c7a8c, #092c3a 70%);
-      box-shadow: 0 0 28px rgba(244, 213, 141, 0.35), 0 12px 24px -8px rgba(87, 197, 208, 0.55);
+      transform-origin: 50% 32%;
+      mask-image: radial-gradient(circle at 50% 32%, black 0 20%, transparent 27%);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .journal-cover-art::before { animation: solar-glow 4s ease-in-out infinite alternate; }
+      .journal-cover-art::after { animation: solar-turn 36s linear infinite; }
+      .cosmic-backdrop::before { animation: sky-drift 18s ease-in-out infinite alternate; }
+    }
+
+    @keyframes solar-glow {
+      to { filter: brightness(1.3); }
+    }
+
+    @keyframes solar-turn {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes sky-drift {
+      from { transform: translate(-1%, -1%); }
+      to { transform: translate(1%, 1%) scale(1.055); }
     }
 
     @media (max-width: 450px) {
@@ -1698,8 +1659,8 @@
     }
 
     @keyframes float-symbol {
-      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0.28; }
-      50% { transform: translate3d(8px, -16px, 0) rotate(6deg); opacity: 0.52; }
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0.46; }
+      50% { transform: translate3d(8px, -16px, 0) rotate(9deg); opacity: 0.88; }
     }
 
     @keyframes float-quote {
@@ -1720,11 +1681,30 @@
       overflow: hidden;
     }
 
+    .cosmic-backdrop::before {
+      content: "";
+      position: absolute;
+      inset: -2%;
+      background: #020c12 url("/static/nebula.webp") center / 100% 100% no-repeat;
+    }
+
+    @media (orientation: portrait) {
+      .cosmic-backdrop::before {
+        inset: auto;
+        rotate: 90deg;
+        width: 108dvh;
+        height: 108vw;
+        top: 50%;
+        left: 50%;
+        translate: -50% -50%;
+      }
+    }
+
     .bg-nebula-teal {
       position: absolute;
       inset: -18%;
       background:
-        radial-gradient(ellipse 52% 38% at 18% 24%, rgba(28, 136, 152, 0.34), transparent 65%),
+        radial-gradient(ellipse 52% 38% at 18% 24%, rgba(28, 136, 152, 0.19), transparent 65%),
         radial-gradient(ellipse 46% 42% at 82% 72%, rgba(20, 108, 126, 0.3), transparent 65%),
         radial-gradient(ellipse 58% 36% at 50% 45%, rgba(230, 169, 75, 0.14), transparent 68%);
       animation: nebula-flow 28s ease-in-out infinite;
@@ -1735,7 +1715,7 @@
       inset: -15%;
       background:
         radial-gradient(circle at 76% 22%, rgba(244, 213, 141, 0.18), transparent 44%),
-        radial-gradient(circle at 24% 78%, rgba(230, 169, 75, 0.16), transparent 46%);
+        radial-gradient(circle at 24% 78%, rgba(230, 169, 75, 0.08), transparent 46%);
       animation: nebula-flow 36s ease-in-out infinite reverse;
     }
 
@@ -1777,8 +1757,9 @@
       left: -4%;
       right: -4%;
       bottom: -8px;
-      height: 220px;
-      opacity: 0.72;
+      height: 15vh;
+      width: 108%;
+      opacity: 0.42;
       animation: wave-undulate 16s ease-in-out infinite;
     }
 
@@ -1803,6 +1784,7 @@
 
     /* Images 3-7: Floating Whispered Affirmations & Quotes in Background */
     .bg-quote {
+      max-width: 22vw;
       position: absolute;
       color: rgba(249, 228, 173, 0.74);
       font: italic 400 clamp(0.86rem, 1.35vw, 1.08rem)/1.3 "Instrument Serif", Georgia, serif;
@@ -1822,9 +1804,11 @@
       margin-bottom: 2px;
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 1150px), (max-height: 820px) {
       .bg-quote { display: none; }
-      .bg-symbol { opacity: 0.22; }
+      .bg-symbol { width: 34px; height: 34px; }
+      .bg-symbol:nth-of-type(2), .bg-symbol:nth-of-type(3) { top: 6% !important; }
+      .bg-symbol:nth-of-type(6), .bg-symbol:nth-of-type(7) { bottom: 5% !important; }
     }
 
     @media (prefers-reduced-motion: reduce) {

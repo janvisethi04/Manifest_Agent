@@ -377,7 +377,7 @@ function CosmicGlitterCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -391,14 +391,12 @@ function CosmicGlitterCanvas() {
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-    resize();
-    window.addEventListener("resize", resize);
 
     // Golden & aqua glitter motes
-    const motes = Array.from({ length: 170 }, (_, i) => ({
+    const motes = Array.from({ length: Math.min(1050, Math.ceil(window.innerWidth * window.innerHeight / 1150)) }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
-      r: 0.7 + Math.random() * 1.9,
+      r: 0.35 + Math.random() ** 3 * 1.35,
       vx: (Math.random() - 0.5) * 0.00018,
       vy: -(0.00012 + Math.random() * 0.00028),
       phase: Math.random() * Math.PI * 2,
@@ -407,10 +405,10 @@ function CosmicGlitterCanvas() {
     }));
 
     // Crisp 4-point & 8-point starbursts (Image 2)
-    const stars = Array.from({ length: 28 }, (_, i) => ({
+    const stars = Array.from({ length: Math.min(44, Math.ceil(window.innerWidth * window.innerHeight / 22000)) }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
-      size: 6 + Math.random() * 13,
+      size: 4 + Math.random() ** 2 * 12,
       vx: (Math.random() - 0.5) * 0.00009,
       vy: -(0.00006 + Math.random() * 0.00015),
       phase: Math.random() * Math.PI * 2,
@@ -419,12 +417,12 @@ function CosmicGlitterCanvas() {
     }));
 
     // Radial golden light-burst rays (Image 3)
-    const rays = Array.from({ length: 96 }, (_, i) => ({
-      angle: (i / 96) * Math.PI * 2 + (Math.random() - 0.5) * 0.03,
-      inner: 0.16 + Math.random() * 0.05,
-      outer: 0.34 + Math.random() * 0.28,
+    const rays = Array.from({ length: 240 }, (_, i) => ({
+      angle: (i / 240) * Math.PI * 2 + (Math.random() - 0.5) * 0.03,
+      inner: 0.21 + Math.random() * 0.015,
+      outer: 0.32 + Math.random() * 0.15,
       phase: Math.random() * Math.PI * 2,
-      width: 0.5 + Math.random() * 0.9,
+      width: 0.35 + Math.random() * 0.6,
     }));
 
     const drawStar = (x: number, y: number, size: number, alpha: number, eightPoint: boolean) => {
@@ -433,7 +431,7 @@ function CosmicGlitterCanvas() {
       ctx.globalAlpha = alpha;
       const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.2);
       grad.addColorStop(0, "rgba(255, 245, 212, 0.95)");
-      grad.addColorStop(0.35, "rgba(244, 213, 141, 0.55)");
+      grad.addColorStop(0.35, "rgba(244, 195, 95, 0.27)");
       grad.addColorStop(1, "rgba(244, 213, 141, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -448,9 +446,9 @@ function CosmicGlitterCanvas() {
         const len = s % 2 === 0 ? size : size * 0.62;
         ctx.beginPath();
         ctx.moveTo(0, -len);
-        ctx.quadraticCurveTo(0.8, -0.8, len * 0.14, 0);
+        ctx.quadraticCurveTo(0.8, -0.8, len * 0.18, 0);
         ctx.quadraticCurveTo(0.8, 0.8, 0, len);
-        ctx.quadraticCurveTo(-0.8, 0.8, -len * 0.14, 0);
+        ctx.quadraticCurveTo(-0.8, 0.8, -len * 0.18, 0);
         ctx.quadraticCurveTo(-0.8, -0.8, 0, -len);
         ctx.fill();
         ctx.restore();
@@ -459,7 +457,8 @@ function CosmicGlitterCanvas() {
     };
 
     const render = (now: number) => {
-      const t = now * 0.001;
+      const reduced = motion.matches;
+      const t = reduced ? 0 : now * 0.001;
       ctx.clearRect(0, 0, width, height);
 
       // 1. Swirling golden energy wisps (Image 4)
@@ -481,11 +480,11 @@ function CosmicGlitterCanvas() {
       const cx = width * 0.5;
       const cy = height * 0.5;
       const maxDim = Math.max(width, height);
-      const rot = reduced ? 0 : t * 0.028;
+      const rot = reduced ? 0 : t * 0.015;
       ctx.save();
       for (const ray of rays) {
         const a = ray.angle + rot;
-        const pulse = 0.72 + 0.28 * Math.sin(t * 1.4 + ray.phase);
+        const pulse = 0.95 + 0.05 * Math.sin(t * 0.9 + ray.phase);
         const r1 = maxDim * ray.inner;
         const r2 = maxDim * ray.outer * pulse;
         const x1 = cx + Math.cos(a) * r1;
@@ -538,10 +537,18 @@ function CosmicGlitterCanvas() {
       if (!reduced) raf = requestAnimationFrame(render);
     };
 
-    raf = requestAnimationFrame(render);
+    const refresh = () => {
+      cancelAnimationFrame(raf);
+      resize();
+      raf = requestAnimationFrame(render);
+    };
+    window.addEventListener("resize", refresh);
+    motion.addEventListener("change", refresh);
+    refresh();
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", refresh);
+      motion.removeEventListener("change", refresh);
     };
   }, []);
 
