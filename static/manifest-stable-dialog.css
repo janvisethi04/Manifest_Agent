@@ -1,0 +1,183 @@
+#onboardingModal.modal-card,
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) {
+  box-sizing: border-box;
+  width: min(628px, calc(100% - 28px));
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+/* Style the existing recording control inside the questionnaire answer box. */
+#stepQuestions #noteRecorder {
+  --answer-mic-size: 54px;
+  --answer-mic-inset: 10px;
+  position: relative;
+}
+
+#stepQuestions .typed-note label {
+  line-height: 1.5;
+}
+
+#stepQuestions #typedReply {
+  min-height: calc(var(--answer-mic-size) + 2 * var(--answer-mic-inset));
+  padding-inline-end: calc(var(--answer-mic-size) + 2 * var(--answer-mic-inset) + 4px);
+}
+
+#stepQuestions #recordNoteBtn {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(1.32rem + 6px + var(--answer-mic-inset));
+  inset-inline-end: var(--answer-mic-inset);
+  display: grid;
+  place-items: center;
+  inline-size: var(--answer-mic-size);
+  block-size: var(--answer-mic-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #74bac781;
+  border-radius: 50%;
+  background: #16414a;
+  color: #aef4eb;
+  font-size: 0;
+  box-shadow: inset 0 1px 0 #b3f4ee1a;
+}
+
+#stepQuestions #recordNoteBtn::before {
+  content: "";
+  inline-size: 24px;
+  block-size: 24px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='9' y='2' width='6' height='12' rx='3'/%3E%3Cpath d='M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#stepQuestions #recordNoteBtn:hover:not(:disabled) {
+  background: #235664;
+  transform: none;
+}
+
+#stepQuestions #noteRecorder:has(#typedReply:disabled) #recordNoteBtn:not(:disabled) {
+  background: #4d2434;
+  border-color: #f397a9;
+  color: #ffd3dc;
+}
+
+#stepQuestions #noteRecorder:has(#typedReply:disabled) #recordNoteBtn:not(:disabled)::before {
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 3px;
+  mask: none;
+}
+
+@media (max-width: 600px) {
+  #stepQuestions #noteRecorder {
+    --answer-mic-size: 46px;
+    --answer-mic-inset: 8px;
+  }
+}
+
+/* Align the questionnaire artwork with the dialog frame. */
+#onboardingModal.modal-card:has(#journalCalendar:not([hidden])):has(#stepQuestions:not([hidden])) {
+  scrollbar-gutter: auto;
+  scrollbar-width: thin;
+}
+
+/* Share a grid cell so the mic inset follows the actual answer field. */
+#stepQuestions #noteRecorder:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0;
+  row-gap: 6px;
+}
+#stepQuestions #noteRecorder .typed-note { display: contents; }
+#stepQuestions .typed-note label {
+  grid-area: 1 / 1;
+  margin: 0;
+  text-align: start;
+}
+#stepQuestions #typedReply {
+  grid-area: 2 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+}
+#stepQuestions #recordNoteBtn {
+  grid-area: 2 / 1;
+  position: relative;
+  inset: auto;
+  align-self: start;
+  justify-self: end;
+  margin: var(--answer-mic-inset) var(--answer-mic-inset) 0 0;
+}
+#stepQuestions #recordNoteBtn::before {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+#stepQuestions #recordStatus:empty { margin: 0; min-height: 0; }
+
+/* Keep just the answer card visible on the Roar screen. */
+#onboardingModal.modal-card:has(#roarStage:not([hidden])),
+#onboardingModal #roarStage:not([hidden]) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#onboardingModal.modal-card:has(#roarStage:not([hidden])) {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+#onboardingModal:has(#roarStage:not([hidden]))::-webkit-scrollbar { display: none; }
+#onboardingModal #roarStage:not([hidden]) {
+  padding: 8px 0;
+  min-height: 0;
+}
+#onboardingModal #roarStage::before { content: none; }
+
+/* Compact speaker controls in the bottom right of the viewport. */
+#onboardingModal.modal-card:has(.ambience-toggle) > .ambience-row,
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) > .ambience-row,
+#heroExperience > .ambience-row {
+  position: fixed !important;
+  inset: auto max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto !important;
+  margin: 0;
+  z-index: 5;
+}
+
+.ambience-row .ambience-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 50%;
+}
+.ambience-toggle [data-ambience-label] { display: none; }
+.ambience-row .ambience-toggle svg { width: 20px; height: 20px; }
+
+/* Frost the frame on its own layer so the fixed speaker uses the viewport. */
+#onboardingModal.modal-card:has(.ambience-toggle),
+#onboardingModal.modal-card:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#onboardingModal.modal-card:not(:has(#roarStage:not([hidden])))::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(19px) saturate(135%);
+  backdrop-filter: blur(19px) saturate(135%);
+}
+@media (max-width: 600px) {
+  #onboardingModal.modal-card:not(:has(#roarStage:not([hidden])))::after {
+    -webkit-backdrop-filter: blur(13px) saturate(128%);
+    backdrop-filter: blur(13px) saturate(128%);
+  }
+}

@@ -1,0 +1,92 @@
+:root {
+  --glass-rim: #f3dbac73;
+  --glass-frost: radial-gradient(ellipse at 10% 0%, #83d3d42b, transparent 57%),
+    radial-gradient(ellipse at 95% 0%, #f4cd7c20, transparent 48%),
+    linear-gradient(150deg, #113344bd, #071a26d6 64%, #11313cba);
+  --glass-depth: inset 0 1px 0 #fff0cd38, inset 0 -1px 0 #78cfd226,
+    0 22px 56px #02091094;
+}
+
+#onboardingModal,
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])),
+#heroExperience :is(.voice-panel, .chat-panel) {
+  background: var(--glass-frost);
+  border-color: var(--glass-rim);
+  box-shadow: var(--glass-depth);
+  -webkit-backdrop-filter: blur(19px) saturate(135%);
+  backdrop-filter: blur(19px) saturate(135%);
+}
+
+#onboardingModal::backdrop,
+#onboardingModal:has(#stepEmail:not([hidden]))::backdrop {
+  background: #03121b39;
+}
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepQuestions:not([hidden]))
+  :is(.journal-calendar, .journal-stack, .journal-sheet):not(.journal-page-copy) {
+  background: transparent;
+}
+
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) .lotus-sky {
+  background: url("/static/manifest-lake-art.webp") center / cover no-repeat;
+  mask-image: linear-gradient(#000 68%, transparent 100%);
+}
+
+#onboardingModal :is(.roar-stage, .roar-content) {
+  background: radial-gradient(ellipse at 45% 0%, #81c0bd29, transparent 68%),
+    linear-gradient(150deg, #184352a8, #071b28cc 82%);
+  border-color: #eddbb656;
+  box-shadow: inset 0 1px 0 #f7e8ce26, 0 10px 30px #00101a66;
+}
+#onboardingModal .roar-content {
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  backdrop-filter: blur(12px) saturate(130%);
+}
+
+#heroExperience .chat-panel {
+  --glass-frost: radial-gradient(ellipse at 100% 0%, #ffd68a1d, transparent 54%),
+    linear-gradient(150deg, #102b3ad1, #061821dc 78%);
+}
+#heroExperience .chat-header { border-color: #c2e4df3d; }
+#heroExperience .empty-parchment {
+  background: radial-gradient(ellipse at 45% 0%, #e6ce8c16, transparent 68%),
+    #1230448c;
+  box-shadow: inset 0 1px 0 #f6edd525, 0 12px 30px #0410175e;
+}
+#heroExperience .msg.hero {
+  background: linear-gradient(145deg, #285263b0, #0c2635dc);
+  box-shadow: inset 0 1px 0 #bdeee927;
+}
+
+#onboardingModal :is(#stepEmail .field-input, #stepQuestions #typedReply),
+#heroExperience #textInput {
+  background: #061923c9;
+  border-color: #a7d4d54f;
+  box-shadow: inset 0 1px 5px #00101787;
+}
+#onboardingModal :is(#stepEmail .field-input, #stepQuestions #typedReply)::placeholder,
+#heroExperience #textInput::placeholder {
+  color: #b8d2da;
+}
+
+@media (max-width: 600px) {
+  #onboardingModal,
+  #onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])),
+  #heroExperience :is(.voice-panel, .chat-panel) {
+    -webkit-backdrop-filter: blur(13px) saturate(128%);
+    backdrop-filter: blur(13px) saturate(128%);
+  }
+}
+
+@media (prefers-contrast: more) {
+  #onboardingModal,
+  #onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])),
+  #heroExperience :is(.voice-panel, .chat-panel) {
+    background: #09212e;
+    border-color: #f3dbac;
+  }
+  #onboardingModal :is(#stepEmail .field-input, #stepQuestions #typedReply),
+  #heroExperience #textInput {
+    background: #04131d;
+    border-color: #b8d2da;
+  }
+}

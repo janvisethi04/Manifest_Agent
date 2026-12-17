@@ -1,0 +1,155 @@
+.cosmic-backdrop::before {
+  inset: -3%;
+  background: #031017 url("/static/manifest-nebula-art.webp") center / cover no-repeat;
+}
+
+.cosmic-backdrop .sunlight { opacity: .84; }
+.cosmic-backdrop .sunlight::before,
+.cosmic-backdrop .sunlight::after {
+  background: url("/static/manifest-sunlight-art.webp") center / 100% 100% no-repeat;
+}
+.cosmic-backdrop .bg-nebula-teal,
+.cosmic-backdrop .bg-nebula-gold { opacity: .38; }
+.cosmic-backdrop .bg-horizon-waves { opacity: .16; }
+
+#onboardingModal {
+  --scene-height: clamp(146px, 26svh, 218px);
+  --card-edge: clamp(19px, 5vw, 52px);
+}
+
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) {
+  width: min(calc(100% - 28px), 628px);
+  padding: 0 var(--card-edge) clamp(24px, 4svh, 40px);
+  border: 1px solid #f3cc808c;
+  border-radius: 34px;
+  background: #041721;
+  box-shadow: inset 0 0 48px #0d868b24, 0 28px 84px #000a, 0 0 60px #f4d58d13;
+}
+
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) > .ambience-row {
+  position: absolute;
+  inset: 10px 12px auto auto;
+  z-index: 5;
+  margin: 0;
+}
+
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) .lotus-sky {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  width: auto;
+  height: var(--scene-height);
+  margin: 0 calc(-1 * var(--card-edge));
+  background: linear-gradient(transparent 73%, #041721 100%),
+    url("/static/manifest-lake-art.webp") center / cover no-repeat;
+}
+
+.lotus-sky { position: relative; }
+.lotus-sky::before {
+  content: "";
+  position: absolute;
+  inset: 7% 9% 3%;
+  background: url("/static/manifest-lotus-art.webp") center / contain no-repeat;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, black 58%, transparent 80%);
+  animation: manifest-lotus-float 4s ease-in-out infinite alternate;
+}
+#onboardingModal:not(:has(#journalCalendar:not([hidden]))) .lotus-sky::before { content: none; }
+
+.lotus-sky > span {
+  position: absolute;
+  color: var(--gold);
+  font: 26px Georgia, serif;
+  text-shadow: 0 0 13px #ffc952a6;
+}
+.lotus-sky > span:first-child { left: 13%; top: 16%; }
+.lotus-sky > span:last-child { right: 13%; bottom: 17%; }
+.lotus-orbit {
+  position: absolute;
+  inset: 23% 19%;
+  height: auto;
+  border: 1px solid #ffda8633;
+  border-radius: 50%;
+  background: none;
+  transform: rotate(-12deg);
+}
+@keyframes manifest-lotus-float {
+  to { transform: translateY(-5px) scale(1.04); filter: brightness(1.14); }
+}
+
+#onboardingModal:has(#journalCalendar:not([hidden])):has(#stepQuestions:not([hidden])) :is(.journal-calendar, .journal-stack, .journal-sheet) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: #041721;
+  box-shadow: none;
+}
+#stepEmail::before { content: none; }
+#stepEmail > div { padding: 0; }
+#stepEmail h3 { font-size: clamp(2.7rem, 9vw, 4.8rem); }
+#stepEmail #emailForm { width: min(100%, 475px); }
+#stepEmail .journal-cover-quote { margin-bottom: clamp(20px, 3.2vw, 29px); }
+
+#onboardingModal .journal-heading { margin: 0 0 12px; }
+#onboardingModal .journal-heading h2 { font-size: 1.5rem; }
+.reflection-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 0 0 18px;
+}
+.reflection-progress .journal-progress {
+  margin: 0;
+  color: #fadc9d;
+  font-size: .7rem;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+.reflection-stars {
+  color: transparent;
+  background: linear-gradient(90deg, #ffe19c var(--star-end, 10%), #60787e var(--star-end, 10%));
+  background-clip: text;
+  font-size: clamp(.59rem, 2vw, .75rem);
+  letter-spacing: .32em;
+  white-space: nowrap;
+}
+.reflection-stars::after { content: "◆◆◆◆◆◆◆◆◆◆"; }
+#stepQuestions:has([data-reflection-page="start_2026"]:not([hidden])) { --star-end: 20%; }
+#stepQuestions:has([data-reflection-page="role_or_context"]:not([hidden])) { --star-end: 30%; }
+#stepQuestions:has([data-reflection-page="q_2026_highlight"]:not([hidden])) { --star-end: 40%; }
+#stepQuestions:has([data-reflection-page="thankful_before_july"]:not([hidden])) { --star-end: 50%; }
+#stepQuestions:has([data-reflection-page="ritual_2026"]:not([hidden])) { --star-end: 60%; }
+#stepQuestions:has([data-reflection-page="gift_2026"]:not([hidden])) { --star-end: 70%; }
+#stepQuestions:has([data-reflection-page="q_2027_goal"]:not([hidden])) { --star-end: 80%; }
+#stepQuestions:has([data-reflection-page="q_2027_blocker"]:not([hidden])) { --star-end: 90%; }
+#stepQuestions:has([data-reflection-page="q_priority"]:not([hidden])) { --star-end: 100%; }
+
+#stepQuestions .priming-title {
+  text-align: center;
+  font: 400 clamp(1.7rem, 4.7vw, 2.65rem)/1.08 "Instrument Serif", Georgia, serif;
+}
+#stepQuestions .typed-note { flex-basis: 100%; }
+#stepQuestions #typedReply {
+  border-color: #f4d58d4d;
+  border-radius: 16px;
+  background: #0b232e;
+}
+#stepQuestions #recordNoteBtn:not(:disabled) {
+  min-height: 44px;
+  color: #b1f0e7;
+  border: 1px solid #63b7be80;
+  background: #16414a;
+}
+#stepQuestions .modal-actions { gap: 12px; }
+#stepQuestions .modal-actions .btn-call { flex: 1; border-radius: 999px; }
+
+@media (max-width: 600px) {
+  #onboardingModal { --scene-height: clamp(132px, 44vw, 185px); --card-edge: 18px; }
+  #onboardingModal:has(#journalCalendar:not([hidden])):has(#stepEmail:not([hidden]), #stepQuestions:not([hidden])) { border-radius: 26px; }
+  .cosmic-backdrop .sunlight { opacity: .55; }
+  .reflection-progress { gap: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lotus-sky::before { animation: none; }
+}
