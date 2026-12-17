@@ -719,8 +719,8 @@
 
     /* Onboarding Modal */
     .modal-card::backdrop {
-      background: rgba(3, 9, 17, 0.78);
-      backdrop-filter: blur(12px);
+      background: rgba(3, 10, 18, 0.34);
+      backdrop-filter: blur(3px);
     }
 
     .modal-card {
@@ -1679,4 +1679,150 @@
       color: var(--gold);
       font: italic 400 0.96rem/1.3 "Instrument Serif", Georgia, serif;
       opacity: 0.9;
+    }
+
+    /* === Moving Cosmic Background Layer (Images 2, 3, 4, 5, 6, 7) === */
+    @keyframes nebula-flow {
+      0% { transform: translate3d(-3%, -2%, 0) scale(1) rotate(0deg); }
+      50% { transform: translate3d(3%, 2%, 0) scale(1.07) rotate(6deg); }
+      100% { transform: translate3d(-3%, -2%, 0) scale(1) rotate(0deg); }
+    }
+
+    @keyframes sunburst-spin {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    @keyframes beam-pulse {
+      0%, 100% { opacity: 0.42; transform: translateX(-50%) scaleX(0.92); }
+      50% { opacity: 0.85; transform: translateX(-50%) scaleX(1.12); }
+    }
+
+    @keyframes float-symbol {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0.28; }
+      50% { transform: translate3d(8px, -16px, 0) rotate(6deg); opacity: 0.52; }
+    }
+
+    @keyframes float-quote {
+      0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.34; }
+      50% { transform: translate3d(0, -10px, 0); opacity: 0.62; }
+    }
+
+    @keyframes wave-undulate {
+      0%, 100% { transform: translateX(0) translateY(0); }
+      50% { transform: translateX(-18px) translateY(5px); }
+    }
+
+    .cosmic-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .bg-nebula-teal {
+      position: absolute;
+      inset: -18%;
+      background:
+        radial-gradient(ellipse 52% 38% at 18% 24%, rgba(28, 136, 152, 0.34), transparent 65%),
+        radial-gradient(ellipse 46% 42% at 82% 72%, rgba(20, 108, 126, 0.3), transparent 65%),
+        radial-gradient(ellipse 58% 36% at 50% 45%, rgba(230, 169, 75, 0.14), transparent 68%);
+      animation: nebula-flow 28s ease-in-out infinite;
+    }
+
+    .bg-nebula-gold {
+      position: absolute;
+      inset: -15%;
+      background:
+        radial-gradient(circle at 76% 22%, rgba(244, 213, 141, 0.18), transparent 44%),
+        radial-gradient(circle at 24% 78%, rgba(230, 169, 75, 0.16), transparent 46%);
+      animation: nebula-flow 36s ease-in-out infinite reverse;
+    }
+
+    /* Image 6: Golden Sunburst Eclipse Halo */
+    .bg-eclipse-burst {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(115vw, 980px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        repeating-conic-gradient(
+          from 0deg,
+          rgba(244, 213, 141, 0.14) 0deg 1.4deg,
+          transparent 1.4deg 6deg
+        );
+      mask-image: radial-gradient(circle, transparent 0 24%, #000 32% 58%, transparent 72%);
+      -webkit-mask-image: radial-gradient(circle, transparent 0 24%, #000 32% 58%, transparent 72%);
+      opacity: 0.45;
+      animation: sunburst-spin 120s linear infinite;
+    }
+
+    /* Image 5: 11:11 Vertical Golden Light Beam */
+    .bg-beam-1111 {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 2px;
+      height: 100%;
+      background: linear-gradient(180deg, rgba(244, 213, 141, 0.12), rgba(244, 213, 141, 0.65) 45%, rgba(230, 169, 75, 0.35) 85%, transparent);
+      box-shadow: 0 0 24px 4px rgba(244, 213, 141, 0.25);
+      animation: beam-pulse 6s ease-in-out infinite;
+    }
+
+    /* Image 4: Dark Gold-Trimmed Horizon Waves */
+    .bg-horizon-waves {
+      position: absolute;
+      left: -4%;
+      right: -4%;
+      bottom: -8px;
+      height: 220px;
+      opacity: 0.72;
+      animation: wave-undulate 16s ease-in-out infinite;
+    }
+
+    /* Image 2: Floating Spiritual Symbols in Background */
+    .bg-symbol {
+      position: absolute;
+      width: var(--sym-size, 44px);
+      height: var(--sym-size, 44px);
+      color: var(--gold);
+      filter: drop-shadow(0 0 12px rgba(244, 213, 141, 0.35));
+      animation: float-symbol var(--sym-dur, 11s) ease-in-out infinite;
+      animation-delay: var(--sym-delay, 0s);
+    }
+
+    /* Images 3-7: Floating Whispered Affirmations & Quotes in Background */
+    .bg-quote {
+      position: absolute;
+      color: rgba(244, 213, 141, 0.52);
+      font: italic 400 clamp(0.82rem, 1.35vw, 1.05rem)/1.3 "Instrument Serif", Georgia, serif;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 16px rgba(244, 213, 141, 0.28);
+      white-space: nowrap;
+      animation: float-quote var(--q-dur, 12s) ease-in-out infinite;
+      animation-delay: var(--q-delay, 0s);
+    }
+
+    .bg-quote strong {
+      display: block;
+      font: 600 0.68rem/1.2 "Inter", system-ui, sans-serif;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(138, 226, 230, 0.62);
+      margin-bottom: 2px;
+    }
+
+    @media (max-width: 900px) {
+      .bg-quote { display: none; }
+      .bg-symbol { opacity: 0.22; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bg-nebula-teal, .bg-nebula-gold, .bg-eclipse-burst,
+      .bg-beam-1111, .bg-horizon-waves, .bg-symbol, .bg-quote {
+        animation: none;
+      }
     }

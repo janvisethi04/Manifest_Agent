@@ -727,8 +727,8 @@
 
     /* Onboarding Modal */
     .modal-card::backdrop {
-      background: rgba(3, 9, 17, 0.78);
-      backdrop-filter: blur(12px);
+      background: rgba(3, 10, 18, 0.34);
+      backdrop-filter: blur(3px);
     }
 
     .modal-card {
@@ -1689,9 +1689,178 @@
       opacity: 0.9;
     }
 
+    /* === Moving Cosmic Background Layer (Images 2, 3, 4, 5, 6, 7) === */
+    @keyframes nebula-flow {
+      0% { transform: translate3d(-3%, -2%, 0) scale(1) rotate(0deg); }
+      50% { transform: translate3d(3%, 2%, 0) scale(1.07) rotate(6deg); }
+      100% { transform: translate3d(-3%, -2%, 0) scale(1) rotate(0deg); }
+    }
+
+    @keyframes sunburst-spin {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    @keyframes beam-pulse {
+      0%, 100% { opacity: 0.42; transform: translateX(-50%) scaleX(0.92); }
+      50% { opacity: 0.85; transform: translateX(-50%) scaleX(1.12); }
+    }
+
+    @keyframes float-symbol {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0.28; }
+      50% { transform: translate3d(8px, -16px, 0) rotate(6deg); opacity: 0.52; }
+    }
+
+    @keyframes float-quote {
+      0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.34; }
+      50% { transform: translate3d(0, -10px, 0); opacity: 0.62; }
+    }
+
+    @keyframes wave-undulate {
+      0%, 100% { transform: translateX(0) translateY(0); }
+      50% { transform: translateX(-18px) translateY(5px); }
+    }
+
+    .cosmic-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .bg-nebula-teal {
+      position: absolute;
+      inset: -18%;
+      background:
+        radial-gradient(ellipse 52% 38% at 18% 24%, rgba(28, 136, 152, 0.34), transparent 65%),
+        radial-gradient(ellipse 46% 42% at 82% 72%, rgba(20, 108, 126, 0.3), transparent 65%),
+        radial-gradient(ellipse 58% 36% at 50% 45%, rgba(230, 169, 75, 0.14), transparent 68%);
+      animation: nebula-flow 28s ease-in-out infinite;
+    }
+
+    .bg-nebula-gold {
+      position: absolute;
+      inset: -15%;
+      background:
+        radial-gradient(circle at 76% 22%, rgba(244, 213, 141, 0.18), transparent 44%),
+        radial-gradient(circle at 24% 78%, rgba(230, 169, 75, 0.16), transparent 46%);
+      animation: nebula-flow 36s ease-in-out infinite reverse;
+    }
+
+    /* Image 6: Golden Sunburst Eclipse Halo */
+    .bg-eclipse-burst {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(115vw, 980px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background:
+        repeating-conic-gradient(
+          from 0deg,
+          rgba(244, 213, 141, 0.14) 0deg 1.4deg,
+          transparent 1.4deg 6deg
+        );
+      mask-image: radial-gradient(circle, transparent 0 24%, #000 32% 58%, transparent 72%);
+      -webkit-mask-image: radial-gradient(circle, transparent 0 24%, #000 32% 58%, transparent 72%);
+      opacity: 0.45;
+      animation: sunburst-spin 120s linear infinite;
+    }
+
+    /* Image 5: 11:11 Vertical Golden Light Beam */
+    .bg-beam-1111 {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 2px;
+      height: 100%;
+      background: linear-gradient(180deg, rgba(244, 213, 141, 0.12), rgba(244, 213, 141, 0.65) 45%, rgba(230, 169, 75, 0.35) 85%, transparent);
+      box-shadow: 0 0 24px 4px rgba(244, 213, 141, 0.25);
+      animation: beam-pulse 6s ease-in-out infinite;
+    }
+
+    /* Image 4: Dark Gold-Trimmed Horizon Waves */
+    .bg-horizon-waves {
+      position: absolute;
+      left: -4%;
+      right: -4%;
+      bottom: -8px;
+      height: 220px;
+      opacity: 0.72;
+      animation: wave-undulate 16s ease-in-out infinite;
+    }
+
+    /* Image 2: Floating Spiritual Symbols in Background */
+    .bg-symbol {
+      position: absolute;
+      width: var(--sym-size, 44px);
+      height: var(--sym-size, 44px);
+      color: var(--gold);
+      filter: drop-shadow(0 0 12px rgba(244, 213, 141, 0.35));
+      animation: float-symbol var(--sym-dur, 11s) ease-in-out infinite;
+      animation-delay: var(--sym-delay, 0s);
+    }
+
+    /* Images 3-7: Floating Whispered Affirmations & Quotes in Background */
+    .bg-quote {
+      position: absolute;
+      color: rgba(244, 213, 141, 0.52);
+      font: italic 400 clamp(0.82rem, 1.35vw, 1.05rem)/1.3 "Instrument Serif", Georgia, serif;
+      letter-spacing: 0.04em;
+      text-shadow: 0 0 16px rgba(244, 213, 141, 0.28);
+      white-space: nowrap;
+      animation: float-quote var(--q-dur, 12s) ease-in-out infinite;
+      animation-delay: var(--q-delay, 0s);
+    }
+
+    .bg-quote strong {
+      display: block;
+      font: 600 0.68rem/1.2 "Inter", system-ui, sans-serif;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(138, 226, 230, 0.62);
+      margin-bottom: 2px;
+    }
+
+    @media (max-width: 900px) {
+      .bg-quote { display: none; }
+      .bg-symbol { opacity: 0.22; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bg-nebula-teal, .bg-nebula-gold, .bg-eclipse-burst,
+      .bg-beam-1111, .bg-horizon-waves, .bg-symbol, .bg-quote {
+        animation: none;
+      }
+    }
+
   </style>
 </head>
 <body>
+  <div id="cosmicBackdrop" class="cosmic-backdrop" aria-hidden="true">
+    <div class="bg-nebula-teal"></div>
+    <div class="bg-nebula-gold"></div>
+    <div class="bg-eclipse-burst"></div>
+    <div class="bg-beam-1111"></div>
+    <svg class="bg-horizon-waves" viewBox="0 0 1440 220" preserveAspectRatio="none">
+      <path d="M0 120 Q 240 60 480 118 T 960 110 T 1440 126 L 1440 220 L 0 220 Z" fill="rgba(7,23,34,0.68)" stroke="rgba(244,213,141,0.34)" stroke-width="1.2" />
+      <path d="M0 155 Q 320 98 640 148 T 1280 142 L 1440 154 L 1440 220 L 0 220 Z" fill="rgba(5,16,25,0.82)" stroke="rgba(244,213,141,0.46)" stroke-width="1.2" />
+      <path d="M0 185 Q 360 142 720 182 T 1440 176 L 1440 220 L 0 220 Z" fill="rgba(3,10,17,0.92)" stroke="rgba(244,213,141,0.28)" stroke-width="1" />
+    </svg>
+    <svg class="bg-symbol" style="top:11%;left:6%;--sym-size:54px;--sym-dur:12s;--sym-delay:0s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8 6 6 0 0 1-4-13.8z" /><path d="M18 6v3M16.5 7.5h3" /></svg>
+    <svg class="bg-symbol" style="top:14%;right:7%;--sym-size:58px;--sym-dur:14s;--sym-delay:-3s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 4c2.4 3.5 3.4 6.5 3.4 9.5S13.8 18 12 19.5C10.2 18 8.6 16.5 8.6 13.5S9.6 7.5 12 4z" /><path d="M12 19.5c-4.5-.8-7.5-3.6-8.5-7.5 3-.8 5.5.3 7.2 2.4M12 19.5c4.5-.8 7.5-3.6 8.5-7.5-3-.8-5.5.3-7.2 2.4" /></svg>
+    <svg class="bg-symbol" style="top:44%;left:4%;--sym-size:48px;--sym-dur:13s;--sym-delay:-5s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2.5 12C6 7 9.5 5 12 5s6 2 9.5 7C18 17 14.5 19 12 19s-6-2-9.5-7z" /><circle cx="12" cy="12" r="3.2" /></svg>
+    <svg class="bg-symbol" style="top:48%;right:5%;--sym-size:52px;--sym-dur:15s;--sym-delay:-2s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1"><circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="9" r="3.5" /><circle cx="12" cy="15" r="3.5" /><circle cx="9.2" cy="12" r="3.5" /><circle cx="14.8" cy="12" r="3.5" /></svg>
+    <svg class="bg-symbol" style="bottom:16%;left:9%;--sym-size:46px;--sym-dur:11s;--sym-delay:-4s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="12" r="4.5" /><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-22 12 12)" /></svg>
+    <svg class="bg-symbol" style="bottom:18%;right:9%;--sym-size:44px;--sym-dur:10s;--sym-delay:-1s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 2l4 5v11l-4 3-4-3V7l4-5z" /><path d="M12 2v19" /></svg>
+    <svg class="bg-symbol" style="top:74%;left:4%;--sym-size:42px;--sym-dur:13.5s;--sym-delay:-6s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg>
+    <svg class="bg-symbol" style="top:28%;right:12%;--sym-size:40px;--sym-dur:12.5s;--sym-delay:-7s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8z" /></svg>
+    <div class="bg-quote" style="top:8%;left:14%;--q-dur:12s;--q-delay:0s"><strong>11:11</strong>The entire universe is working in your favour</div>
+    <div class="bg-quote" style="top:10%;right:13%;text-align:right;--q-dur:14s;--q-delay:-3s"><strong>✦ Alignment</strong>The Universe is always working in my favor.</div>
+    <div class="bg-quote" style="bottom:11%;left:14%;--q-dur:13s;--q-delay:-5s"><strong>☼ Energy</strong>this is what we really are. energy.</div>
+    <div class="bg-quote" style="bottom:10%;right:13%;text-align:right;--q-dur:15s;--q-delay:-2s"><strong>∞ Manifest</strong>I always get what I want · conspiring in my favor</div>
+  </div>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
     <symbol id="icon-mic" viewBox="0 0 24 24">
       <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -1915,16 +2084,16 @@
         </div>
       </article>
       <article class="cosmic-card">
-        <div class="cosmic-card-head"><span>♡ Intention Note &amp; Sigils</span><span id="sigilActiveLabel" style="font-size:0.82rem">Infinity ∞</span></div>
+        <div class="cosmic-card-head"><span>♡ Intention Note &amp; Sigils</span><span id="sigilActiveLabel" style="font-size:0.82rem">Infinity</span></div>
         <textarea id="dreamNoteInput" class="dream-note-input" aria-label="Sanctuary manifestation note" placeholder="Write your manifestation affirmation or gratitude note…"></textarea>
-        <p id="sigilBlessing" class="dream-note-quote" style="margin:0;font-size:0.85rem">✦ Infinite possibilities, infinite blessings.</p>
+        <p id="sigilBlessing" class="dream-note-quote" style="margin:0;font-size:0.85rem">✦ Eternity, balance, endless possibilities &amp; blessings.</p>
         <div class="sigil-grid">
-          <button type="button" class="sigil-card" aria-pressed="true" data-sigil="infinity" data-label="Infinity ∞" data-blessing="Infinite possibilities, infinite blessings."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg><span>Infinity ∞</span></button>
-          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="works-out" data-label="Works Out" data-blessing="Everything is always working out in my favor."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v16M5 11h14M7 7c2 4 8 4 10 0" /><circle cx="8" cy="4.5" r="1" fill="currentColor" /><circle cx="12" cy="3.5" r="1" fill="currentColor" /><circle cx="16" cy="4.5" r="1" fill="currentColor" /></svg><span>Works Out</span></button>
-          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="love" data-label="Abundant Love" data-blessing="I attract and receive unconditional love in every form."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" /><path d="M12 7v5M9.5 9.5h5" /></svg><span>Abundant Love</span></button>
-          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="protection" data-label="Grounding" data-blessing="I am grounded, protected, and surrounded by light."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="12" rx="4.5" ry="7" /><path d="M12 9.5c1.5 0 2 1.2 1.5 2.5-.6 1.4-2.4 1.6-2.8.2" /><circle cx="12" cy="3" r="1" fill="currentColor" /><circle cx="12" cy="21" r="1" fill="currentColor" /></svg><span>Grounding</span></button>
-          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="creation" data-label="Creation" data-blessing="My spoken intentions take form with ease and grace."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M9 6l6-2M9 9l6-2M12 12l5 4.5-5 4.5-5-4.5z" /></svg><span>Creation</span></button>
-          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="success" data-label="Success" data-blessing="I am aligned with my purpose and welcome radiant success."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 20V5l5 4-5 4 6 6" /><circle cx="12" cy="3" r="1" fill="currentColor" /></svg><span>Success</span></button>
+          <button type="button" class="sigil-card" aria-pressed="true" data-sigil="infinity" data-label="Infinity" data-blessing="Eternity, balance, endless possibilities &amp; blessings."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg><span>Infinity</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="lotus" data-label="Lotus" data-blessing="Rebirth, spiritual awakening, and inner peace."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c2.4 3.5 3.4 6.5 3.4 9.5S13.8 18 12 19.5C10.2 18 8.6 16.5 8.6 13.5S9.6 7.5 12 4z" /><path d="M12 19.5c-4.5-.8-7.5-3.6-8.5-7.5 3-.8 5.5.3 7.2 2.4M12 19.5c4.5-.8 7.5-3.6 8.5-7.5-3-.8-5.5.3-7.2 2.4" /></svg><span>Lotus</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="eye" data-label="Protective Eye" data-blessing="Protection, awareness, and spiritual sight."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 12C6 7 9.5 5 12 5s6 2 9.5 7C18 17 14.5 19 12 19s-6-2-9.5-7z" /><circle cx="12" cy="12" r="3.2" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></svg><span>Protective Eye</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="moon" data-label="Moon" data-blessing="Intuition, feminine energy, and cosmic cycles."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8 6 6 0 0 1-4-13.8z" /><path d="M18 6v3M16.5 7.5h3" /></svg><span>Moon</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="crystal" data-label="Crystal" data-blessing="Healing, clarity, and radiant positive energy."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l4 5v11l-4 3-4-3V7l4-5z" /><path d="M8 10l-3 2v6l3 2M16 10l3 2v6l-3 2M12 2v19" /></svg><span>Crystal</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="sacred-geo" data-label="Sacred Geo" data-blessing="Universal balance and divine connection."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="9" r="3.5" /><circle cx="12" cy="15" r="3.5" /><circle cx="9.2" cy="12" r="3.5" /><circle cx="14.8" cy="12" r="3.5" /></svg><span>Sacred Geo</span></button>
         </div>
       </article>
     </section>

@@ -8,7 +8,7 @@ import { Conversation, nearTranscriptEnd } from "./voice/conversation";
 import { HeroStatus, HeroVoiceButtons, heroControls, useHeroView } from "./voice/controls";
 import { HeroOrb } from "./voice/orb";
 import {
-  CelestialChandeliers, CelestialTopBanner, CosmicFooterSanctuary,
+  CelestialChandeliers, CelestialTopBanner, CosmicBackdrop, CosmicFooterSanctuary,
   GlitterField, MeditationAffirmationHalo, MysticEyeCrest,
 } from "./voice/sanctuary";
 import { voiceSession } from "./voice/session";
@@ -149,6 +149,7 @@ export function JourneyClient() {
   }, [call]);
 
   return <>
+    <CosmicBackdrop />
     <VoiceIcons />
     <main id="heroExperience" className="page-shell" hidden={!entered} inert={!entered}>
       <CelestialTopBanner />

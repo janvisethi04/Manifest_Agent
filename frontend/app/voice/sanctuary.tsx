@@ -25,72 +25,70 @@ const iamAffirmations = [
 const sacredSigils = [
   {
     id: "infinity",
-    label: "Infinity ∞",
-    blessing: "Infinite possibilities, infinite blessings.",
-    path: "M7 12c0-2.2 1.8-4 4-4 2.5 0 4 4 6 4 2.2 0 4-1.8 4-4s-1.8-4-4-4c-2.5 0-4 4-6 4-2.2 0-4 1.8-4 4s1.8 4 4 4c2.5 0 4-4 6-4 2.2 0 4 1.8 4 4",
+    label: "Infinity",
+    blessing: "Eternity, balance, endless possibilities & blessings.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" />
       </svg>
     ),
   },
   {
-    id: "works-out",
-    label: "Works Out",
-    blessing: "Everything is always working out in my favor.",
+    id: "lotus",
+    label: "Lotus",
+    blessing: "Rebirth, spiritual awakening, and inner peace.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-        <path d="M12 4v16M5 11h14M7 7c2 4 8 4 10 0" />
-        <circle cx="8" cy="4.5" r="1" fill="currentColor" />
-        <circle cx="12" cy="3.5" r="1" fill="currentColor" />
-        <circle cx="16" cy="4.5" r="1" fill="currentColor" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 4c2.4 3.5 3.4 6.5 3.4 9.5S13.8 18 12 19.5C10.2 18 8.6 16.5 8.6 13.5S9.6 7.5 12 4z" />
+        <path d="M12 19.5c-4.5-.8-7.5-3.6-8.5-7.5 3-.8 5.5.3 7.2 2.4M12 19.5c4.5-.8 7.5-3.6 8.5-7.5-3-.8-5.5.3-7.2 2.4" />
       </svg>
     ),
   },
   {
-    id: "love",
-    label: "Abundant Love",
-    blessing: "I attract and receive unconditional love in every form.",
+    id: "eye",
+    label: "Protective Eye",
+    blessing: "Protection, awareness, and spiritual sight.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
-        <path d="M12 7v5M9.5 9.5h5" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M2.5 12C6 7 9.5 5 12 5s6 2 9.5 7C18 17 14.5 19 12 19s-6-2-9.5-7z" />
+        <circle cx="12" cy="12" r="3.2" />
+        <circle cx="12" cy="12" r="1.2" fill="currentColor" />
       </svg>
     ),
   },
   {
-    id: "protection",
-    label: "Grounding",
-    blessing: "I am grounded, protected, and surrounded by light.",
+    id: "moon",
+    label: "Moon",
+    blessing: "Intuition, feminine energy, and cosmic cycles.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-        <ellipse cx="12" cy="12" rx="4.5" ry="7" />
-        <path d="M12 9.5c1.5 0 2 1.2 1.5 2.5-.6 1.4-2.4 1.6-2.8.2" />
-        <circle cx="12" cy="3" r="1" fill="currentColor" />
-        <circle cx="12" cy="21" r="1" fill="currentColor" />
-        <circle cx="4" cy="12" r="1" fill="currentColor" />
-        <circle cx="20" cy="12" r="1" fill="currentColor" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8 6 6 0 0 1-4-13.8z" />
+        <path d="M18 6v3M16.5 7.5h3" />
       </svg>
     ),
   },
   {
-    id: "creation",
-    label: "Creation",
-    blessing: "My spoken intentions take form with ease and grace.",
+    id: "crystal",
+    label: "Crystal",
+    blessing: "Healing, clarity, and radiant positive energy.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v9M9 6l6-2M9 9l6-2M12 12l5 4.5-5 4.5-5-4.5z" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2l4 5v11l-4 3-4-3V7l4-5z" />
+        <path d="M8 10l-3 2v6l3 2M16 10l3 2v6l-3 2M12 2v19" />
       </svg>
     ),
   },
   {
-    id: "success",
-    label: "Success",
-    blessing: "I am aligned with my purpose and welcome radiant success.",
+    id: "sacred-geo",
+    label: "Sacred Geo",
+    blessing: "Universal balance and divine connection.",
     svg: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-        <path d="M12 20V5l5 4-5 4 6 6" />
-        <circle cx="12" cy="3" r="1" fill="currentColor" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3">
+        <circle cx="12" cy="12" r="7.5" />
+        <circle cx="12" cy="9" r="3.5" />
+        <circle cx="12" cy="15" r="3.5" />
+        <circle cx="9.2" cy="12" r="3.5" />
+        <circle cx="14.8" cy="12" r="3.5" />
       </svg>
     ),
   },
@@ -367,5 +365,70 @@ export function CosmicFooterSanctuary() {
         </div>
       </article>
     </section>
+  );
+}
+
+export function CosmicBackdrop() {
+  return (
+    <div id="cosmicBackdrop" className="cosmic-backdrop" aria-hidden="true">
+      <div className="bg-nebula-teal" />
+      <div className="bg-nebula-gold" />
+      <div className="bg-eclipse-burst" />
+      <div className="bg-beam-1111" />
+
+      {/* Image 4: Gold-trimmed cosmic horizon waves */}
+      <svg className="bg-horizon-waves" viewBox="0 0 1440 220" preserveAspectRatio="none">
+        <path d="M0 120 Q 240 60 480 118 T 960 110 T 1440 126 L 1440 220 L 0 220 Z" fill="rgba(7,23,34,0.68)" stroke="rgba(244,213,141,0.34)" strokeWidth="1.2" />
+        <path d="M0 155 Q 320 98 640 148 T 1280 142 L 1440 154 L 1440 220 L 0 220 Z" fill="rgba(5,16,25,0.82)" stroke="rgba(244,213,141,0.46)" strokeWidth="1.2" />
+        <path d="M0 185 Q 360 142 720 182 T 1440 176 L 1440 220 L 0 220 Z" fill="rgba(3,10,17,0.92)" stroke="rgba(244,213,141,0.28)" strokeWidth="1" />
+      </svg>
+
+      {/* Image 2: Floating Spiritual Symbols */}
+      <svg className="bg-symbol" style={{ top: "11%", left: "6%", "--sym-size": "54px", "--sym-dur": "12s", "--sym-delay": "0s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M15.5 4.5a7.5 7.5 0 1 0 4 13.8 6 6 0 0 1-4-13.8z" />
+        <path d="M18 6v3M16.5 7.5h3" />
+      </svg>
+      <svg className="bg-symbol" style={{ top: "14%", right: "7%", "--sym-size": "58px", "--sym-dur": "14s", "--sym-delay": "-3s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M12 4c2.4 3.5 3.4 6.5 3.4 9.5S13.8 18 12 19.5C10.2 18 8.6 16.5 8.6 13.5S9.6 7.5 12 4z" />
+        <path d="M12 19.5c-4.5-.8-7.5-3.6-8.5-7.5 3-.8 5.5.3 7.2 2.4M12 19.5c4.5-.8 7.5-3.6 8.5-7.5-3-.8-5.5.3-7.2 2.4" />
+      </svg>
+      <svg className="bg-symbol" style={{ top: "44%", left: "4%", "--sym-size": "48px", "--sym-dur": "13s", "--sym-delay": "-5s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M2.5 12C6 7 9.5 5 12 5s6 2 9.5 7C18 17 14.5 19 12 19s-6-2-9.5-7z" />
+        <circle cx="12" cy="12" r="3.2" />
+      </svg>
+      <svg className="bg-symbol" style={{ top: "48%", right: "5%", "--sym-size": "52px", "--sym-dur": "15s", "--sym-delay": "-2s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.1">
+        <circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="9" r="3.5" /><circle cx="12" cy="15" r="3.5" /><circle cx="9.2" cy="12" r="3.5" /><circle cx="14.8" cy="12" r="3.5" />
+      </svg>
+      <svg className="bg-symbol" style={{ bottom: "16%", left: "9%", "--sym-size": "46px", "--sym-dur": "11s", "--sym-delay": "-4s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <circle cx="12" cy="12" r="4.5" /><ellipse cx="12" cy="12" rx="10" ry="3.2" transform="rotate(-22 12 12)" />
+      </svg>
+      <svg className="bg-symbol" style={{ bottom: "18%", right: "9%", "--sym-size": "44px", "--sym-dur": "10s", "--sym-delay": "-1s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M12 2l4 5v11l-4 3-4-3V7l4-5z" /><path d="M12 2v19" />
+      </svg>
+      <svg className="bg-symbol" style={{ top: "74%", left: "4%", "--sym-size": "42px", "--sym-dur": "13.5s", "--sym-delay": "-6s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" />
+      </svg>
+      <svg className="bg-symbol" style={{ top: "28%", right: "12%", "--sym-size": "40px", "--sym-dur": "12.5s", "--sym-delay": "-7s" } as CSSProperties} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8z" />
+      </svg>
+
+      {/* Images 3-7: Whispered Background Quotes & Affirmations */}
+      <div className="bg-quote" style={{ top: "8%", left: "14%", "--q-dur": "12s", "--q-delay": "0s" } as CSSProperties}>
+        <strong>11:11</strong>
+        The entire universe is working in your favour
+      </div>
+      <div className="bg-quote" style={{ top: "10%", right: "13%", textAlign: "right", "--q-dur": "14s", "--q-delay": "-3s" } as CSSProperties}>
+        <strong>✦ Alignment</strong>
+        The Universe is always working in my favor.
+      </div>
+      <div className="bg-quote" style={{ bottom: "11%", left: "14%", "--q-dur": "13s", "--q-delay": "-5s" } as CSSProperties}>
+        <strong>☼ Energy</strong>
+        this is what we really are. energy.
+      </div>
+      <div className="bg-quote" style={{ bottom: "10%", right: "13%", textAlign: "right", "--q-dur": "15s", "--q-delay": "-2s" } as CSSProperties}>
+        <strong>∞ Manifest</strong>
+        I always get what I want · conspiring in my favor
+      </div>
+    </div>
   );
 }
