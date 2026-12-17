@@ -655,6 +655,286 @@ def _family_svg(txt: str, card_bg: Optional[str] = None) -> str:
     </svg>"""
 
 
+# --- Expansion batch: 24 additional curated multi-layer flat-vector theme builders, each at the
+# shared viewBox="0 0 360 200" fullbleed size with a bottom hill/ground band, drawing from _ink()
+# so they inherit the same editorial palette and contrast-safe inking as every builder above. Added
+# to genuinely close gaps (AI/coding/phone-detox/startup/career had zero coverage) or to replace a
+# generic shared visual that didn't actually depict its own topic (e.g. yoga/sleep previously only
+# ever showed the fitness runner-and-weight scene; cooking previously only showed a coffee cup).
+def _hill_band(fill: str, y: float = 165, opacity: float = 0.35) -> str:
+    return f'<path d="M 0 {y} Q 180 {y - 25} 360 {y} L 360 200 L 0 200 Z" fill="{fill}" opacity="{opacity}" />'
+
+
+def _ai_agents_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="140" y="70" width="80" height="64" rx="12" fill="{primary}" />
+      <circle cx="165" cy="98" r="7" fill="{highlight}" /><circle cx="195" cy="98" r="7" fill="{highlight}" />
+      <rect x="176" y="48" width="8" height="22" fill="{primary}" /><circle cx="180" cy="44" r="6" fill="{highlight}" />
+      <line x1="140" y1="104" x2="122" y2="104" stroke="{secondary}" stroke-width="5" stroke-linecap="round" />
+      <line x1="220" y1="104" x2="238" y2="104" stroke="{secondary}" stroke-width="5" stroke-linecap="round" />
+    </svg>"""
+
+
+def _coding_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="120" y="90" width="120" height="78" rx="4" fill="{primary}" />
+      <polygon points="108,168 252,168 240,182 120,182" fill="{secondary}" />
+      <path d="M 148 112 L 134 129 L 148 146" fill="none" stroke="{highlight}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 212 112 L 226 129 L 212 146" fill="none" stroke="{highlight}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <line x1="172" y1="150" x2="188" y2="108" stroke="{highlight}" stroke-width="5" stroke-linecap="round" />
+    </svg>"""
+
+
+def _phone_detox_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      <circle cx="180" cy="90" r="46" fill="{highlight}" opacity="0.3" />
+      {_hill_band(secondary)}
+      <rect x="156" y="52" width="48" height="86" rx="10" fill="{primary}" />
+      <rect x="163" y="62" width="34" height="56" rx="2" fill="{secondary}" />
+      <line x1="140" y1="56" x2="220" y2="134" stroke="{highlight}" stroke-width="5" stroke-linecap="round" />
+    </svg>"""
+
+
+def _startup_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <g transform="rotate(-10 180 100)">
+        <ellipse cx="180" cy="150" rx="16" ry="8" fill="{secondary}" />
+        <path d="M 180 50 C 204 78 204 128 180 160 C 156 128 156 78 180 50 Z" fill="{primary}" />
+        <circle cx="180" cy="92" r="11" fill="{highlight}" />
+        <polygon points="180,160 168,182 192,182" fill="{highlight}" />
+      </g>
+      <circle cx="238" cy="60" r="2.4" fill="{highlight}" /><circle cx="120" cy="74" r="2" fill="{secondary}" />
+    </svg>"""
+
+
+def _career_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="130" y="128" width="100" height="40" rx="6" fill="{primary}" />
+      <rect x="166" y="112" width="28" height="18" rx="3" fill="{primary}" />
+      <line x1="150" y1="148" x2="210" y2="148" stroke="{highlight}" stroke-width="4" stroke-linecap="round" />
+      <path d="M 250 150 L 250 90 L 236 104 M 250 90 L 264 104" fill="none" stroke="{highlight}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>"""
+
+
+def _painting_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <polygon points="150,60 215,60 230,170 135,170" fill="{secondary}" opacity="0.5" />
+      <rect x="150" y="60" width="65" height="90" fill="{primary}" />
+      <line x1="150" y1="60" x2="130" y2="190" stroke="{primary}" stroke-width="5" />
+      <line x1="215" y1="60" x2="235" y2="190" stroke="{primary}" stroke-width="5" />
+      <ellipse cx="265" cy="150" rx="22" ry="14" fill="{highlight}" />
+      <circle cx="256" cy="146" r="4" fill="{primary}" /><circle cx="268" cy="142" r="4" fill="{secondary}" /><circle cx="276" cy="152" r="4" fill="{primary}" />
+    </svg>"""
+
+
+def _singing_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <ellipse cx="180" cy="80" rx="20" ry="26" fill="{primary}" />
+      <rect x="176" y="106" width="8" height="48" fill="{secondary}" />
+      <polygon points="150,160 210,160 196,172 164,172" fill="{secondary}" />
+      <path d="M 150 86 Q 180 66 210 86" fill="none" stroke="{highlight}" stroke-width="3" />
+      <path d="M 155 96 Q 180 80 205 96" fill="none" stroke="{highlight}" stroke-width="3" />
+    </svg>"""
+
+
+def _dance_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <circle cx="180" cy="62" r="11" fill="{primary}" />
+      <path d="M 180 73 L 180 118 M 180 85 L 150 70 M 180 85 L 224 100 M 180 118 L 150 160 M 180 118 L 212 152"
+            fill="none" stroke="{highlight}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>"""
+
+
+def _yoga_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <circle cx="180" cy="86" r="34" fill="{highlight}" opacity="0.3" />
+      <circle cx="180" cy="80" r="11" fill="{primary}" />
+      <path d="M 180 91 L 180 120 M 180 100 Q 150 92 142 112 M 180 100 Q 210 92 218 112 M 180 120 L 156 150 M 180 120 L 204 150"
+            fill="none" stroke="{secondary}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>"""
+
+
+def _sleep_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      <path d="M 232 56 A 22 22 0 1 0 258 86 A 17 17 0 1 1 232 56 Z" fill="{highlight}" />
+      <circle cx="140" cy="48" r="1.6" fill="{highlight}" /><circle cx="200" cy="40" r="1.3" fill="{highlight}" />
+      {_hill_band(secondary)}
+      <rect x="110" y="140" width="140" height="28" rx="10" fill="{primary}" />
+      <rect x="118" y="124" width="40" height="22" rx="10" fill="{secondary}" />
+      <path d="M 150 118 Q 160 108 172 118 M 170 118 Q 180 108 192 118" fill="none" stroke="{secondary}" stroke-width="3" />
+    </svg>"""
+
+
+def _fashion_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <line x1="180" y1="46" x2="180" y2="58" stroke="{secondary}" stroke-width="4" />
+      <path d="M 150 58 L 180 46 L 210 58 L 224 82 L 200 90 L 200 170 L 160 170 L 160 90 L 136 82 Z" fill="{primary}" />
+      <circle cx="180" cy="70" r="7" fill="{highlight}" />
+    </svg>"""
+
+
+def _sneakers_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <path d="M 120 150 L 120 128 Q 140 112 160 124 L 210 124 Q 236 124 246 142 L 246 150 Z" fill="{primary}" />
+      <rect x="120" y="150" width="126" height="12" rx="4" fill="{secondary}" />
+      <circle cx="150" cy="118" r="3" fill="{highlight}" /><circle cx="166" cy="116" r="3" fill="{highlight}" /><circle cx="182" cy="116" r="3" fill="{highlight}" />
+    </svg>"""
+
+
+def _party_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <circle cx="140" cy="70" r="12" fill="{highlight}" /><circle cx="180" cy="54" r="12" fill="{primary}" /><circle cx="220" cy="72" r="12" fill="{secondary}" />
+      <line x1="140" y1="82" x2="140" y2="118" stroke="{secondary}" stroke-width="1.5" />
+      <line x1="180" y1="66" x2="180" y2="128" stroke="{highlight}" stroke-width="1.5" />
+      <line x1="220" y1="84" x2="220" y2="118" stroke="{primary}" stroke-width="1.5" />
+      <polygon points="160,150 172,130 184,150 196,130 208,150" fill="{primary}" />
+    </svg>"""
+
+
+def _gaming_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <path d="M 130 110 Q 130 92 155 92 L 205 92 Q 230 92 230 110 L 234 140 Q 234 156 220 150 L 200 132 L 160 132 L 140 150 Q 126 156 126 140 Z" fill="{primary}" />
+      <circle cx="158" cy="112" r="5" fill="{highlight}" /><circle cx="202" cy="108" r="4" fill="{secondary}" /><circle cx="214" cy="116" r="4" fill="{secondary}" />
+    </svg>"""
+
+
+def _school_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="150" y="90" width="60" height="78" rx="8" fill="{primary}" />
+      <rect x="162" y="100" width="36" height="24" rx="3" fill="{secondary}" />
+      <line x1="150" y1="140" x2="210" y2="140" stroke="{highlight}" stroke-width="3" />
+      <rect x="213" y="104" width="6" height="52" fill="{secondary}" />
+      <circle cx="216" cy="98" r="6" fill="{highlight}" />
+    </svg>"""
+
+
+def _graduation_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <polygon points="180,86 248,112 180,138 112,112" fill="{primary}" />
+      <polygon points="180,96 228,112 180,128 132,112" fill="{secondary}" />
+      <line x1="248" y1="112" x2="248" y2="142" stroke="{highlight}" stroke-width="3" />
+      <circle cx="248" cy="148" r="5" fill="{highlight}" />
+    </svg>"""
+
+
+def _nature_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <circle cx="260" cy="58" r="20" fill="{highlight}" opacity="0.4" />
+      <ellipse cx="160" cy="88" rx="30" ry="34" fill="{primary}" /><ellipse cx="200" cy="100" rx="24" ry="28" fill="{secondary}" />
+      <rect x="152" y="118" width="14" height="46" fill="{primary}" /><rect x="192" y="124" width="12" height="40" fill="{secondary}" />
+    </svg>"""
+
+
+def _romance_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      <circle cx="180" cy="70" r="40" fill="{highlight}" opacity="0.3" />
+      {_hill_band(secondary)}
+      <path d="M 160 100 C 160 84 138 84 138 104 C 138 122 160 138 160 138 C 160 138 182 122 182 104 C 182 84 160 84 160 100 Z" fill="{primary}" />
+      <path d="M 208 110 C 208 98 192 98 192 112 C 192 125 208 136 208 136 C 208 136 224 125 224 112 C 224 98 208 98 208 110 Z" fill="{secondary}" />
+    </svg>"""
+
+
+def _roadtrip_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <polygon points="0,185 360,160 360,200 0,200" fill="{secondary}" />
+      <line x1="150" y1="178" x2="180" y2="172" stroke="{highlight}" stroke-width="4" stroke-dasharray="14 10" />
+      <rect x="196" y="140" width="70" height="30" rx="8" fill="{primary}" />
+      <rect x="210" y="124" width="36" height="20" rx="6" fill="{primary}" />
+      <circle cx="214" cy="172" r="10" fill="{secondary}" /><circle cx="252" cy="172" r="10" fill="{secondary}" />
+    </svg>"""
+
+
+def _flights_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <path d="M 120 100 L 180 86 L 260 108 L 232 118 L 190 108 L 160 128 L 172 130 L 150 138 L 132 128 L 144 108 Z" fill="{primary}" />
+      <circle cx="90" cy="70" r="2" fill="{highlight}" /><circle cx="300" cy="60" r="1.6" fill="{secondary}" />
+    </svg>"""
+
+
+def _cooking_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <path d="M 140 120 Q 140 150 180 150 Q 220 150 220 120 Z" fill="{primary}" />
+      <rect x="136" y="112" width="88" height="10" rx="5" fill="{secondary}" />
+      <rect x="150" y="152" width="60" height="8" rx="3" fill="{secondary}" />
+      <path d="M 158 108 Q 154 92 164 82 M 180 108 Q 176 88 186 76 M 202 108 Q 198 92 208 82" fill="none" stroke="{highlight}" stroke-width="3" stroke-linecap="round" />
+    </svg>"""
+
+
+def _piggybank_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <ellipse cx="190" cy="128" rx="54" ry="36" fill="{primary}" />
+      <rect x="226" y="98" width="10" height="16" rx="3" fill="{primary}" />
+      <circle cx="222" cy="120" r="4" fill="{secondary}" />
+      <rect x="178" y="92" width="22" height="8" rx="3" fill="{highlight}" />
+      <rect x="150" y="150" width="8" height="16" fill="{primary}" /><rect x="214" y="156" width="8" height="16" fill="{primary}" />
+    </svg>"""
+
+
+def _journal_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="140" y="80" width="90" height="70" rx="4" fill="{primary}" />
+      <line x1="185" y1="80" x2="185" y2="150" stroke="{secondary}" stroke-width="2" />
+      <line x1="152" y1="98" x2="178" y2="98" stroke="{highlight}" stroke-width="2.5" />
+      <line x1="152" y1="112" x2="172" y2="112" stroke="{highlight}" stroke-width="2.5" />
+      <line x1="192" y1="98" x2="218" y2="98" stroke="{highlight}" stroke-width="2.5" />
+      <line x1="192" y1="112" x2="212" y2="112" stroke="{highlight}" stroke-width="2.5" />
+      <line x1="236" y1="140" x2="256" y2="118" stroke="{highlight}" stroke-width="4" stroke-linecap="round" />
+    </svg>"""
+
+
+def _garden_svg(txt: str, card_bg: Optional[str] = None) -> str:
+    primary, highlight, secondary = _ink(card_bg)
+    return f"""<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice">
+      {_hill_band(secondary)}
+      <rect x="130" y="150" width="100" height="18" rx="4" fill="{secondary}" />
+      <ellipse cx="150" cy="140" rx="10" ry="16" fill="{primary}" /><ellipse cx="180" cy="134" rx="12" ry="20" fill="{highlight}" /><ellipse cx="210" cy="142" rx="10" ry="16" fill="{primary}" />
+      <line x1="150" y1="150" x2="150" y2="156" stroke="{secondary}" stroke-width="3" /><line x1="180" y1="150" x2="180" y2="156" stroke="{secondary}" stroke-width="3" /><line x1="210" y1="150" x2="210" y2="156" stroke="{secondary}" stroke-width="3" />
+    </svg>"""
+
+
 # The four fixed-role bottom panels (Go Deeper / Daily Ritual / Letting Go / Affirmations) each
 # always use one of these, rather than the keyword-matched _THEME_REGISTRY below — their role on
 # the board is fixed by position, not by what the card's own text happens to mention, so they need
@@ -732,26 +1012,66 @@ _ABSTRACT_SVG_COUNT = 3
 # actively mentor first-time founders" gets the studio/building scene it's actually about instead
 # of being swallowed by the broader mentorship keyword match.
 _THEME_REGISTRY: Tuple[Tuple[str, Tuple[str, ...], Any], ...] = (
+    # --- Expansion batch (24 new themes) — placed ahead of the broader catch-alls below (studio's
+    # "build\w*"/"design\w*", fitness's "health"/"body"/"energy") so a specific match like "AI
+    # agents" or "career" wins priority over an incidental broad-keyword hit on the same text. ---
+    ("ai_agents", ("ai agent\\w*", "ai", "automat\\w*", "artificial intelligence",
+                   "machine learning", "chatbot\\w*", "algorithm\\w*"), _ai_agents_svg),
+    ("coding", ("cod\\w*", "laptop\\w*", "program\\w*", "develop\\w*", "software", "app\\w*"),
+     _coding_svg),
+    ("phone_detox", ("phone\\w*", "screen time", "digital detox", "unplug\\w*", "offline"),
+     _phone_detox_svg),
+    ("startup", ("startup\\w*", "entrepreneur\\w*", "founder\\w*", "venture\\w*", "launch\\w*"),
+     _startup_svg),
+    ("career", ("career\\w*", "promot\\w*", "job\\w*", "interview\\w*", "hire\\w*", "appraisal\\w*",
+                "offer letter\\w*"), _career_svg),
+    ("painting", ("paint\\w*", "artist\\w*", "sketch\\w*", "canvas\\w*", "draw\\w*",
+                  "illustrat\\w*"), _painting_svg),
+    ("singing", ("sing\\w*", "sang", "sung", "singer\\w*", "vocal\\w*", "microphone\\w*",
+                 "choir\\w*"), _singing_svg),
+    ("dance", ("danc\\w*", "ballet\\w*", "choreograph\\w*"), _dance_svg),
+    ("yoga", ("yoga\\w*", "stretch\\w*", "flexib\\w*", "asana\\w*"), _yoga_svg),
+    ("sleep", ("sleep\\w*", "rest\\w*", "nap\\w*", "insomnia"), _sleep_svg),
+    ("fashion", ("cloth\\w*", "fashion\\w*", "outfit\\w*", "wardrobe\\w*", "style\\w*"),
+     _fashion_svg),
+    ("sneakers", ("shoe\\w*", "sneaker\\w*", "footwear"), _sneakers_svg),
+    ("party", ("part\\w*", "celebrat\\w*", "birthday\\w*", "festiv\\w*"), _party_svg),
+    ("gaming", ("game\\w*", "gaming", "console\\w*", "esport\\w*", "playstation\\w*",
+                "controller\\w*"), _gaming_svg),
+    ("school", ("school\\w*", "classroom\\w*", "exam\\w*", "homework\\w*"), _school_svg),
+    ("graduation", ("graduat\\w*", "college\\w*", "university\\w*", "degree\\w*",
+                    "convocation\\w*"), _graduation_svg),
+    ("nature", ("nature\\w*", "outdoor\\w*", "forest\\w*", "tree\\w*"), _nature_svg),
+    ("romance", ("relationship\\w*", "romance\\w*", "romantic\\w*", "partner\\w*", "marriage\\w*",
+                "wedding\\w*", "love\\w*"), _romance_svg),
+    ("roadtrip", ("road trip\\w*", "drive\\w*", "highway\\w*", "car journey\\w*"), _roadtrip_svg),
+    ("flights", ("flight\\w*", "airport\\w*", "fly\\w*", "airplane\\w*"), _flights_svg),
+    ("cooking", ("cook\\w*", "recipe\\w*", "kitchen\\w*"), _cooking_svg),
+    ("piggybank", ("saving\\w* account", "piggy bank\\w*", "nest egg\\w*", "fd\\b", "deposit\\w*"),
+     _piggybank_svg),
+    ("journal", ("journal\\w*", "diary", "diaries"), _journal_svg),
+    ("garden", ("garden\\w*", "balcony", "plant\\w*"), _garden_svg),
+    # --- Original 11 themes ---
     ("studio", ("studio", "architect\\w*", "design\\w*", "build\\w*", "construct\\w*", "workshop",
                 "office", "atelier", "compan\\w*"), _studio_svg),
     ("contribution", ("mentor\\w*", "volunteer\\w*", "contribut\\w*", "legacy", "give back",
                       "open doors", "govern\\w* school", "first-time founder\\w*"), _contribution_svg),
-    ("fitness", ("health", "run", "running", "train\\w*", "marathon", "fitness", "gym", "yoga",
-                 "workout", "body", "sleep", "energy"), _fitness_svg),
+    ("fitness", ("health", "run", "running", "train\\w*", "marathon", "fitness", "gym",
+                 "workout", "body", "energy"), _fitness_svg),
     ("torii", ("kyoto", "japan\\w*", "torii", "shrine\\w*", "temple\\w*"), _torii_svg),
     ("travel", ("travel", "trip", "mountain\\w*", "leh", "goa", "hike", "hiking", "trek\\w*",
                 "adventure\\w*"), _travel_svg),
     ("wealth", ("wealth", "money", "fund\\w*", "saving\\w*", "loan\\w*", "invest\\w*", "finance\\w*",
                 "revenue"), _wealth_svg),
-    ("music", ("music", "song\\w*", "sing\\w*", "sang", "sung", "instrument\\w*", "guitar\\w*",
+    ("music", ("music", "song\\w*", "instrument\\w*", "guitar\\w*",
                "piano\\w*", "bansuri", "flute\\w*", "concert\\w*"), _music_svg),
-    ("books", ("book\\w*", "read\\w*", "learn\\w*", "study", "studied", "studying", "write\\w*",
-               "journal\\w*"), _books_svg),
+    ("books", ("book\\w*", "read\\w*", "learn\\w*", "study", "studied", "studying", "write\\w*"),
+     _books_svg),
     ("mind", ("mind", "mindset", "calm\\w*", "still\\w*", "meditat\\w*", "morning\\w*", "peace\\w*",
-              "spirit\\w*"), _mind_svg),
+              "spirit\\w*", "mindful\\w*", "clarity"), _mind_svg),
     ("farm", ("farm\\w*", "land", "crop\\w*", "harvest\\w*", "borewell", "soil", "acre\\w*",
-              "monsoon", "village", "garden\\w*"), _farm_svg),
-    ("family", ("famil\\w*", "friend\\w*", "home", "dinner", "love\\w*", "parent\\w*", "kid", "kids",
+              "monsoon", "village"), _farm_svg),
+    ("family", ("famil\\w*", "friend\\w*", "home", "dinner", "parent\\w*", "kid", "kids",
                 "community", "sunday\\w*", "weekend\\w*", "date night\\w*"), _family_svg),
 )
 
@@ -826,18 +1146,18 @@ def _pick_fullbleed_svg(
         used_themes = set()
     txt = f"{heading} {content}".lower()
 
-    if any(k in txt for k in ("guitar", "acoustic", "ukulele", "chord")):
+    if _kw_match(txt, "guitar\\w*", "acoustic\\w*", "ukulele\\w*", "chord\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice"><path d="M 0 165 Q 180 140 360 165 L 360 200 L 0 200 Z" fill="#8b9670" opacity="0.35"/><g transform="translate(135, 35) rotate(-25 45 70)"><ellipse cx="45" cy="95" rx="32" ry="38" fill="#a84e2b"/><ellipse cx="45" cy="58" rx="22" ry="26" fill="#a84e2b"/><circle cx="45" cy="78" r="10" fill="#1b2642"/><rect x="40" y="2" width="10" height="52" rx="3" fill="#1b2642"/><rect x="37" y="0" width="16" height="10" rx="2" fill="#e2a538"/></g></svg>'
-    if any(k in txt for k in ("camera", "photograph", "photo", "lens", "street")):
+    if _kw_match(txt, "camera\\w*", "photograph\\w*", "photo\\w*", "lens\\w*", "street\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice"><path d="M 0 165 Q 180 140 360 165 L 360 200 L 0 200 Z" fill="#7d8ca3" opacity="0.35"/><rect x="115" y="72" width="130" height="84" rx="12" fill="#1b2642"/><rect x="148" y="56" width="44" height="18" rx="5" fill="#1b2642"/><circle cx="180" cy="114" r="28" fill="#faf6ee"/><circle cx="180" cy="114" r="19" fill="#a84e2b"/><circle cx="180" cy="114" r="9" fill="#1b2642"/><circle cx="226" cy="88" r="5" fill="#e2a538"/></svg>'
 
-    if any(k in txt for k in ("brace", "smile", "teeth", "dental", "aligner")):
+    if _kw_match(txt, "brace\\w*", "smile\\w*", "teeth", "dental\\w*", "aligner\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice"><circle cx="180" cy="110" r="68" fill="#e2a538" opacity="0.25"/><path d="M 115 105 Q 180 165 245 105" fill="none" stroke="#1b2642" stroke-width="10" stroke-linecap="round"/><path d="M 135 120 L 145 120 M 160 128 L 170 128 M 190 128 L 200 128 M 215 120 L 225 120" stroke="#a84e2b" stroke-width="6" stroke-linecap="round"/><circle cx="265" cy="55" r="5" fill="#a84e2b"/><circle cx="95" cy="65" r="4" fill="#5b684b"/></svg>'
-    if any(k in txt for k in ("gym", "dumbbell", "strength", "lift", "workout")):
+    if _kw_match(txt, "gym\\w*", "dumbbell\\w*", "strength\\w*", "lift\\w*", "workout\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice"><path d="M 0 155 Q 180 125 360 155 L 360 200 L 0 200 Z" fill="rgba(255,255,255,0.14)"/><rect x="125" y="108" width="110" height="12" rx="6" fill="#faf6ee"/><rect x="102" y="84" width="18" height="60" rx="5" fill="#e2a538"/><rect x="86" y="94" width="12" height="40" rx="4" fill="#faf6ee"/><rect x="240" y="84" width="18" height="60" rx="5" fill="#e2a538"/><rect x="262" y="94" width="12" height="40" rx="4" fill="#faf6ee"/></svg>'
-    if any(k in txt for k in ("communicat", "speak", "meeting", "present", "voice", "pitch")):
+    if _kw_match(txt, "communicat\\w*", "speak\\w*", "meeting\\w*", "present\\w*", "voice\\w*", "pitch\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice"><rect x="125" y="65" width="110" height="70" rx="14" fill="#1b2642"/><polygon points="155,135 140,162 178,135" fill="#1b2642"/><circle cx="155" cy="100" r="6" fill="#e2a538"/><circle cx="180" cy="100" r="6" fill="#faf6ee"/><circle cx="205" cy="100" r="6" fill="#e2a538"/></svg>'
-    if any(k in txt for k in ("cafe", "coffee", "tea", "bakery", "bistro", "kitchen", "cook", "restaurant")):
+    if _kw_match(txt, "cafe\\w*", "coffee\\w*", "tea", "bakery\\w*", "bistro\\w*", "restaurant\\w*"):
         return '<svg class="svg-bg" viewBox="0 0 460 360" preserveAspectRatio="xMidYMax slice"><path d="M 0 300 L 460 285 L 460 360 L 0 360 Z" fill="#e5d5bc" /><rect x="275" y="215" width="90" height="72" rx="14" fill="#a84e2b" /><path d="M 365 232 C 392 232, 392 268, 365 268" fill="none" stroke="#a84e2b" stroke-width="8" /><ellipse cx="320" cy="292" rx="68" ry="10" fill="#1b2642" /><path d="M 298 196 Q 290 178 302 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 320 192 Q 312 172 324 155" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /><path d="M 342 196 Q 334 178 346 162" fill="none" stroke="#b8562e" stroke-width="3" stroke-linecap="round" /></svg>'
     matched = [name for name, words, _builder in _THEME_REGISTRY if _kw_match(txt, *words)]
     builders = {name: builder for name, _words, builder in _THEME_REGISTRY}
@@ -845,7 +1165,19 @@ def _pick_fullbleed_svg(
     if chosen is not None:
         used_themes.add(chosen)
         return builders[chosen](txt, card_bg)
-    # Every theme this card actually matches (if any) is taken — fall back to a neutral variant.
+    if not matched:
+        # Zero keyword matches across all 6 inline + 35 registry themes — a genuinely unmatched
+        # topic, not just a matched-but-already-taken collision. Only here (never for the
+        # already-taken case above) is it worth the network round-trip to try an AI-generated
+        # illustration; _ai_generate_svg already fails closed (returns None) on any missing key,
+        # timeout, or malformed response, so this is always safe to fall through from.
+        ai_svg = _ai_generate_svg(heading, content)
+        if ai_svg:
+            if 'class="svg-bg"' not in ai_svg:
+                ai_svg = ai_svg.replace("<svg", '<svg class="svg-bg"', 1)
+            return ai_svg
+    # Every theme this card actually matches (if any) is taken, or the AI fallback was unavailable
+    # — fall back to a neutral variant rather than leaving the card without an illustration.
     return _pick_abstract_svg(txt, used_themes, card_bg)
 
 
@@ -984,7 +1316,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
     )
 
     def _bottom_panel(idx: int, bg: str, fg: str, head: str, body: str, theme_name: str, svg_builder) -> str:
-        svg = _pick_fullbleed_svg(head, body) if (idx == 0 and "go deeper" not in head.lower()) else _pick_fixed_svg(theme_name, svg_builder, f"{head} {body}".lower(), used_themes, bg)
+        svg = _pick_fullbleed_svg(head, body, used_themes, bg) if (idx == 0 and "go deeper" not in head.lower()) else _pick_fixed_svg(theme_name, svg_builder, f"{head} {body}".lower(), used_themes, bg)
         bcls = "badge-navy" if fg != "#ffffff" else "badge-light"
         if idx == 3:
             # Affirmations panel: each iam_line is its own stacked italic line (not one paragraph),
