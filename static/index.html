@@ -558,7 +558,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 2px 4px 12px;
+      padding: 2px 56px 12px;
       border-bottom: 1px solid var(--border);
     }
 
@@ -1513,6 +1513,182 @@
       .glitter-spark, .chandelier-wrap, .meditation-dot { animation: none; }
     }
 
+    /* === Total Page Redesign: Top Sanctuary Banner, Chat Panel & Footer Cards === */
+    .page-shell {
+      position: relative;
+      display: grid;
+      gap: 18px;
+      width: 100%;
+      max-width: 1190px;
+      margin: 0 auto;
+    }
+
+    .celestial-topbar {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: clamp(18px, 3vw, 28px) clamp(16px, 4vw, 40px);
+      border-radius: clamp(22px, 3.5vw, 30px);
+      border: 1px solid var(--border-strong);
+      background:
+        radial-gradient(ellipse 75% 80% at 50% 0%, rgba(244, 213, 141, 0.16), transparent 65%),
+        radial-gradient(ellipse 65% 75% at 20% 100%, rgba(33, 125, 142, 0.28), transparent 65%),
+        radial-gradient(ellipse 65% 75% at 80% 100%, rgba(230, 169, 75, 0.14), transparent 65%),
+        linear-gradient(155deg, rgba(7, 23, 35, 0.88), rgba(5, 15, 24, 0.94));
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: inset 0 1px 0 rgba(255, 236, 188, 0.18), var(--shadow);
+    }
+
+    .topbar-symbols {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      color: var(--gold);
+      font-size: 0.92rem;
+      letter-spacing: 0.22em;
+      margin-bottom: 6px;
+      text-shadow: 0 0 12px rgba(244, 213, 141, 0.65);
+    }
+
+    .topbar-title {
+      font: 400 clamp(2rem, 4.6vw, 3.1rem)/1.02 "Instrument Serif", Georgia, serif;
+      color: #fbf2de;
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 24px rgba(244, 213, 141, 0.28);
+    }
+
+    .topbar-sub {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: rgba(244, 213, 141, 0.86);
+    }
+
+    .chat-panel {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+    }
+
+    .chat-badge-done {
+      font: italic 400 0.92rem/1 "Instrument Serif", Georgia, serif;
+      color: var(--gold);
+      opacity: 0.85;
+    }
+
+    .empty-parchment {
+      padding: 18px 20px;
+      border-radius: 16px;
+      border: 1px solid rgba(244, 213, 141, 0.28);
+      background:
+        radial-gradient(circle at 50% 0%, rgba(244, 213, 141, 0.12), transparent 60%),
+        linear-gradient(155deg, rgba(14, 38, 54, 0.72), rgba(8, 22, 33, 0.86));
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .empty-pillars {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(244, 213, 141, 0.16);
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .cosmic-footer-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      width: 100%;
+    }
+
+    @media (max-width: 960px) {
+      .cosmic-footer-grid { grid-template-columns: 1fr; }
+    }
+
+    .cosmic-card {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px;
+      border-radius: 24px;
+      border: 1px solid var(--border);
+      background:
+        radial-gradient(circle at 85% 15%, rgba(244, 213, 141, 0.1), transparent 55%),
+        linear-gradient(160deg, rgba(8, 24, 36, 0.84), rgba(6, 17, 27, 0.92));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: inset 0 1px 0 rgba(255, 236, 188, 0.12), var(--shadow);
+    }
+
+    .cosmic-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--gold);
+      font: 400 1.28rem/1.1 "Instrument Serif", Georgia, serif;
+    }
+
+    .cosmic-quote-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .cosmic-quote-item {
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(244, 213, 141, 0.18);
+      background: rgba(12, 34, 48, 0.68);
+      color: #f6ead0;
+      font: italic 400 0.96rem/1.35 "Instrument Serif", Georgia, serif;
+    }
+
+    .meditation-lotus-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid rgba(87, 197, 208, 0.25);
+      background: rgba(10, 34, 48, 0.72);
+    }
+
+    .meditation-lotus-row svg {
+      width: 34px;
+      height: 34px;
+      flex: none;
+      color: var(--gold);
+      filter: drop-shadow(0 0 10px rgba(244, 213, 141, 0.5));
+    }
+
+    .meditation-lotus-row p {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .journal-whisper {
+      margin-top: 12px;
+      text-align: center;
+      color: var(--gold);
+      font: italic 400 0.96rem/1.3 "Instrument Serif", Georgia, serif;
+      opacity: 0.9;
+    }
+
   </style>
 </head>
 <body>
@@ -1531,7 +1707,36 @@
     </symbol>
   </svg>
 
-  <main id="heroExperience" class="container" hidden inert>
+  <main id="heroExperience" class="page-shell" hidden inert>
+    <header class="celestial-topbar">
+      <div class="glitter-field" aria-hidden="true">
+        <span class="glitter-spark" style="top:9%;left:11%;--twinkle-dur:3.8s;--twinkle-delay:0s">✦</span>
+        <span class="glitter-spark" style="top:16%;left:84%;--twinkle-dur:4.6s;--twinkle-delay:0.9s">✧</span>
+        <span class="glitter-spark" style="top:74%;left:88%;--twinkle-dur:4.9s;--twinkle-delay:0.7s">✦</span>
+        <span class="glitter-spark" style="top:63%;left:10%;--twinkle-dur:4.3s;--twinkle-delay:1.9s">✧</span>
+      </div>
+      <div class="chandelier-wrap chandelier-left" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
+      <div class="chandelier-wrap chandelier-right" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
+      <div class="topbar-symbols" aria-hidden="true">
+        <span>☽</span>
+        <span>✦</span>
+        <svg class="mystic-eye-svg" viewBox="0 0 42 26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+          <path d="M3 13c5.5-7 12-9.5 18-9.5S33.5 6 39 13c-5.5 7-12 9.5-18 9.5S8.5 20 3 13z" />
+          <circle cx="21" cy="13" r="4.6" />
+          <circle cx="21" cy="13" r="1.8" fill="currentColor" />
+          <path d="M21 1v2.5M21 22.5V25M11 3.5l1.5 2M31 3.5l-1.5 2" />
+        </svg>
+        <span>∞</span>
+        <span>☼</span>
+      </div>
+      <h2 class="topbar-title">Manifest It</h2>
+      <p class="topbar-sub">Your Dreams Are Real · Trust The Universe · 2027 Sanctuary</p>
+    </header>
+    <div class="container">
     <section class="card voice-panel" aria-labelledby="voiceTitle">
       <div class="glitter-field" aria-hidden="true">
         <span class="glitter-spark" style="top:9%;left:11%;--twinkle-dur:3.8s;--twinkle-delay:0s">✦</span>
@@ -1635,44 +1840,39 @@
         <a class="conversation-jump" href="#conversation">Conversation ↓</a>
         <button id="editOnboardingBtn" type="button" class="btn-ghost" hidden>Start new session</button>
       </div>
-
-      <div class="sanctuary-drawer">
-        <div class="sanctuary-toggle-row">
-          <button id="sanctuaryToggleBtn" type="button" class="sanctuary-pill-btn" aria-expanded="false">✧ Intention Notes, Sigils &amp; Quotes</button>
-        </div>
-        <div id="sanctuaryGrid" class="sanctuary-grid" hidden>
-          <div class="dream-note-card">
-            <div class="dream-note-header"><span>♡ Thank You, Universe</span><span>☽ ✦ ☼</span></div>
-            <p class="dream-note-quote">“Manifest it — your dreams are real. Trust the Universe.”</p>
-            <textarea id="dreamNoteInput" class="dream-note-input" aria-label="Personal manifestation note" placeholder="Write your manifestation affirmation or gratitude note…"></textarea>
-          </div>
-          <div class="dream-note-card">
-            <div class="dream-note-header"><span>✦ Sacred Intention Sigils</span><span id="sigilActiveLabel" style="font-size:0.78rem">Infinity ∞</span></div>
-            <p id="sigilBlessing" class="dream-note-quote" style="font-size:0.88rem">Infinite possibilities, infinite blessings.</p>
-            <div class="sigil-grid">
-              <button type="button" class="sigil-card" aria-pressed="true" data-sigil="infinity" data-label="Infinity ∞" data-blessing="Infinite possibilities, infinite blessings."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg><span>Infinity ∞</span></button>
-              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="works-out" data-label="Works Out" data-blessing="Everything is always working out in my favor."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v16M5 11h14M7 7c2 4 8 4 10 0" /><circle cx="8" cy="4.5" r="1" fill="currentColor" /><circle cx="12" cy="3.5" r="1" fill="currentColor" /><circle cx="16" cy="4.5" r="1" fill="currentColor" /></svg><span>Works Out</span></button>
-              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="love" data-label="Abundant Love" data-blessing="I attract and receive unconditional love in every form."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" /><path d="M12 7v5M9.5 9.5h5" /></svg><span>Abundant Love</span></button>
-              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="protection" data-label="Grounding" data-blessing="I am grounded, protected, and surrounded by light."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="12" rx="4.5" ry="7" /><path d="M12 9.5c1.5 0 2 1.2 1.5 2.5-.6 1.4-2.4 1.6-2.8.2" /><circle cx="12" cy="3" r="1" fill="currentColor" /><circle cx="12" cy="21" r="1" fill="currentColor" /></svg><span>Grounding</span></button>
-              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="creation" data-label="Creation" data-blessing="My spoken intentions take form with ease and grace."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M9 6l6-2M9 9l6-2M12 12l5 4.5-5 4.5-5-4.5z" /></svg><span>Creation</span></button>
-              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="success" data-label="Success" data-blessing="I am aligned with my purpose and welcome radiant success."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 20V5l5 4-5 4 6 6" /><circle cx="12" cy="3" r="1" fill="currentColor" /></svg><span>Success</span></button>
-            </div>
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- Right: Conversation -->
     <section id="conversation" class="card chat-panel" aria-labelledby="chatTitle">
+      <div class="glitter-field" aria-hidden="true">
+        <span class="glitter-spark" style="top:9%;left:11%;--twinkle-dur:3.8s;--twinkle-delay:0s">✦</span>
+        <span class="glitter-spark" style="top:16%;left:84%;--twinkle-dur:4.6s;--twinkle-delay:0.9s">✧</span>
+        <span class="glitter-spark" style="top:74%;left:88%;--twinkle-dur:4.9s;--twinkle-delay:0.7s">✦</span>
+        <span class="glitter-spark" style="top:63%;left:10%;--twinkle-dur:4.3s;--twinkle-delay:1.9s">✧</span>
+      </div>
+      <div class="chandelier-wrap chandelier-left" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
+      <div class="chandelier-wrap chandelier-right" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
       <header class="chat-header">
         <h2 id="chatTitle"><span class="chat-header-symbol" aria-hidden="true">✦</span>Conversation</h2>
+        <span class="chat-badge-done" aria-hidden="true">And so it is done</span>
         <button id="chatLatest" class="chat-latest" type="button" aria-controls="messages" hidden>Latest ↓</button>
       </header>
       <div id="messages" class="messages" role="log" aria-label="Transcript" tabindex="0">
         <div id="emptyState" class="empty-state">
-          <div class="empty-celestial" aria-hidden="true">☽ ✦ ☼</div>
-          <p class="empty-quote">“Dear Universe, show me how good it gets.”</p>
-          <p>Your voice ritual &amp; manifestation transcript will appear here.</p>
+          <div class="empty-parchment">
+            <div class="empty-celestial" aria-hidden="true">☽ ✦ ☼</div>
+            <p class="empty-quote">“I deserve it. I attract it. I receive it. I am it.”</p>
+            <p>Dear Universe, show me how good it gets. Your manifestation transcript will appear here.</p>
+            <div class="empty-pillars" aria-hidden="true">
+              <span>∞ Infinity</span>
+              <span>♡ Love</span>
+              <span>☼ Success</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1687,9 +1887,56 @@
         <button id="sendBtn" type="submit" class="btn-send" aria-label="Send" disabled>→</button>
       </form>
     </section>
+    </div>
+
+    <section class="cosmic-footer-grid" aria-label="Manifestation Sanctuary">
+      <article class="cosmic-card">
+        <div class="cosmic-card-head"><span>✦ Manifestation Quotes</span><span>☽ ☼</span></div>
+        <div class="cosmic-quote-list">
+          <p class="cosmic-quote-item">“The Universe is always working in my favor.”</p>
+          <p class="cosmic-quote-item">“Dear Universe, show me how good it gets.”</p>
+          <p class="cosmic-quote-item">“I am grateful — and so it is done.”</p>
+          <p class="cosmic-quote-item">“What I seek is already seeking me in divine timing.”</p>
+        </div>
+      </article>
+      <article class="cosmic-card">
+        <div class="cosmic-card-head"><span>☼ Meditation &amp; Alignment</span><span>∞</span></div>
+        <div class="meditation-lotus-row">
+          <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6c3 4.5 4.5 8.5 4.5 12.5S20.5 26 18 28c-2.5-2-4.5-5.5-4.5-9.5S15 10.5 18 6z" /><path d="M18 28c-5.5-1-9.5-4.5-11-9.5 3.5-1 7 0 9.5 2.5M18 28c5.5-1 9.5-4.5 11-9.5-3.5-1-7 0-9.5 2.5" /><circle cx="18" cy="3.5" r="1.2" fill="currentColor" /></svg>
+          <p>Close your eyes for one deep breath. Feel your 2027 vision as already lived, already yours.</p>
+        </div>
+        <div class="meditation-halo" style="margin:0">
+          <span class="iam-chip">✦ I AM HEALTHY</span>
+          <span class="iam-chip">✦ I AM LOVED</span>
+          <span class="iam-chip">✦ I AM WEALTHY</span>
+          <span class="iam-chip">✦ I AM CONFIDENT</span>
+          <span class="iam-chip">✦ I AM STRONG</span>
+          <span class="iam-chip">✦ I AM ENOUGH</span>
+        </div>
+      </article>
+      <article class="cosmic-card">
+        <div class="cosmic-card-head"><span>♡ Intention Note &amp; Sigils</span><span id="sigilActiveLabel" style="font-size:0.82rem">Infinity ∞</span></div>
+        <textarea id="dreamNoteInput" class="dream-note-input" aria-label="Sanctuary manifestation note" placeholder="Write your manifestation affirmation or gratitude note…"></textarea>
+        <p id="sigilBlessing" class="dream-note-quote" style="margin:0;font-size:0.85rem">✦ Infinite possibilities, infinite blessings.</p>
+        <div class="sigil-grid">
+          <button type="button" class="sigil-card" aria-pressed="true" data-sigil="infinity" data-label="Infinity ∞" data-blessing="Infinite possibilities, infinite blessings."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg><span>Infinity ∞</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="works-out" data-label="Works Out" data-blessing="Everything is always working out in my favor."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v16M5 11h14M7 7c2 4 8 4 10 0" /><circle cx="8" cy="4.5" r="1" fill="currentColor" /><circle cx="12" cy="3.5" r="1" fill="currentColor" /><circle cx="16" cy="4.5" r="1" fill="currentColor" /></svg><span>Works Out</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="love" data-label="Abundant Love" data-blessing="I attract and receive unconditional love in every form."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" /><path d="M12 7v5M9.5 9.5h5" /></svg><span>Abundant Love</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="protection" data-label="Grounding" data-blessing="I am grounded, protected, and surrounded by light."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="12" rx="4.5" ry="7" /><path d="M12 9.5c1.5 0 2 1.2 1.5 2.5-.6 1.4-2.4 1.6-2.8.2" /><circle cx="12" cy="3" r="1" fill="currentColor" /><circle cx="12" cy="21" r="1" fill="currentColor" /></svg><span>Grounding</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="creation" data-label="Creation" data-blessing="My spoken intentions take form with ease and grace."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M9 6l6-2M9 9l6-2M12 12l5 4.5-5 4.5-5-4.5z" /></svg><span>Creation</span></button>
+          <button type="button" class="sigil-card" aria-pressed="false" data-sigil="success" data-label="Success" data-blessing="I am aligned with my purpose and welcome radiant success."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 20V5l5 4-5 4 6 6" /><circle cx="12" cy="3" r="1" fill="currentColor" /></svg><span>Success</span></button>
+        </div>
+      </article>
+    </section>
   </main>
 
   <dialog id="onboardingModal" class="modal-card" aria-labelledby="journalTitle" closedby="none">
+      <div class="chandelier-wrap chandelier-left" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
+      <div class="chandelier-wrap chandelier-right" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
       <header id="journalHeading" class="journal-heading" hidden>
         <h2 id="journalTitle">Your 2027 vision</h2>
         <button id="verifyEmailBtn" class="btn-ghost" type="button" hidden style="display:none !important">Send email verification link</button>
@@ -1703,8 +1950,13 @@
           <div id="journalSheet" class="journal-sheet">
             <div id="stepEmail" class="journal-cover">
               <div>
+                <div class="mystic-eye-badge" aria-hidden="true">
+                  <span class="celestial-line"></span><span>☽</span>
+                  <svg class="mystic-eye-svg" viewBox="0 0 42 26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 13c5.5-7 12-9.5 18-9.5S33.5 6 39 13c-5.5 7-12 9.5-18 9.5S8.5 20 3 13z" /><circle cx="21" cy="13" r="4.6" /><circle cx="21" cy="13" r="1.8" fill="currentColor" /><path d="M21 1v2.5M21 22.5V25M11 3.5l1.5 2M31 3.5l-1.5 2" /></svg>
+                  <span>✦</span><span class="celestial-line"></span>
+                </div>
                 <h3>Manifest 2027</h3>
-                <p class="journal-cover-quote">✦ The Universe is always working in my favor ✦</p>
+                <p class="journal-cover-quote">✦ Your dreams are real · Trust the Universe ✦</p>
                 <form id="emailForm">
                   <div class="field-group">
                     <label for="emailInput">What’s your email address?</label>

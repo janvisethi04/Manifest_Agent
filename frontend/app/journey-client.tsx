@@ -7,7 +7,10 @@ import { HeroCall, type Turn } from "./voice/call";
 import { Conversation, nearTranscriptEnd } from "./voice/conversation";
 import { HeroStatus, HeroVoiceButtons, heroControls, useHeroView } from "./voice/controls";
 import { HeroOrb } from "./voice/orb";
-import { CelestialChandeliers, GlitterField, ManifestationSanctuary, MeditationAffirmationHalo, MysticEyeCrest } from "./voice/sanctuary";
+import {
+  CelestialChandeliers, CelestialTopBanner, CosmicFooterSanctuary,
+  GlitterField, MeditationAffirmationHalo, MysticEyeCrest,
+} from "./voice/sanctuary";
 import { voiceSession } from "./voice/session";
 
 const visitKey = "hero_voice_journey_state";
@@ -147,7 +150,9 @@ export function JourneyClient() {
 
   return <>
     <VoiceIcons />
-    <main id="heroExperience" className="container" hidden={!entered} inert={!entered}>
+    <main id="heroExperience" className="page-shell" hidden={!entered} inert={!entered}>
+      <CelestialTopBanner />
+      <div className="container">
       <section className="card voice-panel" aria-labelledby="voiceTitle">
         <GlitterField />
         <CelestialChandeliers />
@@ -179,9 +184,10 @@ export function JourneyClient() {
               try { sessionStorage.removeItem(visitKey); } catch { /* Storage may be unavailable. */ }
             }}>Start new session</button>
         </div>
-        <ManifestationSanctuary />
       </section>
       <Conversation board={board} />
+      </div>
+      <CosmicFooterSanctuary />
     </main>
     <PrimingDialog active={!entered} initialized={initialized} profile={profile} verificationError={verificationError}
       update={update} complete={(fresh, context) => {

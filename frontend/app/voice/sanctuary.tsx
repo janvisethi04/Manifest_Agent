@@ -251,3 +251,121 @@ export function ManifestationSanctuary() {
     </div>
   );
 }
+
+const footerQuotes = [
+  "“The Universe is always working in my favor.”",
+  "“Dear Universe, show me how good it gets.”",
+  "“I am grateful — and so it is done.”",
+  "“What I seek is already seeking me in divine timing.”",
+];
+
+export function CelestialTopBanner() {
+  return (
+    <header className="celestial-topbar">
+      <GlitterField />
+      <CelestialChandeliers />
+      <div className="topbar-symbols" aria-hidden="true">
+        <span>☽</span>
+        <span>✦</span>
+        <svg className="mystic-eye-svg" viewBox="0 0 42 26" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <path d="M3 13c5.5-7 12-9.5 18-9.5S33.5 6 39 13c-5.5 7-12 9.5-18 9.5S8.5 20 3 13z" />
+          <circle cx="21" cy="13" r="4.6" />
+          <circle cx="21" cy="13" r="1.8" fill="currentColor" />
+          <path d="M21 1v2.5M21 22.5V25M11 3.5l1.5 2M31 3.5l-1.5 2" />
+        </svg>
+        <span>∞</span>
+        <span>☼</span>
+      </div>
+      <h2 className="topbar-title">Manifest It</h2>
+      <p className="topbar-sub">Your Dreams Are Real · Trust The Universe · 2027 Sanctuary</p>
+    </header>
+  );
+}
+
+export function CosmicFooterSanctuary() {
+  const [activeSigil, setActiveSigil] = useState<string>("infinity");
+  const [note, setNote] = useState("I deserve it. I attract it. I receive it. I am it.");
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(noteStorageKey);
+      if (saved) setNote(saved);
+    } catch { /* Storage may be unavailable. */ }
+  }, []);
+
+  const selectedSigil = sacredSigils.find(s => s.id === activeSigil) ?? sacredSigils[0];
+
+  return (
+    <section className="cosmic-footer-grid" aria-label="Manifestation Sanctuary">
+      <article className="cosmic-card">
+        <GlitterField />
+        <div className="cosmic-card-head">
+          <span>✦ Manifestation Quotes</span>
+          <span>☽ ☼</span>
+        </div>
+        <div className="cosmic-quote-list">
+          {footerQuotes.map(quote => (
+            <p key={quote} className="cosmic-quote-item">{quote}</p>
+          ))}
+        </div>
+      </article>
+
+      <article className="cosmic-card">
+        <GlitterField />
+        <div className="cosmic-card-head">
+          <span>☼ Meditation &amp; Alignment</span>
+          <span>∞</span>
+        </div>
+        <div className="meditation-lotus-row">
+          <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M18 6c3 4.5 4.5 8.5 4.5 12.5S20.5 26 18 28c-2.5-2-4.5-5.5-4.5-9.5S15 10.5 18 6z" />
+            <path d="M18 28c-5.5-1-9.5-4.5-11-9.5 3.5-1 7 0 9.5 2.5M18 28c5.5-1 9.5-4.5 11-9.5-3.5-1-7 0-9.5 2.5" />
+            <circle cx="18" cy="3.5" r="1.2" fill="currentColor" />
+          </svg>
+          <p>Close your eyes for one deep breath. Feel your 2027 vision as already lived, already yours.</p>
+        </div>
+        <div className="meditation-halo" style={{ margin: 0 }}>
+          {["I AM HEALTHY", "I AM LOVED", "I AM WEALTHY", "I AM CONFIDENT", "I AM STRONG", "I AM ENOUGH"].map(item => (
+            <span key={item} className="iam-chip">✦ {item}</span>
+          ))}
+        </div>
+      </article>
+
+      <article className="cosmic-card">
+        <GlitterField />
+        <div className="cosmic-card-head">
+          <span>♡ Intention Note &amp; Sigils</span>
+          <span style={{ fontSize: "0.82rem" }}>{selectedSigil.label}</span>
+        </div>
+        <textarea
+          className="dream-note-input"
+          aria-label="Sanctuary manifestation note"
+          placeholder="Write your manifestation affirmation or gratitude note…"
+          value={note}
+          onChange={event => {
+            const value = event.target.value;
+            setNote(value);
+            try { localStorage.setItem(noteStorageKey, value); } catch { /* ignore */ }
+          }}
+        />
+        <p className="dream-note-quote" style={{ margin: 0, fontSize: "0.85rem" }}>
+          ✦ {selectedSigil.blessing}
+        </p>
+        <div className="sigil-grid">
+          {sacredSigils.map(sigil => (
+            <button
+              key={sigil.id}
+              type="button"
+              className="sigil-card"
+              aria-pressed={sigil.id === activeSigil}
+              onClick={() => setActiveSigil(sigil.id)}
+            >
+              {sigil.svg}
+              <span>{sigil.label}</span>
+            </button>
+          ))}
+        </div>
+      </article>
+    </section>
+  );
+}

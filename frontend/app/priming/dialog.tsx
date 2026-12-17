@@ -186,6 +186,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
               next={() => void next()}>
               {step === "calendar" && <ReflectionNote editor={editor} prompt={key} />}
             </ReflectionCalendar>
+            <p className="journal-whisper">✦ Everything is always working out in my favor ✦</p>
           </div>
         </div>
         <div ref={overlays} style={{ display: "contents" }} aria-hidden="true" />
