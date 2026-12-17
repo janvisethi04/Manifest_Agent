@@ -184,3 +184,17 @@ html::-webkit-scrollbar,
 body::-webkit-scrollbar {
   display: none;
 }
+
+/* Align session switcher & View full screen button, tighten subtitle spacing */
+#pastSessions,
+#boardLink {
+  height: 40px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+#boardStatus {
+  margin-top: -2px !important;
+  margin-bottom: 12px !important;
+}
