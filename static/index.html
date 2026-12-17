@@ -1259,6 +1259,260 @@
       margin-bottom: 2px;
     }
 
+    /* === Dreamy Glitter, Chandeliers, Eye, Meditation & Sanctuary Notes === */
+    @keyframes glitter-twinkle {
+      0%, 100% { opacity: 0.28; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+
+    @keyframes chandelier-sway {
+      0%, 100% { transform: rotate(-1.6deg); }
+      50% { transform: rotate(1.6deg); }
+    }
+
+    @keyframes breathe-aura {
+      0%, 100% { transform: scale(0.96); opacity: 0.72; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+
+    .glitter-field {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .glitter-spark {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      color: var(--gold);
+      font-size: 10px;
+      line-height: 1;
+      text-shadow: 0 0 10px rgba(244, 213, 141, 0.95), 0 0 18px rgba(87, 197, 208, 0.55);
+      animation: glitter-twinkle var(--twinkle-dur, 4.2s) ease-in-out infinite;
+      animation-delay: var(--twinkle-delay, 0s);
+    }
+
+    .chandelier-wrap {
+      position: absolute;
+      top: -2px;
+      pointer-events: none;
+      z-index: 1;
+      color: rgba(244, 213, 141, 0.78);
+      filter: drop-shadow(0 4px 12px rgba(244, 213, 141, 0.28));
+      transform-origin: top center;
+      animation: chandelier-sway 7s ease-in-out infinite;
+    }
+
+    .chandelier-left { left: 16px; width: 68px; height: 92px; }
+    .chandelier-right { right: 16px; width: 68px; height: 92px; animation-delay: -3.2s; }
+
+    @media (max-width: 520px) {
+      .chandelier-left, .chandelier-right { width: 48px; height: 68px; opacity: 0.72; }
+      .chandelier-left { left: 8px; }
+      .chandelier-right { right: 8px; }
+    }
+
+    .mystic-eye-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 4px;
+      color: var(--gold);
+    }
+
+    .mystic-eye-svg {
+      width: 34px;
+      height: 22px;
+      filter: drop-shadow(0 0 10px rgba(244, 213, 141, 0.55));
+    }
+
+    .meditation-halo {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin: 6px 0 12px;
+      max-width: 470px;
+    }
+
+    .iam-chip {
+      padding: 4px 10px;
+      border: 1px solid rgba(244, 213, 141, 0.26);
+      border-radius: 999px;
+      background: radial-gradient(circle at 50% 0%, rgba(244, 213, 141, 0.14), rgba(10, 32, 46, 0.72));
+      color: #f6e7c4;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .meditation-cue {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(87, 197, 208, 0.3);
+      background: rgba(11, 38, 52, 0.65);
+      color: #bfe9ee;
+      font-size: 0.76rem;
+    }
+
+    .meditation-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fff3cf, #57c5d0);
+      box-shadow: 0 0 12px rgba(87, 197, 208, 0.8);
+      animation: breathe-aura 6s ease-in-out infinite;
+    }
+
+    .sanctuary-drawer {
+      width: 100%;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(244, 213, 141, 0.18);
+      display: grid;
+      gap: 10px;
+    }
+
+    .sanctuary-toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .sanctuary-pill-btn {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(244, 213, 141, 0.3);
+      background: rgba(12, 36, 52, 0.78);
+      color: var(--gold);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .sanctuary-pill-btn:hover,
+    .sanctuary-pill-btn[aria-expanded="true"] {
+      background: rgba(244, 213, 141, 0.16);
+      border-color: rgba(244, 213, 141, 0.58);
+      box-shadow: 0 0 14px rgba(244, 213, 141, 0.2);
+    }
+
+    .sanctuary-grid {
+      display: grid;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .dream-note-card {
+      position: relative;
+      padding: 13px 15px;
+      border-radius: 14px;
+      border: 1px solid rgba(244, 213, 141, 0.32);
+      background:
+        radial-gradient(circle at 90% 10%, rgba(244, 213, 141, 0.12), transparent 55%),
+        linear-gradient(145deg, rgba(16, 44, 60, 0.88), rgba(9, 25, 36, 0.94));
+      box-shadow: inset 0 1px 0 rgba(255, 236, 188, 0.14);
+    }
+
+    .dream-note-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      color: var(--gold);
+      font: 400 1.05rem/1.1 "Instrument Serif", Georgia, serif;
+      letter-spacing: 0.02em;
+    }
+
+    .dream-note-quote {
+      font: italic 400 0.95rem/1.38 "Instrument Serif", Georgia, serif;
+      color: #f9eed4;
+      margin-bottom: 8px;
+    }
+
+    .dream-note-input {
+      width: 100%;
+      min-height: 54px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(244, 213, 141, 0.24);
+      background: rgba(5, 16, 24, 0.72);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.81rem;
+      line-height: 1.45;
+      resize: vertical;
+    }
+
+    .dream-note-input:focus {
+      outline: none;
+      border-color: var(--gold);
+    }
+
+    .sigil-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    @media (max-width: 440px) {
+      .sigil-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .sigil-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid rgba(244, 213, 141, 0.22);
+      background: rgba(8, 25, 37, 0.78);
+      color: var(--text);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .sigil-card svg {
+      width: 22px;
+      height: 22px;
+      color: var(--gold);
+      filter: drop-shadow(0 0 6px rgba(244, 213, 141, 0.45));
+    }
+
+    .sigil-card[aria-pressed="true"] {
+      border-color: rgba(244, 213, 141, 0.68);
+      background: rgba(244, 213, 141, 0.14);
+      box-shadow: 0 0 14px rgba(244, 213, 141, 0.22);
+    }
+
+    .manifest-banner-quote {
+      margin-top: 6px;
+      font: 400 0.78rem/1.3 "Inter", system-ui, sans-serif;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(244, 213, 141, 0.88);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .glitter-spark, .chandelier-wrap, .meditation-dot { animation: none; }
+    }
+
   </style>
 </head>
 <body>
@@ -1279,17 +1533,37 @@
 
   <main id="heroExperience" class="container" hidden inert>
     <section class="card voice-panel" aria-labelledby="voiceTitle">
+      <div class="glitter-field" aria-hidden="true">
+        <span class="glitter-spark" style="top:9%;left:11%;--twinkle-dur:3.8s;--twinkle-delay:0s">✦</span>
+        <span class="glitter-spark" style="top:16%;left:84%;--twinkle-dur:4.6s;--twinkle-delay:0.9s">✧</span>
+        <span class="glitter-spark" style="top:32%;left:7%;--twinkle-dur:5.1s;--twinkle-delay:1.4s">·</span>
+        <span class="glitter-spark" style="top:41%;left:92%;--twinkle-dur:3.5s;--twinkle-delay:0.4s">✦</span>
+        <span class="glitter-spark" style="top:63%;left:10%;--twinkle-dur:4.3s;--twinkle-delay:1.9s">✧</span>
+        <span class="glitter-spark" style="top:74%;left:88%;--twinkle-dur:4.9s;--twinkle-delay:0.7s">✦</span>
+        <span class="glitter-spark" style="top:86%;left:22%;--twinkle-dur:3.9s;--twinkle-delay:1.1s">·</span>
+        <span class="glitter-spark" style="top:23%;left:24%;--twinkle-dur:4.4s;--twinkle-delay:2.1s">✧</span>
+      </div>
+      <div class="chandelier-wrap chandelier-left" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
+      <div class="chandelier-wrap chandelier-right" aria-hidden="true">
+        <svg viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"><path d="M36 0v18M18 18c8 7 28 7 36 0M12 30c12 10 36 10 48 0" /><path d="M18 18v26M36 18v44M54 18v26" stroke-dasharray="2 2.5" /><path d="M36 62l3 6-3 6-3-6z" fill="currentColor" opacity="0.85" /><path d="M18 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M54 44l2 4.5-2 4.5-2-4.5z" fill="currentColor" opacity="0.7" /><path d="M27 28a5 5 0 1 0 5 5 3.8 3.8 0 0 1-5-5z" fill="currentColor" opacity="0.8" /><circle cx="36" cy="18" r="2" fill="currentColor" /></svg>
+      </div>
       <header class="voice-intro">
-        <div class="celestial-crest" aria-hidden="true">
+        <div class="mystic-eye-badge" aria-hidden="true">
           <span class="celestial-line"></span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-            <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" stroke-linecap="round" />
-            <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+          <span>☽</span>
+          <svg class="mystic-eye-svg" viewBox="0 0 42 26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <path d="M3 13c5.5-7 12-9.5 18-9.5S33.5 6 39 13c-5.5 7-12 9.5-18 9.5S8.5 20 3 13z" />
+            <circle cx="21" cy="13" r="4.6" />
+            <circle cx="21" cy="13" r="1.8" fill="currentColor" />
+            <path d="M21 1v2.5M21 22.5V25M11 3.5l1.5 2M31 3.5l-1.5 2" />
           </svg>
+          <span>✦</span>
           <span class="celestial-line"></span>
         </div>
         <h1 id="voiceTitle"><span class="brand-orb" aria-hidden="true"></span>Speak It Into Being</h1>
-        <p>A dreamy voice ritual for setting cosmic intentions</p>
+        <p class="manifest-banner-quote">Manifest It · Your Dreams Are Real · Trust The Universe</p>
         <button id="affirmationRibbon" type="button" class="affirmation-ribbon" title="Tap for another manifestation affirmation">
           <span class="affirmation-star" aria-hidden="true">✦</span>
           <span id="affirmationText">The Universe is always working in my favor.</span>
@@ -1322,6 +1596,19 @@
 
       <div id="memoryBadge" class="memory-badge">Hero remembers your last conversation</div>
 
+      <div class="meditation-cue" aria-hidden="true">
+        <span class="meditation-dot"></span>
+        <span>Breathe in gratitude · Speak your 2027 reality</span>
+      </div>
+      <div class="meditation-halo" aria-label="Manifestation affirmations">
+        <span class="iam-chip">✦ I AM GRATEFUL</span>
+        <span class="iam-chip">✦ I ATTRACT ABUNDANCE</span>
+        <span class="iam-chip">✦ I AM DIVINELY GUIDED</span>
+        <span class="iam-chip">✦ I AM PROTECTED</span>
+        <span class="iam-chip">✦ I AM AT PEACE</span>
+        <span class="iam-chip">✦ AND SO IT IS DONE</span>
+      </div>
+
       <div class="dock">
         <div class="dock-box">
           <button id="muteBtn" class="btn-mute" disabled>
@@ -1347,6 +1634,31 @@
         </div>
         <a class="conversation-jump" href="#conversation">Conversation ↓</a>
         <button id="editOnboardingBtn" type="button" class="btn-ghost" hidden>Start new session</button>
+      </div>
+
+      <div class="sanctuary-drawer">
+        <div class="sanctuary-toggle-row">
+          <button id="sanctuaryToggleBtn" type="button" class="sanctuary-pill-btn" aria-expanded="false">✧ Intention Notes, Sigils &amp; Quotes</button>
+        </div>
+        <div id="sanctuaryGrid" class="sanctuary-grid" hidden>
+          <div class="dream-note-card">
+            <div class="dream-note-header"><span>♡ Thank You, Universe</span><span>☽ ✦ ☼</span></div>
+            <p class="dream-note-quote">“Manifest it — your dreams are real. Trust the Universe.”</p>
+            <textarea id="dreamNoteInput" class="dream-note-input" aria-label="Personal manifestation note" placeholder="Write your manifestation affirmation or gratitude note…"></textarea>
+          </div>
+          <div class="dream-note-card">
+            <div class="dream-note-header"><span>✦ Sacred Intention Sigils</span><span id="sigilActiveLabel" style="font-size:0.78rem">Infinity ∞</span></div>
+            <p id="sigilBlessing" class="dream-note-quote" style="font-size:0.88rem">Infinite possibilities, infinite blessings.</p>
+            <div class="sigil-grid">
+              <button type="button" class="sigil-card" aria-pressed="true" data-sigil="infinity" data-label="Infinity ∞" data-blessing="Infinite possibilities, infinite blessings."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z" /></svg><span>Infinity ∞</span></button>
+              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="works-out" data-label="Works Out" data-blessing="Everything is always working out in my favor."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4v16M5 11h14M7 7c2 4 8 4 10 0" /><circle cx="8" cy="4.5" r="1" fill="currentColor" /><circle cx="12" cy="3.5" r="1" fill="currentColor" /><circle cx="16" cy="4.5" r="1" fill="currentColor" /></svg><span>Works Out</span></button>
+              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="love" data-label="Abundant Love" data-blessing="I attract and receive unconditional love in every form."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" /><path d="M12 7v5M9.5 9.5h5" /></svg><span>Abundant Love</span></button>
+              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="protection" data-label="Grounding" data-blessing="I am grounded, protected, and surrounded by light."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><ellipse cx="12" cy="12" rx="4.5" ry="7" /><path d="M12 9.5c1.5 0 2 1.2 1.5 2.5-.6 1.4-2.4 1.6-2.8.2" /><circle cx="12" cy="3" r="1" fill="currentColor" /><circle cx="12" cy="21" r="1" fill="currentColor" /></svg><span>Grounding</span></button>
+              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="creation" data-label="Creation" data-blessing="My spoken intentions take form with ease and grace."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9M9 6l6-2M9 9l6-2M12 12l5 4.5-5 4.5-5-4.5z" /></svg><span>Creation</span></button>
+              <button type="button" class="sigil-card" aria-pressed="false" data-sigil="success" data-label="Success" data-blessing="I am aligned with my purpose and welcome radiant success."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 20V5l5 4-5 4 6 6" /><circle cx="12" cy="3" r="1" fill="currentColor" /></svg><span>Success</span></button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -3587,6 +3899,35 @@
           text.textContent = affirmations[idx];
         });
       }
+      const toggleBtn = document.getElementById("sanctuaryToggleBtn");
+      const grid = document.getElementById("sanctuaryGrid");
+      if (toggleBtn && grid) {
+        toggleBtn.addEventListener("click", () => {
+          const open = grid.hidden;
+          grid.hidden = !open;
+          toggleBtn.setAttribute("aria-expanded", String(open));
+          toggleBtn.textContent = open ? "✦ Hide Intention Notes & Sigils" : "✧ Intention Notes, Sigils & Quotes";
+        });
+      }
+      const noteInput = document.getElementById("dreamNoteInput");
+      const noteKey = "manifest_2027_personal_note";
+      if (noteInput) {
+        try { noteInput.value = localStorage.getItem(noteKey) || "I deserve it. I attract it. I receive it. I am it."; } catch {}
+        noteInput.addEventListener("input", () => {
+          try { localStorage.setItem(noteKey, noteInput.value); } catch {}
+        });
+      }
+      const sigilBtns = document.querySelectorAll(".sigil-card[data-sigil]");
+      const sigilLabel = document.getElementById("sigilActiveLabel");
+      const sigilBlessing = document.getElementById("sigilBlessing");
+      sigilBtns.forEach(card => {
+        card.addEventListener("click", () => {
+          sigilBtns.forEach(other => other.setAttribute("aria-pressed", "false"));
+          card.setAttribute("aria-pressed", "true");
+          if (sigilLabel) sigilLabel.textContent = card.dataset.label || "";
+          if (sigilBlessing) sigilBlessing.textContent = card.dataset.blessing || "";
+        });
+      });
     })();
   </script>
 </body>

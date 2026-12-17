@@ -7,6 +7,7 @@ import { HeroCall, type Turn } from "./voice/call";
 import { Conversation, nearTranscriptEnd } from "./voice/conversation";
 import { HeroStatus, HeroVoiceButtons, heroControls, useHeroView } from "./voice/controls";
 import { HeroOrb } from "./voice/orb";
+import { CelestialChandeliers, GlitterField, ManifestationSanctuary, MeditationAffirmationHalo, MysticEyeCrest } from "./voice/sanctuary";
 import { voiceSession } from "./voice/session";
 
 const visitKey = "hero_voice_journey_state";
@@ -148,17 +149,12 @@ export function JourneyClient() {
     <VoiceIcons />
     <main id="heroExperience" className="container" hidden={!entered} inert={!entered}>
       <section className="card voice-panel" aria-labelledby="voiceTitle">
+        <GlitterField />
+        <CelestialChandeliers />
         <header className="voice-intro">
-          <div className="celestial-crest" aria-hidden="true">
-            <span className="celestial-line" />
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4">
-              <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" strokeLinecap="round" />
-              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-            </svg>
-            <span className="celestial-line" />
-          </div>
+          <MysticEyeCrest />
           <h1 id="voiceTitle"><span className="brand-orb" aria-hidden="true" />Speak It Into Being</h1>
-          <p>A dreamy voice ritual for setting cosmic intentions</p>
+          <p className="manifest-banner-quote">Manifest It · Your Dreams Are Real · Trust The Universe</p>
           <button type="button" className="affirmation-ribbon" title="Tap for another manifestation affirmation"
             onClick={() => setAffirmationIndex(i => (i + 1) % affirmations.length)}>
             <span className="affirmation-star" aria-hidden="true">✦</span>
@@ -168,6 +164,7 @@ export function JourneyClient() {
         </header>
         <HeroStatus />
         <HeroOrb />
+        <MeditationAffirmationHalo />
         <div id="memoryBadge" className="memory-badge">Hero remembers your last conversation</div>
         <div className="dock">
           <HeroVoiceButtons />
@@ -182,6 +179,7 @@ export function JourneyClient() {
               try { sessionStorage.removeItem(visitKey); } catch { /* Storage may be unavailable. */ }
             }}>Start new session</button>
         </div>
+        <ManifestationSanctuary />
       </section>
       <Conversation board={board} />
     </main>

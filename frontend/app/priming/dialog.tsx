@@ -8,6 +8,7 @@ import { journeyTransition } from "./transition";
 import { ReflectionNote, useNoteEditor } from "./note-editor";
 import { flipPage } from "./page-flip";
 import { verifyJourneyEmail, type JourneyState } from "./journey-api";
+import { CelestialChandeliers, GlitterField, MysticEyeCrest } from "../voice/sanctuary";
 
 type Step = "email" | "calendar" | "transition" | "roar";
 type Props = {
@@ -152,6 +153,8 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   return <dialog id="onboardingModal" ref={modal} aria-labelledby="journalTitle"
     className={step === "email" ? "modal-card" : "modal-card priming-stage"}
     onCancel={event => event.preventDefault()}>
+    <GlitterField />
+    <CelestialChandeliers />
     <header id="journalHeading" className="journal-heading" hidden={step === "email" || step === "transition" || step === "roar"}>
       <h2 id="journalTitle">Your 2027 vision</h2>
       <button id="verifyEmailBtn" className="btn-ghost" type="button"
@@ -167,8 +170,9 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
         <div id="journalSheet" className="journal-sheet" ref={sheet}>
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
+              <MysticEyeCrest />
               <h3>Manifest 2027</h3>
-              <p className="journal-cover-quote">✦ The Universe is always working in my favor ✦</p>
+              <p className="journal-cover-quote">✦ Your dreams are real · Trust the Universe ✦</p>
               <PrimingEmail ready={initialized && !turning} onStarted={fresh => {
                 loadedIdentity.current = fresh.email;
                 void turnTo("calendar", 0, false, fresh);
