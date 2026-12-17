@@ -8,8 +8,8 @@ import { Conversation, nearTranscriptEnd } from "./voice/conversation";
 import { HeroStatus, HeroVoiceButtons, heroControls, useHeroView } from "./voice/controls";
 import { HeroOrb } from "./voice/orb";
 import {
-  CelestialChandeliers, CelestialTopBanner, CosmicBackdrop, CosmicFooterSanctuary,
-  GlitterField, MeditationAffirmationHalo, MysticEyeCrest,
+  CelestialChandeliers, CosmicBackdrop,
+  GlitterField, MysticEyeCrest,
 } from "./voice/sanctuary";
 import { voiceSession } from "./voice/session";
 
@@ -152,7 +152,6 @@ export function JourneyClient() {
     <CosmicBackdrop />
     <VoiceIcons />
     <main id="heroExperience" className="page-shell" hidden={!entered} inert={!entered}>
-      <CelestialTopBanner />
       <div className="container">
       <section className="card voice-panel" aria-labelledby="voiceTitle">
         <GlitterField />
@@ -170,7 +169,10 @@ export function JourneyClient() {
         </header>
         <HeroStatus />
         <HeroOrb />
-        <MeditationAffirmationHalo />
+        <div className="meditation-cue" aria-hidden="true">
+          <span className="meditation-dot" />
+          <span>Breathe in gratitude · Speak your 2027 reality</span>
+        </div>
         <div id="memoryBadge" className="memory-badge">Hero remembers your last conversation</div>
         <div className="dock">
           <HeroVoiceButtons />
@@ -188,7 +190,6 @@ export function JourneyClient() {
       </section>
       <Conversation board={board} />
       </div>
-      <CosmicFooterSanctuary />
     </main>
     <PrimingDialog active={!entered} initialized={initialized} profile={profile} verificationError={verificationError}
       update={update} complete={(fresh, context) => {
