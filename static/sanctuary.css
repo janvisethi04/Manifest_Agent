@@ -1,0 +1,150 @@
+:root {
+  color-scheme: dark;
+  --ink: #fff6ea;
+  --muted: #e4dce8;
+  --line: #e9d7fa38;
+  --gold: #ffdcab;
+  --paper: #fbf7ef;
+  --serif: Georgia, serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  background: #171323;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(115deg, #160e23ba, #19102838),
+    url("/static/sanctuary-landscape.webp") right center / cover, #221c31;
+}
+h1, h2, h3, p, blockquote { margin: 0; }
+button, input, select { font: inherit; }
+a { color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #ac6f3f; outline-offset: 3px; }
+.wrap { max-width: 1440px; margin: auto; padding: 28px 5% 40px; }
+.topbar, .topbar-right, .greeting, .card-head, .practice-item, .reco-item {
+  display: flex; align-items: center; gap: 12px;
+}
+.topbar { justify-content: space-between; margin-bottom: 22px; }
+.brand-title { font: 19px var(--serif); }
+.brand-title em, .greeting h1 em { color: var(--gold); }
+.logout-link { border: 1px solid var(--line); color: var(--ink); background: #281c36; }
+.logout-link, .avatar { padding: 7px 13px; border-radius: 99px; }
+.avatar { background: var(--gold); color: #382a4b; text-align: center; min-width: 38px; }
+.greeting { justify-content: space-between; flex-wrap: wrap; margin-bottom: 20px; }
+.greeting h1 { font: clamp(30px, 4.3vw, 54px)/1.08 var(--serif); letter-spacing: -.035em; }
+.greeting time { color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(290px, 1fr); gap: 22px; align-items: start; }
+.board-column, .dashboard-side { display: grid; gap: 22px; min-width: 0; }
+.card {
+  --ink: #242742;
+  --muted: #5e566d;
+  --line: #39345e26;
+  color: var(--ink);
+  color-scheme: light;
+  min-width: 0;
+  padding: clamp(14px, 1.8vw, 24px);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 14px 38px #06031336;
+}
+.card-head { justify-content: space-between; flex-wrap: wrap; margin-bottom: 7px; }
+.card-title { font: clamp(21px, 2.7vw, 30px)/1.15 var(--serif); }
+.card-link { font-weight: 650; color: #83412c; }
+.board-sub, .empty-note, .progress-count, .reco-sub, .practice-time, #voiceStatus { color: var(--muted); }
+.board-sub { margin: 0 0 10px; }
+#boardPreview { padding: 0; border: 0; display: block; width: 100%; background: none; }
+#boardImage { display: block; width: 100%; height: auto; border-radius: 6px; }
+#pastSessions { margin: 4px 0 12px; }
+.skeleton { min-height: 200px; background: #ece2db; border-radius: 8px; }
+.words {
+  padding: 18px 22px;
+  background: linear-gradient(100deg, #171326e8, #3f234de6);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.words h2 { color: var(--gold); font: 650 12px system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.words blockquote { font: italic clamp(20px, 2.8vw, 28px)/1.3 var(--serif); margin-top: 8px; }
+#coachCard {
+  text-align: center;
+  background: linear-gradient(155deg, #faf5ff, #ede3f3 55%, #f7e7dc);
+  border: 1px solid #fff9ed99;
+}
+.voice-reflect { color: var(--muted); margin: 6px 0 10px; }
+.orb {
+  display: grid; place-items: center; width: 90px; height: 90px;
+  margin: 16px auto; border-radius: 50%;
+  background: radial-gradient(circle at 33% 24%, #ffefcf, #c8a8d5 69%, #a780bf);
+  box-shadow: 0 0 26px #d7abd47a;
+}
+.orb-bars { display: flex; align-items: center; gap: 4px; }
+.orb-bars span { width: 3px; height: 14px; background: #382a4b; border-radius: 9px; }
+.orb-bars span:nth-child(2n) { height: 25px; }
+.orb-bars span:nth-child(3) { height: 32px; }
+.speaking .orb-bars { animation: wave .7s ease-in-out infinite alternate; }
+.listening .orb { box-shadow: 0 0 25px #966dad; }
+@keyframes wave { to { transform: scaleY(.6); } }
+.btn, .form-inline button {
+  min-height: 42px; border-radius: 9px; padding: 8px 14px; border: 1px solid transparent;
+  text-decoration: none; font-weight: 650;
+}
+.btn-terracotta, .form-inline button { color: #fffaf0; background: #352b4e; }
+.btn-ghost-light { color: #352b4e; border-color: #b9a9c385; background: #fffaf5; }
+.coach-actions { display: grid; gap: 8px; }
+#voicePanel { margin-top: 12px; text-align: left; overflow-wrap: anywhere; }
+#chatLog { display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+.msg { background: #fffaf5; border-radius: 9px; padding: 8px 12px; white-space: pre-wrap; }
+.msg.user { background: #ddd0ed; margin-inline-start: 12px; }
+.note { position: relative; border-radius: 10px 10px 15px 15px; }
+.note::before {
+  content: ""; position: absolute; top: -7px; left: calc(50% - 24px);
+  width: 48px; height: 14px; background: #ddb68ae8; transform: rotate(-5deg);
+}
+.note .card-title { font-style: italic; font-size: 24px; }
+.progress-track { height: 4px; border-radius: 8px; background: #e9ded6; margin-bottom: 4px; overflow: hidden; }
+.progress-fill { height: 100%; background: #925634; }
+.practice-item, .reco-item { min-height: 44px; border-bottom: 1px solid var(--line); padding: 7px 0; }
+.practice-item label { display: flex; align-items: center; gap: 9px; flex: 1; cursor: pointer; }
+.practice-check { accent-color: #925634; width: 16px; height: 16px; flex: none; }
+.reco-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reco-title, .reco-sub { display: block; }
+.reco-sub, .practice-time, .progress-count { font-size: 13px; }
+.reco-arrow, .row-remove { padding: 4px 7px; background: transparent; border: 0; color: #83412c; }
+.form-inline { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.form-inline input, #pastSessions {
+  flex: 1; min-width: 0; border: 1px solid #bcb1c4; padding: 8px 10px;
+  border-radius: 8px; background: #fffaf5; color: #252138;
+}
+dialog {
+  width: min(1150px, calc(100% - 24px)); max-height: 94dvh;
+  padding: 0 16px 16px; border: 0; border-radius: 14px;
+  background: var(--paper); color: #242742; color-scheme: light;
+}
+dialog::backdrop { background: #090413bf; }
+#boardModalImage { display: block; width: 100%; height: auto; }
+.modal-actions {
+  position: sticky; top: 0; background: var(--paper); padding: 10px 0;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+@media (max-width: 760px) {
+  body::before { background-position: 83% center; }
+  .wrap { padding: 16px 14px 30px; }
+  .layout { grid-template-columns: 1fr; }
+  .board-column, .dashboard-side { display: contents; }
+  #boardSection { order: 1; }
+  .words { order: 2; }
+  #practiceCard { order: 3; }
+  #coachCard { order: 4; }
+  #recoCard { order: 5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; }
+}

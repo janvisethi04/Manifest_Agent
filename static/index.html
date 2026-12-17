@@ -2392,11 +2392,13 @@
 
     async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || currentName;
-      if (!userId) return;
+      if (!userId || document.getElementById("sessionSurprise")) return;
 
-      const card = document.createElement("div");
+      const card = document.createElement("p");
       card.className = "board-card";
-      card.innerHTML = `<h3>You will receive your surprise after 7 days.</h3>`;
+      card.id = "sessionSurprise";
+      card.setAttribute("role", "status");
+      card.textContent = "You will get your surprise after 7 days.";
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
