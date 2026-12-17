@@ -1223,7 +1223,7 @@
           // this device (hero-entered flag in localStorage, which outlives sessionStorage across new
           // tabs/browser restarts, unlike VISIT_KEY), keep them straight on the Hero screen instead of
           // falling through to the roar_2027 modal again.
-          if (!onboardingComplete && journeyNotes.roar_2027 && heroEnteredFlagSet()) {
+          if (!onboardingComplete && heroEnteredFlagSet()) {
             setOnboardingComplete(true);
           }
           if (!onboardingComplete) enterPriming();
