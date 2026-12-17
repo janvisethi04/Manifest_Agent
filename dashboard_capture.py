@@ -63,7 +63,10 @@ def _send(agent, payload):
 async def capture(agent, session, kind, **fields):
     if not capture_enabled() or not session_id(session):
         return False
-    payload = {"sessionId": session, "type": kind, **fields}
+    # The dashboard's ingest schema treats optional fields as "may be absent", not "may be null" —
+    # an explicit JSON null (e.g. coachUrl=None when no coach link could be minted) fails validation
+    # and drops the whole event. Omit None-valued fields entirely instead of sending them as null.
+    payload = {"sessionId": session, "type": kind, **{k: v for k, v in fields.items() if v is not None}}
     for attempt in range(2):
         status = await asyncio.to_thread(_send, agent, payload)
         if status == 200:
