@@ -152,18 +152,21 @@ dialog::backdrop { background: #090413bf; }
 /* No-scroll fit for Vision Board zoom modal across all devices */
 dialog#boardModal {
   overflow: hidden !important;
-  max-width: 90vw !important;
-  max-height: 90vh !important;
+  max-width: 92vw !important;
+  max-height: 92vh !important;
+  padding: 16px 20px !important;
 }
-dialog#boardModal .modal-box,
-dialog#boardModal > div {
-  overflow: hidden !important;
-  max-height: 90vh !important;
-  display: flex;
-  flex-direction: column;
+dialog#boardModal .modal-head,
+dialog#boardModal .modal-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  width: 100% !important;
+  margin-bottom: 10px !important;
 }
 dialog#boardModal img {
-  max-height: calc(88vh - 68px) !important;
+  max-height: calc(90vh - 96px) !important;
   max-width: 100% !important;
   width: auto !important;
   height: auto !important;
