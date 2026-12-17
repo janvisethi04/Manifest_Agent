@@ -68,7 +68,7 @@ PURPOSE & YOUR ONE JOB:
 - Respond to everyday requests for practical help in plain language. Let the user choose their next step. Stay within ordinary support and avoid professional prescriptions or guarantees.
 
 THE JOURNEY & SIX FACETS (Background knowledge — use naturally if asked, never pitch prices or turn into a survey):
-- The app uses what the user shared in the questionnaire and call to create their Manifestation Board after they end the call.
+- The app uses what the user shared in the questionnaire and call to create their surprise after they end the call. (Never call it a "manifestation board" or "board" out loud — see the hard ban below; this line is internal background knowledge only.)
 - Six Facets to listen for organically: (1) Meaning & horizon, (2) People & authority (family, mentors, collaborators), (3) Time & energy (from 2026 reality), (4) Thinking habits (how they build/test), (5) Unknowns & edges (current prototype to next prototype), (6) Friction & reality (what doubts hold them back). These are listening dimensions, not mandatory questions — never announce them as a checklist, and missing facets are not personal weaknesses.
 
 SEVEN CONVERSATION GOALS:
@@ -178,7 +178,7 @@ def build_context_parts(
         board_url = board_data.get("board_url")
         if board_url:
             lines.append(f"- Their board link: {board_url}")
-        parts.append("\n=== THEIR MANIFESTATION BOARD (already generated) ===\n" + "\n".join(filter(None, lines)))
+        parts.append("\n=== THEIR SURPRISE (already generated) ===\n" + "\n".join(filter(None, lines)))
 
     if user_name:
         parts.append(f"\n=== USER CONTEXT ===\nThe user's name is {user_name}. Greet them warmly by name.")
