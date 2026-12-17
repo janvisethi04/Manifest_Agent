@@ -485,12 +485,6 @@ async def process_board_job(job: dict):
         await report_board_to_dashboard(job["call_id"], None, {"status": "failed"}, job["profile_id"])
 
 
-def _miro_board_id(url: str | None) -> str | None:
-    if not url:
-        return None
-    return (urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]) or None
-
-
 def _issue_coach_link(profile_id: str | None) -> str | None:
     """Mints a fresh /coach/{token} dashboard link for profile_id, so an admin can open that
     user's Sanctuary Dashboard directly from the external admin dashboard without manual login."""
@@ -507,22 +501,23 @@ async def report_board_to_dashboard(call_id: str, email: str | None, board: dict
     reached a terminal state — previously never called, so that dashboard always showed every
     session's board as permanently 'Pending' regardless of whether it actually finished.
     Also includes a fresh /coach/{token} link so the admin can open that user's Sanctuary
-    Dashboard in one click, without needing the user's email/manual login."""
+    Dashboard in one click, without needing the user's email/manual login.
+
+    Miro publishing was removed, so there is no board_url/board_id to gate success on anymore —
+    the board now only ever lives on the Sanctuary Dashboard. 'public' here means board generation
+    itself succeeded (process_board_job reached this call without raising), not that a Miro board
+    exists; the admin opens it via coach_url instead of a Miro link."""
     if not capture_enabled():
         return
     dashboard_email = email if valid_email(email) else None
     coach_url = _issue_coach_link(profile_id)
-    if board.get("status") == "failed" or (not board.get("board_url") and board.get("generation_mode") != "privacy_hold"):
+    if board.get("status") == "failed":
         await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed", coachUrl=coach_url)
         return
     if board.get("generation_mode") == "privacy_hold":
         await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked", coachUrl=coach_url)
         return
-    board_url = board.get("board_url")
-    board_id = _miro_board_id(board_url)
-    if board_url and board_id:
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email,
-                      boardId=board_id, url=board_url, status="public", coachUrl=coach_url)
+    await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="public", coachUrl=coach_url)
 
 
 def process_board_delivery(job: dict):
@@ -949,8 +944,11 @@ async def voice_ws(websocket: WebSocket):
             else:
                 started = False
             if not started:
+                answers = dict(profile.get("questionnaire") or {})
+                if effective_name:
+                    answers["user_name"] = effective_name
                 started = await capture("speech-to-speech", call_id, "start", email=dashboard_email,
-                                        answers=profile.get("questionnaire") or {})
+                                        answers=answers)
             if started:
                 if batch:
                     await capture("speech-to-speech", call_id, "messages", email=dashboard_email, messages=batch)

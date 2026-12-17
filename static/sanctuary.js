@@ -93,7 +93,23 @@
       if (callId) params.set("call_id", callId);
       boardImage.src = "/api/dashboard/board-image?" + params;
     }
-    pastSessions.addEventListener("change", () => renderBoard(pastSessions.value));
+    pastSessions.addEventListener("change", async () => {
+      const cid = pastSessions.value;
+      renderBoard(cid);
+      try {
+        const res = await fetch("/api/dashboard/me?call_id=" + encodeURIComponent(cid), { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          const bd = d.board || {};
+          if (bd.affirmation) {
+            document.getElementById("affirmationText").textContent = bd.affirmation;
+            document.getElementById("affirmationCard").hidden = false;
+          }
+          renderPractice(d.daily_practice || []);
+          renderRecommendations(bd.recommendations || []);
+        }
+      } catch (_) {}
+    });
 
     function emptyList(list, text) {
       const message = document.createElement("p");

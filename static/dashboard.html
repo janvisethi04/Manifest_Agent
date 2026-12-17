@@ -29,9 +29,11 @@
           <section class="card" id="boardSection" aria-labelledby="boardTitle">
             <div class="card-head">
               <h2 class="card-title" id="boardTitle">Your manifestation board</h2>
-              <button class="btn btn-ghost-light card-link" id="boardLink" type="button" aria-haspopup="dialog" hidden>View full screen →</button>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <select id="pastSessions" aria-label="Choose a session" hidden></select>
+                <button class="btn btn-ghost-light card-link" id="boardLink" type="button" aria-haspopup="dialog" hidden>View full screen →</button>
+              </div>
             </div>
-            <select id="pastSessions" aria-label="Choose a vision board" hidden></select>
             <p class="board-sub" id="boardStatus" role="status">Loading your board…</p>
             <div id="boardImageWrap" hidden>
               <button id="boardPreview" type="button" aria-label="View full vision board" aria-haspopup="dialog"><img id="boardImage" alt="Your personalized 2027 vision board"></button>
