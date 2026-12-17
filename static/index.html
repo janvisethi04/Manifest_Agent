@@ -2393,52 +2393,27 @@
     async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || currentName;
       if (!userId) return;
-      const transcript = sessionTranscript;
 
       const card = document.createElement("div");
       card.className = "board-card";
-      card.innerHTML = `<h3>You will get your surprise after 7 days.</h3>`;
+      card.innerHTML = `<h3>You will receive your surprise after 7 days.</h3>`;
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
 
+      // Trigger board generation in the background only — intentionally never render the
+      // Vision Board preview, Voice Coach, Daily Practice, or Recommendations into this card.
       try {
-        let data;
-        if (managedBoard) data = await managedBoard.generate(completedCallId || null);
+        if (managedBoard) await managedBoard.generate(completedCallId || null);
         else {
-          const res = await fetch("/api/board/generate", {
+          await fetch("/api/board/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ call_id: completedCallId || null }),
           });
-          if (!res.ok) throw new Error("Board generation failed");
-          data = await res.json();
-          if (res.status === 202) {
-            const statusUrl = "/api/board/jobs/" + encodeURIComponent(completedCallId);
-            for (let check = 0; check < 90 && !["ready", "failed"].includes(data.status); check++) {
-              if (sessionTranscript !== transcript || !callCompleted) return;
-              await new Promise(resolve => setTimeout(resolve, 2000));
-              const status = await fetch(statusUrl, { cache: "no-store" });
-              if (status.ok) data = await status.json();
-            }
-            if (data.status === "failed") throw new Error("Board generation failed");
-            if (data.status !== "ready") data = null;
-          }
         }
-        if (sessionTranscript !== transcript || !callCompleted) return;
-        if (!data) {
-          card.innerHTML = `<h3>You will get your surprise after 7 days.</h3>`;
-          return;
-        }
-        const b = data.board_data || {};
-        const miroStatus = { images: data.miro_images_added, error: data.miro_error };
-        renderBoardCardFromData(b, data.miro_board_url, card, miroStatus);
-        if (completedCallId) addPrivateBoardPhotos(card, completedCallId, data);
-      } catch (err) {
-        if (err?.name === "AbortError" || sessionTranscript !== transcript || !callCompleted) return;
-        const follow = isNearTranscriptBottom();
-        card.innerHTML = `<h3>Manifestation Board</h3><p style="font-size:0.82rem;color:var(--danger);">Could not generate board right now.</p>`;
-        updateTranscriptScroll(follow);
+      } catch (_) {
+        // Background generation errors don't affect the session-complete message.
       }
     }
 

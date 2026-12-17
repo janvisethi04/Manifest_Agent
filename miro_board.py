@@ -398,6 +398,12 @@ def extract_manifestation_board(
         return fallback
 
     prompt = (
+        "LANGUAGE RULE (applies to every field below without exception — affirmation, movie_scene, "
+        "grounding_story, every dynamic_sections heading and content, every editorial field, and "
+        "every reflection/facets value): write ALL output in natural, fluent English only. Never "
+        "output Hindi, Hinglish, or any other language or script, even if the user spoke or typed in "
+        "Hindi or Hinglish during the call or questionnaire — translate the meaning into natural "
+        "English rather than quoting or transliterating their non-English words.\n\n"
         "You are the Manifest 2027 Board Printer. Synthesize the user's pre-call questionnaire and "
         "voice call transcript into a warm, deeply personal Manifestation Board using the "
         "user's own words wherever possible. This is a poster, not a report — every piece of copy must "
