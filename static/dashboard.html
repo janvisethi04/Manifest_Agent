@@ -113,7 +113,7 @@
       position: fixed; inset: 0; z-index: 50; background: rgba(13,18,34,0.92);
       display: flex; align-items: center; justify-content: center; padding: 30px; flex-direction: column; gap: 16px;
     }
-    #boardModal img { max-width: 100%; max-height: 80vh; border-radius: 10px; box-shadow: 0 30px 80px -30px rgba(0,0,0,0.8); }
+    #boardModal img { width: 80vw; height: 80vh; max-width: 80vw; max-height: 80vh; object-fit: contain; border-radius: 10px; box-shadow: 0 30px 80px -30px rgba(0,0,0,0.8); }
     .modal-actions { display: flex; gap: 10px; }
 
     /* VOICE GUIDE CARD */
@@ -476,14 +476,8 @@
         };
         boardImage.src = boardImageUrl;
         boardDownload.href = boardImageUrl;
-        if (boardUrl) {
-          boardLink.href = boardUrl;
-          boardLink.target = "_blank";
-          boardLink.rel = "noopener";
-        } else {
-          boardLink.href = "#";
-          boardLink.onclick = (e) => { e.preventDefault(); openBoardModal(); };
-        }
+        boardLink.href = "#";
+        boardLink.onclick = (e) => { e.preventDefault(); openBoardModal(); };
       }
 
       if (boards.length >= 2) {

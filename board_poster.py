@@ -425,7 +425,7 @@ def _card_svg(index: int, rect, title: str, detail: str, theme: str) -> str:
     )
     # Narrow bento columns start the heading smaller so a single long word is less likely to force
     # an awkward multi-line mid-word break (the JS autofit pass still has room to shrink further).
-    head_font = 22 if text_w >= 230 else (18 if text_w >= 150 else 16)
+    head_font = 25 if text_w >= 230 else (21 if text_w >= 150 else 19)
     return f"""
       <clipPath id="cardClip{index}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{CARD_RADIUS}"/></clipPath>
       <g clip-path="url(#cardClip{index})">
@@ -1359,8 +1359,8 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .badge-navy {{ background: #1b2642; color: #fff; }}
   .badge-light {{ background: rgba(255,255,255,0.22); color: #fff; }}
   .badge-gold {{ background: #e2a538; color: #1b2642; }}
-  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 28px; line-height: 1.08; }}
-  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 13px; line-height: 1.45; margin-top: 8px; opacity: 0.96; }}
+  h2.serif-title {{ font-family: "Fraunces", Georgia, serif; font-weight: 500; font-style: normal; font-size: 31px; line-height: 1.1; }}
+  .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 15px; line-height: 1.48; margin-top: 8px; opacity: 0.96; }}
   /* Confined to the card's bottom-right quadrant (not a full-bleed inset:0) so it can never creep
      under the text column, however long a card's heading/body happens to run. */
   .svg-bg {{ position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 54%; z-index: 1; pointer-events: none; }}
@@ -1421,8 +1421,8 @@ _AUTOFIT_JS = """
       guard += 1;
     }
   };
-  document.querySelectorAll('.card-body').forEach((el) => shrink(el, 11));
-  document.querySelectorAll('.card-head').forEach((el) => shrink(el, 15));
+  document.querySelectorAll('.card-body').forEach((el) => shrink(el, 12));
+  document.querySelectorAll('.card-head').forEach((el) => shrink(el, 17));
   document.querySelectorAll('.center-affirmation').forEach((el) => shrink(el, 16));
 }
 """
@@ -1811,7 +1811,10 @@ def render_board_poster(
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
-            page = browser.new_page(viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT})
+            page = browser.new_page(
+                viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
+                device_scale_factor=2,
+            )
             page.set_content(html, wait_until="load")
             # set_content's "load" doesn't wait for @font-face downloads, so without this the
             # screenshot races the font and silently falls back to a serif font for the title.

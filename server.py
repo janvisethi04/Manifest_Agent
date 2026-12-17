@@ -1563,6 +1563,7 @@ def build_dashboard_voice_config(profile: dict, board_data: dict, voice_name: st
     instruction_parts = build_context_parts(
         user_name=profile.get("user_name"),
         questionnaire=profile.get("questionnaire"),
+        previous_summary=profile.get("summary"),
         board_data=board_data,
         debrief=True,
     )

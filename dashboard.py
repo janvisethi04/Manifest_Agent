@@ -382,6 +382,7 @@ def dashboard_chat(payload: ChatMessage, request: Request):
     system_instruction = "\n".join(prompts.build_context_parts(
         user_name=profile.get("user_name"),
         questionnaire=profile.get("questionnaire"),
+        previous_summary=profile.get("summary"),
         board_data=board_data,
         debrief=True,
     ))

@@ -132,7 +132,7 @@ def daily_practice(board_data: dict) -> list[dict]:
     items.append({
         "id": "affirmation",
         "kind": "affirmation",
-        "title": "Today's affirmation",
+        "title": "Today's affirmation" if not affirmation else "Say this to yourself",
         "detail": affirmation or _GENERIC_AFFIRMATION,
     })
 
@@ -140,22 +140,23 @@ def daily_practice(board_data: dict) -> list[dict]:
     items.append({
         "id": "ritual",
         "kind": "ritual",
-        "title": "Daily ritual",
+        "title": "Daily ritual" if not ritual else "Your ritual",
         "detail": ritual or "Pick one steady, repeatable habit this week and do it at the same time each day.",
     })
 
+    scene = (board_data.get("movie_scene") or "").strip()
     items.append({
         "id": "meditation",
         "kind": "meditation",
-        "title": "2-minute visualization",
-        "detail": (board_data.get("movie_scene") or "").strip() or _GENERIC_MEDITATION,
+        "title": "2-minute visualization" if not scene else "Picture this for 2 minutes",
+        "detail": scene or _GENERIC_MEDITATION,
     })
 
     non_negotiable = (facets.get("time_and_energy") or facets.get("thinking_habits") or "").strip()
     items.append({
         "id": "non_negotiable",
         "kind": "non_negotiable",
-        "title": "Non-negotiable",
+        "title": "Non-negotiable" if not non_negotiable else "Protect this every day",
         "detail": non_negotiable or _GENERIC_NON_NEGOTIABLE,
     })
 
@@ -165,7 +166,7 @@ def daily_practice(board_data: dict) -> list[dict]:
     items.append({
         "id": "todo",
         "kind": "todo",
-        "title": "Next step",
+        "title": "Next step" if not next_step else "Do this next",
         "detail": next_step or _GENERIC_TODO,
     })
 
