@@ -32,7 +32,7 @@ export function Conversation({ board }: { board: { id: string | null; direct: bo
 
   return <section id="conversation" className="card chat-panel" aria-labelledby="chatTitle">
     <header className="chat-header">
-      <h2 id="chatTitle">Conversation</h2>
+      <h2 id="chatTitle"><span className="chat-header-symbol" aria-hidden="true">✦</span>Conversation</h2>
       <button id="chatLatest" className="chat-latest" type="button" aria-controls="messages" hidden={!latest}
         onClick={() => { follow.current = true; log.current?.focus({ preventScroll: true }); updateScroll(); }}>Latest ↓</button>
     </header>
@@ -42,7 +42,9 @@ export function Conversation({ board }: { board: { id: string | null; direct: bo
         setLatest(!follow.current);
       }}>
       <div id="emptyState" className="empty-state" hidden={messages.length > 0 || Boolean(board)}>
-        <p>Your conversation will appear here.</p>
+        <div className="empty-celestial" aria-hidden="true">☽ ✦ ☼</div>
+        <p className="empty-quote">“Dear Universe, show me how good it gets.”</p>
+        <p>Your voice ritual &amp; manifestation transcript will appear here.</p>
       </div>
       {messages.map(message => <div className={`msg ${message.role}`} key={message.id}>{message.text}</div>)}
       {board && <BoardOutcome key={`${board.id}:${board.direct}`} id={board.id} direct={board.direct} onRender={updateScroll} />}

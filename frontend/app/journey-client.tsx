@@ -10,6 +10,13 @@ import { HeroOrb } from "./voice/orb";
 import { voiceSession } from "./voice/session";
 
 const visitKey = "hero_voice_journey_state";
+const affirmations = [
+  "The Universe is always working in my favor.",
+  "Dear Universe, show me how good it gets.",
+  "What I seek is already seeking me in divine timing.",
+  "I am a magnet for aligned opportunities and abundance.",
+  "I step into the center of my own light and trust the unfolding.",
+];
 type Visit = { email: string; userName: string; callCompleted: boolean; completedCallId: string | null; transcript: Turn[] };
 
 function readVisit(email: string): Visit | null {
@@ -50,6 +57,7 @@ export function JourneyClient() {
   const [entered, setEntered] = useState(false);
   const [verificationError, setVerificationError] = useState(false);
   const [board, setBoard] = useState<{ id: string | null; direct: boolean } | null>(null);
+  const [affirmationIndex, setAffirmationIndex] = useState(0);
   const activeProfile = useRef<JourneyState | null>(null);
   const inHero = useRef(false);
   const { completed } = useHeroView();
@@ -141,8 +149,22 @@ export function JourneyClient() {
     <main id="heroExperience" className="container" hidden={!entered} inert={!entered}>
       <section className="card voice-panel" aria-labelledby="voiceTitle">
         <header className="voice-intro">
+          <div className="celestial-crest" aria-hidden="true">
+            <span className="celestial-line" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" strokeLinecap="round" />
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+            </svg>
+            <span className="celestial-line" />
+          </div>
           <h1 id="voiceTitle"><span className="brand-orb" aria-hidden="true" />Speak It Into Being</h1>
-          <p>A voice ritual for setting intentions</p>
+          <p>A dreamy voice ritual for setting cosmic intentions</p>
+          <button type="button" className="affirmation-ribbon" title="Tap for another manifestation affirmation"
+            onClick={() => setAffirmationIndex(i => (i + 1) % affirmations.length)}>
+            <span className="affirmation-star" aria-hidden="true">✦</span>
+            <span>{affirmations[affirmationIndex]}</span>
+            <span className="affirmation-star" aria-hidden="true">✦</span>
+          </button>
         </header>
         <HeroStatus />
         <HeroOrb />

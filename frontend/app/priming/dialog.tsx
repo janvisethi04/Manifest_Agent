@@ -168,6 +168,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
               <h3>Manifest 2027</h3>
+              <p className="journal-cover-quote">✦ The Universe is always working in my favor ✦</p>
               <PrimingEmail ready={initialized && !turning} onStarted={fresh => {
                 loadedIdentity.current = fresh.email;
                 void turnTo("calendar", 0, false, fresh);
