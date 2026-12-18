@@ -870,6 +870,24 @@
       saveNoteDraft(key);
     }
 
+
+    let clearNoteTimer = null;
+    typedReply.addEventListener("input", () => {
+      clearTimeout(clearNoteTimer);
+      const key = activeNote;
+      if (!key || key === "name") return;
+      if (!typedReply.value.trim()) {
+        clearNoteTimer = setTimeout(() => {
+          if (!typedReply.value.trim() && activeNote === key) {
+            delete typedAnswers[key];
+            delete recordedAnswers[key];
+            journeyNotes[key] = false;
+            fetch("/api/journey/notes/" + encodeURIComponent(key), { method: "DELETE" }).catch(() => {});
+          }
+        }, 450);
+      }
+    });
+
     recordNoteBtn.addEventListener("click", async () => {
       if (recording) {
         releaseRecording();
@@ -1118,7 +1136,8 @@
       journalHeading.hidden = false;
       const firstOpen = reflectionPages.findIndex((page) => !Object.hasOwn(journeyNotes, page.dataset.reflectionPage));
       if (firstOpen === -1) {
-        if (!currentEmail) showEmailStep();
+        if (!Object.hasOwn(journeyNotes, "roar_2027")) showRoar();
+        else if (!currentEmail) showEmailStep();
         else showRoar();
       } else {
         showReflectionPage(firstOpen);
