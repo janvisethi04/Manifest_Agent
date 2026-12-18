@@ -149,7 +149,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
           <Progress index={step === "email" ? reflections.length : index} />
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
-              <h3>Where should we send your personal Manifest 2027 Board?</h3>
+              <h3>Where should we send your personal Manifest 2027 board?</h3>
               <p className="journal-cover-quote">Enter your email to receive your vision for 2027.</p>
               <PrimingEmail back={() => { setIndex(reflections.length - 1); setStep("calendar"); }} ready={initialized} onStarted={fresh => {
                 loadedIdentity.current = fresh.email;

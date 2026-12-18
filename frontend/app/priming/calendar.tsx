@@ -3,16 +3,16 @@
 import type { ReactNode } from "react";
 
 export const reflections = [
-  { id: "name", title: "What should we call you?", help: "Your first name or your 2027 alter ego.", symbol: "☽" },
-  { id: "role_or_context", title: "What does your life look like right now?", help: "Give us a glimpse of the world you’re navigating today.", symbol: "🌍" },
-  { id: "roles_2027", title: "What roles do people see you playing?", help: "Which one are you ready to embrace, upgrade or rewrite in 2027?", symbol: "🦋" },
+  { id: "name", title: "First name—or your 2027 alter ego?", help: "Imagine your future self calling your name. What do you hear?", symbol: "☽" },
+  { id: "role_or_context", title: "Give us the quick snapshot of your life right now—what’s your main world today?", help: "What part of your current reality are you ready to outgrow?", symbol: "🌍" },
+  { id: "roles_2027", title: "What hats do people usually see you wearing—and which one are you ready to upgrade in 2027?", help: "Think of the roles you play at home, at work or with friends.", symbol: "🦋" },
   { id: "q_2026_highlight", title: "What’s one 2026 win that still makes you smile?", help: "A moment when you felt truly alive, proud or free.", symbol: "☀" },
-  { id: "thankful_before_july", title: "Who really had your back in 2026?", help: "Someone whose presence or belief in you made a difference.", symbol: "💛" },
-  { id: "ritual_2026", title: "What ritual kept you grounded in 2026?", help: "A habit, practice or quiet moment that kept your inner fire alive.", symbol: "🪷" },
-  { id: "gift_2026", title: "What’s the biggest gift 2026 has given you?", help: "A lesson, a discovery or a superpower you’re carrying forward.", symbol: "💎" },
-  { id: "q_2027_goal", title: "It’s December 2027. What dream have you made real?", help: "Close your eyes. Describe it as though it’s already yours.", symbol: "🌌" },
-  { id: "q_2027_blocker", title: "What are you ready to leave behind in 2026?", help: "A fear, a limiting belief or a pattern you’re ready to release.", symbol: "🪶" },
-  { id: "q_priority", title: "What’s your mantra for 2027?", help: "Choose one word or a short phrase to guide your energy.", symbol: "✦" },
+  { id: "thankful_before_july", title: "Who’s one person who really had your back in 2026?", help: "Someone whose presence or belief in you made a difference.", symbol: "💛" },
+  { id: "ritual_2026", title: "What’s one daily habit or ritual that kept you grounded through 2026?", help: "A habit, practice or quiet moment that kept your inner fire alive.", symbol: "🪷" },
+  { id: "gift_2026", title: "What’s the biggest lesson or superpower you’re taking with you from 2026?", help: "What did 2026 teach you about yourself?", symbol: "💎" },
+  { id: "q_2027_goal", title: "Fast-forward to the end of 2027: what’s one big dream you’ve already made real?", help: "Close your eyes. Describe it as though it’s already yours.", symbol: "🌌" },
+  { id: "q_2027_blocker", title: "What’s one thing you’re happily leaving behind in 2026?", help: "A fear, a limiting belief or a pattern you’re ready to release.", symbol: "🪶" },
+  { id: "q_priority", title: "Pick one word or short mantra for your 2027 energy.", help: "What will be your North Star this year?", symbol: "✦" },
 ] as const;
 
 export function Progress({ index }: { index: number }) {

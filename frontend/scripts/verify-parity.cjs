@@ -176,7 +176,7 @@ async function run() {
       });
       assert.equal(canceledCapture, true, "Canceling live capture must release permission granted after startup ended.");
     }
-    await dialog.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'First name—or your 2027 alter ego?' }).waitFor();
     assert.equal(await dialog.getByRole('textbox', { name: 'Your answer' }).count(), 1);
     assert.equal(await dialog.getByRole('button', { name: 'Skip', exact: true }).count(), 0);
     assert.equal(sockets, 0);
@@ -196,9 +196,9 @@ async function run() {
     await saved.waitFor();
     assert.equal(await page.locator('#notePlayback').isVisible(), true);
     await page.locator('#startCallFromModalBtn').click();
-    await dialog.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
     await page.reload();
-    await dialog.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
     const keys = [
       'role_or_context', 'roles_2027', 'q_2026_highlight', 'thankful_before_july',
       'ritual_2026', 'gift_2026', 'q_2027_goal', 'q_2027_blocker', 'q_priority',
@@ -260,7 +260,7 @@ async function run() {
     await setup.getByRole('textbox', { name: 'Your answer' }).fill('Maya');
     await typedPage.screenshot({ path: path.join(snapshots, 'typed-calendar.png') });
     await typedPage.locator('#startCallFromModalBtn').click();
-    await setup.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
+    await setup.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
     assert.equal(profile.typed_answers.name, 'Maya');
     await setup.getByRole('button', { name: 'Back', exact: false }).click();
     assert.equal(await setup.getByRole('textbox', { name: 'Your answer' }).inputValue(), 'Maya');
@@ -337,7 +337,7 @@ async function run() {
     const motionPage = await browser.newPage({ reducedMotion: "no-preference" });
     await motionPage.route('**/api/journey**', mockJourney);
     await motionPage.goto(origin);
-    await motionPage.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    await motionPage.getByRole('heading', { name: 'First name—or your 2027 alter ego?' }).waitFor();
     await motionPage.locator('.reflection-stars .current').waitFor();
     assert.equal(await motionPage.locator('.lotus-sky').evaluate(element =>
       element.getAnimations({ subtree: true }).some(animation => animation.animationName === 'lotus-breathe')), true);
