@@ -23,6 +23,10 @@
     }
   </style>
   <style>
+        #primingRecorder { display: flex; flex-direction: column; }
+    #primingRecorder .note-field, #primingRecorder .recorder-field, #primingRecorder textarea { order: 1; }
+    #primingRecorder #deleteNoteBtn, #primingRecorder .note-actions { order: 2; margin-top: 8px; }
+    #primingRecorder #recordStatus { order: 3; }
     [data-reflection-page] .modal-sub { text-align: center !important; margin-left: auto; margin-right: auto; }
     #primingRecorder label,
     .recorder-label {
