@@ -31,6 +31,10 @@ logger = logging.getLogger(__name__)
 
 
 class JourneyStart(BaseModel):
+    email: str = Field(default="", max_length=254)
+
+
+class JourneyEmail(BaseModel):
     email: str = Field(max_length=254)
 
 
@@ -52,7 +56,7 @@ def browser_profile(token: str | None) -> tuple[str, dict] | None:
         return None
     profile_id = profile_id_for_token(token)
     profile = load_user_memory(profile_id)
-    return (profile_id, profile) if profile.get("email") else None
+    return (profile_id, profile) if profile.get("journey_started") else None
 
 
 def require_browser_profile(request: Request) -> tuple[str, dict]:
@@ -83,7 +87,7 @@ def journey_state(profile: dict) -> dict:
 @router.post("")
 def start_journey(payload: JourneyStart, request: Request, response: Response):
     email = payload.email.strip().lower()
-    if not valid_email(email):
+    if email and not valid_email(email):
         raise HTTPException(422, "Enter a valid email.")
     token = secrets.token_urlsafe(32)
     profile = save_onboarding_profile(email, "", {}, profile_id=profile_id_for_token(token))
@@ -91,6 +95,17 @@ def start_journey(payload: JourneyStart, request: Request, response: Response):
                         secure=request.url.scheme == "https")
     response.headers["Cache-Control"] = "no-store"
     return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
+
+
+@router.put("/email")
+def save_journey_email(payload: JourneyEmail, request: Request):
+    profile_id, _profile = require_browser_profile(request)
+    email = payload.email.strip().lower()
+    if not valid_email(email):
+        raise HTTPException(422, "Enter a valid email.")
+    profile = save_onboarding_profile(email, "", {}, profile_id=profile_id)
+    return {**journey_state(profile), "email_verification_available": email_verification.configured(),
+            "email_verified": email_verification.verified(profile_id, profile["email"])}
 
 
 @router.get("")

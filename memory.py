@@ -95,12 +95,15 @@ def save_onboarding_profile(
     key = profile_id or email
     with profile_lock:
         data = load_user_memory(key)
-        if profile_id and not data.get("email"):
+        if profile_id and not data.get("journey_started") and not data.get("email"):
             data["user_name"] = ""
-        data["email"] = email.strip().lower()
+        if email.strip():
+            data["email"] = email.strip().lower()
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
         data["questionnaire"] = usable_questionnaire({**data["questionnaire"], **questionnaire})
+        if profile_id:
+            data["journey_started"] = True
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(key, data)
     return data
