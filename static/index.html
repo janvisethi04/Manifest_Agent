@@ -834,6 +834,18 @@
         if (!current.discard) setRecordStatus("No audio was captured. Try recording again.", true);
         return;
       }
+      if (current.liveText && current.liveText.trim()) {
+        typedAnswers[key] = typedReply.value;
+        journeyNotes[key] = true;
+        renderRecorder();
+        setRecordStatus("Saved.", false);
+        fetch("/api/journey/notes/" + encodeURIComponent(key) + "/text", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: typedReply.value })
+        }).catch(() => {});
+        return;
+      }
       const previous = noteDrafts.get(key);
       if (previous) URL.revokeObjectURL(previous.url);
       noteDrafts.set(key, { blob, url: URL.createObjectURL(blob), saved: false });
