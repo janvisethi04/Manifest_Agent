@@ -2460,5 +2460,25 @@
   </script>
   <script src="/static/manifest-cosmic.js" defer></script>
   <p style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);margin:0;padding:4px 12px;font-size:12px;line-height:1.35;color:rgba(255,255,255,0.92);text-shadow:0 1px 6px rgba(0,0,0,0.65);text-align:center;z-index:9998;pointer-events:none;max-width:92vw;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+
+  <!-- Vertical 50%-scaled Ambience Volume Controller -->
+  <div id="ambienceVolWrap" style="position:fixed;bottom:76px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:center;background:rgba(14,30,42,0.86);backdrop-filter:blur(8px);padding:10px 6px;border-radius:16px;border:1px solid rgba(255,255,255,0.14);box-shadow:0 6px 20px rgba(0,0,0,0.4);">
+    <input id="ambienceVolSlider" type="range" min="0" max="100" value="100" aria-label="Ambience volume"
+      style="writing-mode:vertical-lr;direction:rtl;width:22px;height:86px;accent-color:#e2c07d;cursor:pointer;margin:0;" />
+  </div>
+  <script>
+    (function () {
+      const slider = document.getElementById("ambienceVolSlider");
+      if (!slider) return;
+      function applyHalfVolume() {
+        const vol = (Number(slider.value) / 100) * 0.5;
+        document.querySelectorAll("audio").forEach((a) => { try { a.volume = vol; } catch (_) {} });
+      }
+      slider.addEventListener("input", applyHalfVolume);
+      setInterval(applyHalfVolume, 800);
+      applyHalfVolume();
+    })();
+  </script>
+
 </body>
 </html>
