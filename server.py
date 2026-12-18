@@ -91,7 +91,7 @@ PLAYBACK_ACK_FALLBACK_SECONDS = 3  # if the playback_drained ack never arrives (
 VOICE_DEADLINE_GRACE_SECONDS = 8  # let HERO's in-flight wrap-up audio finish draining before a hard call_expired cutoff
 VOICE_WRAP_UP_PROMPT = (
     "The session is ending. Say exactly one sentence in English: "
-    "You will get your surprise after 7 days."
+    "Thank you for sharing your vision with me today. Take care!"
 )
 VOICE_CHECKIN_PROMPT = (
     "The user has been quiet for a short while since your last turn. Gently check in once, "
