@@ -50,8 +50,9 @@ def mark_unhealthy(kind: str, model: str, cooldown_seconds: float) -> None:
 def get_gemini_api_keys() -> list[str]:
     """Return ordered, deduplicated [primary, secondary] Gemini API keys."""
     keys: list[str] = []
-    for env_name in ("GEMINI_API_KEY", "GEMINI_API_KEY_SECONDARY"):
-        val = (os.getenv(env_name) or "").strip()
+    for env_name in ("GEMINI_API_KEY", "GEMINI_API_KEY_SECONDARY", "GEMINI_FALLBACK_KEYS"):
+        for val in (os.getenv(env_name) or "").split(","):
+            val = val.strip()
         if val and val not in keys:
             keys.append(val)
     return keys
