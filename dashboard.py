@@ -186,11 +186,18 @@ def _all_boards_for(profile_id: str, call_id: str | None = None):
 
 
 @router.get("/api/dashboard/me")
-def dashboard_me(request: Request, response: Response):
+def dashboard_me(request: Request, response: Response, call_id: str | None = None):
     response.headers["Cache-Control"] = "no-store"
     profile_id = require_coach_profile(request)
     profile = load_user_memory(profile_id)
     board_data = _board_data_for(profile_id)
+    if call_id:
+        try:
+            job = board_jobs.get_job(call_id)
+            if job and job.get("profile_id") == profile_id and isinstance(job.get("board_data"), dict):
+                board_data = job["board_data"]
+        except Exception:
+            pass
     recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
     db = _practice_db()
     try:
