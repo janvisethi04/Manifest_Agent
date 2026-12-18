@@ -552,6 +552,7 @@
       if (managedPriming) managedPriming.showCalendarPage(index);
       else {
         reflectionPage = index;
+      try { localStorage.setItem("manifest_ref_page_" + (currentEmail || "default"), String(index)); } catch (_) {}
         reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
         journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
         startCallFromModalBtn.textContent = index < reflectionPages.length - 1
@@ -1305,7 +1306,17 @@
           if (!onboardingComplete && heroEnteredFlagSet()) {
             setOnboardingComplete(true);
           }
-          if (!onboardingComplete) enterPriming();
+          if (!onboardingComplete) {
+            try {
+              const savedIdx = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
+              if (savedIdx !== null && !Number.isNaN(Number(savedIdx))) {
+                const idx = Math.max(0, Math.min(Number(savedIdx), reflectionPages.length - 1));
+                showReflectionPage(idx);
+                return;
+              }
+            } catch (_) {}
+            enterPriming();
+          }
           const boardId = new URLSearchParams(location.search).get("board");
           if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
         }
