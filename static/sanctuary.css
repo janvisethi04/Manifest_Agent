@@ -186,13 +186,22 @@ body::-webkit-scrollbar {
 }
 
 /* Align session switcher & View full screen button, tighten subtitle spacing */
-#pastSessions,
 #boardLink {
   height: 40px !important;
   margin: 0 !important;
   box-sizing: border-box !important;
   display: inline-flex !important;
   align-items: center !important;
+}
+#pastSessions {
+  height: 40px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  display: inline-block !important;
+  width: auto !important;
+  min-width: 170px !important;
+  padding: 0 28px 0 12px !important;
+  line-height: 38px !important;
 }
 #boardStatus {
   margin-top: -2px !important;

@@ -1405,7 +1405,7 @@ def _build_html(board_data: Dict[str, Any]) -> str:
   .desc {{ font-family: "Inter", sans-serif; font-weight: 400; font-size: 15px; line-height: 1.48; margin-top: 8px; opacity: 0.96; }}
   /* Confined to the card's bottom-right quadrant (not a full-bleed inset:0) so it can never creep
      under the text column, however long a card's heading/body happens to run. */
-  .svg-bg {{ position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: auto; z-index: 1; pointer-events: none; }}
+  .svg-bg {{ position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 56%; z-index: 1; pointer-events: none; }}
   .card-manifest {{ background: #faf6ee; padding: 20px 26px 16px; text-align: center; justify-content: space-between; align-items: center; }}
   .manifest-top-label {{ font-family: "Inter", sans-serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.2em; color: #5c606b; text-transform: uppercase; }}
   .manifest-word {{ font-family: "Fraunces", Georgia, serif; font-size: 28px; font-weight: 500; font-style: normal; letter-spacing: 0.22em; color: #1b2642; margin-top: 4px; padding-left: 0.22em; }}
