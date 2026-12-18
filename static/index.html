@@ -2461,15 +2461,49 @@
   <script src="/static/manifest-cosmic.js" defer></script>
   <p style="position:fixed;bottom:10px;left:50%;transform:translateX(-50%);margin:0;padding:4px 12px;font-size:12px;line-height:1.35;color:rgba(255,255,255,0.92);text-shadow:0 1px 6px rgba(0,0,0,0.65);text-align:center;z-index:9998;pointer-events:none;max-width:92vw;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
 
-  <!-- Vertical 50%-scaled Ambience Volume Controller -->
-  <div id="ambienceVolWrap" style="position:fixed;bottom:76px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:center;background:rgba(14,30,42,0.86);backdrop-filter:blur(8px);padding:10px 6px;border-radius:16px;border:1px solid rgba(255,255,255,0.14);box-shadow:0 6px 20px rgba(0,0,0,0.4);">
-    <input id="ambienceVolSlider" type="range" min="0" max="100" value="100" aria-label="Ambience volume"
-      style="writing-mode:vertical-lr;direction:rtl;width:22px;height:86px;accent-color:#e2c07d;cursor:pointer;margin:0;" />
+  <!-- Thin Hover-Only Vertical 50%-scaled Ambience Volume Controller -->
+  <style>
+    #ambienceVolWrap {
+      position: fixed;
+      bottom: 66px;
+      right: 26px;
+      width: 28px;
+      height: 92px;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(14,30,42,0.88);
+      backdrop-filter: blur(8px);
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.14);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    #ambienceVolWrap.open,
+    #ambienceVolWrap:hover {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #ambienceVolSlider {
+      width: 74px;
+      height: 4px;
+      transform: rotate(-90deg);
+      accent-color: #e2c07d;
+      cursor: pointer;
+      margin: 0;
+    }
+  </style>
+  <div id="ambienceVolWrap">
+    <input id="ambienceVolSlider" type="range" min="0" max="100" value="100" aria-label="Ambience volume" />
   </div>
   <script>
     (function () {
+      const wrap = document.getElementById("ambienceVolWrap");
       const slider = document.getElementById("ambienceVolSlider");
-      if (!slider) return;
+      if (!wrap || !slider) return;
       function applyHalfVolume() {
         const vol = (Number(slider.value) / 100) * 0.5;
         document.querySelectorAll("audio").forEach((a) => { try { a.volume = vol; } catch (_) {} });
@@ -2477,6 +2511,15 @@
       slider.addEventListener("input", applyHalfVolume);
       setInterval(applyHalfVolume, 800);
       applyHalfVolume();
+
+      let hideTimer = null;
+      const show = () => { clearTimeout(hideTimer); wrap.classList.add("open"); };
+      const hide = () => { hideTimer = setTimeout(() => wrap.classList.remove("open"), 350); };
+      wrap.addEventListener("mouseenter", show);
+      wrap.addEventListener("mouseleave", hide);
+      document.addEventListener("mousemove", (e) => {
+        if (e.clientX > window.innerWidth - 90 && e.clientY > window.innerHeight - 90) show();
+      });
     })();
   </script>
 
