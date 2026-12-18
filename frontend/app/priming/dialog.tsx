@@ -19,7 +19,7 @@ type Props = {
 };
 
 export function PrimingDialog({ active, initialized, profile, verificationError, update, complete }: Props) {
-  const [step, setStep] = useState<Step>("calendar");
+  const [step, setStep] = useState<Step>("email");
   const [index, setIndex] = useState(0);
   const [verifyMessage, setVerifyMessage] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -43,22 +43,22 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   }, [active]);
 
   useLayoutEffect(() => {
-    if (active && step !== "transition") focusPage(step);
-  }, [active, index, step]);
+    if (active && profile && step !== "transition") focusPage(step);
+  }, [active, index, step, !!profile]);
 
   // A reload resumes from saved prompt keys. Subsequent saves are handled by the active page.
   const loadedIdentity = useRef<string | null>(null);
   useEffect(() => {
     if (!initialized) return;
     const identity = profile?.email ?? null;
-    if (identity === null) {
+    if (!identity) {
       loadedIdentity.current = null;
       setIndex(0);
-      setStep("calendar");
+      setStep("email");
     } else if (loadedIdentity.current !== identity) {
       loadedIdentity.current = identity;
       const open = reflections.findIndex(reflection => !Object.hasOwn(profile!.notes, reflection.id));
-      if (open === -1) setStep(identity ? "roar" : "email");
+      if (open === -1) setStep("roar");
       else { setIndex(open); setStep("calendar"); }
     }
   }, [initialized, profile]);
@@ -77,7 +77,6 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
       setIndex(index + 1);
       return;
     }
-    if (!profile.email) return setStep("email");
     await transition();
   }
 
@@ -146,16 +145,12 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
     <div id="journalCalendar" className="journal-calendar" hidden={!profile || step === "transition" || step === "roar"}>
       <div className="journal-stack">
         <div id="journalSheet" className="journal-sheet">
-          <Progress index={step === "email" ? reflections.length : index} />
+          <Progress index={step === "email" ? 0 : index + 1} />
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
               <h3>Where should we send your personal Manifest 2027 board?</h3>
               <p className="journal-cover-quote">Enter your email to receive your vision for 2027.</p>
-              <PrimingEmail back={() => { setIndex(reflections.length - 1); setStep("calendar"); }} ready={initialized} onStarted={fresh => {
-                loadedIdentity.current = fresh.email;
-                update(fresh);
-                void transition();
-              }} />
+              {step === "email" && <PrimingEmail ready={initialized && !!profile} onStarted={update} />}
             </div>
           </div>
           <div id="stepQuestions" hidden={step !== "calendar"}>

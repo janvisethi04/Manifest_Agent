@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { startJourney, type JourneyState } from "./journey-api";
 
-export function PrimingEmail({ ready, onStarted, back }: { back: () => void; ready: boolean; onStarted: (state: JourneyState) => void }) {
+export function PrimingEmail({ ready, onStarted }: { ready: boolean; onStarted: (state: JourneyState) => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
@@ -48,8 +48,7 @@ export function PrimingEmail({ ready, onStarted, back }: { back: () => void; rea
       </div>
       <div id="emailError" className="modal-error" role="alert"
         style={{ display: error ? "block" : "none" }}>{error}</div>
-      <button id="emailNextBtn" type="submit" className="btn-call" disabled={!ready || pending}>Create My Manifest 2027 Board ✨</button>
-      <button id="emailBack" type="button" className="btn-ghost" disabled={pending} onClick={back}>← Back</button>
+      <button id="emailNextBtn" type="submit" className="btn-call" disabled={!ready || pending}>Continue →</button>
     </form>
   );
 }

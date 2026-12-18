@@ -22,7 +22,7 @@ export function Progress({ index }: { index: number }) {
           Question {index + 1} of {reflections.length + 1}
         </p>
         <div className="reflection-stars" aria-hidden="true">
-          {[...reflections, { id: "email" }].map((item, position) => (
+          {[{ id: "email" }, ...reflections].map((item, position) => (
             <i key={item.id} className={position === index ? "current" : position < index ? "lit" : ""} />
           ))}
         </div>

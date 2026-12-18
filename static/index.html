@@ -1540,8 +1540,7 @@
                     <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" required />
                   </div>
                   <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
-                  <button id="emailNextBtn" type="submit" class="btn-call">Create My Manifest 2027 Board ✨</button>
-                  <button id="emailBack" type="button" class="btn-ghost">← Back</button>
+                  <button id="emailNextBtn" type="submit" class="btn-call">Continue →</button>
                 </form>
               </div>
             </div>
@@ -1804,9 +1803,9 @@
 
     function showProgress(index) {
       journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length + 1}`;
-      document.querySelector(".lotus-sky span").textContent = reflectionPages[index]?.dataset.symbol ?? "💌";
+      document.querySelector(".lotus-sky span").textContent = reflectionPages[index - 1]?.dataset.symbol ?? "💌";
       const stars = document.querySelector(".reflection-stars");
-      stars.replaceChildren(...[...reflectionPages, stepEmail].map((_, position) => {
+      stars.replaceChildren(...[stepEmail, ...reflectionPages].map((_, position) => {
         const star = document.createElement("i");
         if (position <= index) star.classList.add("lit");
         if (position === index) star.classList.add("current");
@@ -1815,12 +1814,9 @@
     }
 
     function showEmail() {
-      showProgress(reflectionPages.length);
+      showProgress(0);
       showJournalStep(stepEmail, emailInput);
     }
-
-    const emailBack = document.getElementById("emailBack");
-    emailBack.addEventListener("click", () => showReflectionPage(reflectionPages.length - 1));
 
     function showReflectionPage(index) {
       if (managedPriming) managedPriming.showCalendarPage(index);
@@ -1831,7 +1827,7 @@
           ? "Next →" : "Continue →";
       }
       qBackBtn.hidden = index === 0;
-      showProgress(index);
+      showProgress(index + 1);
       activeNote = reflectionPages[index].dataset.reflectionPage;
       prepareNoteEditor();
       noteRecorder.hidden = false;
@@ -2286,7 +2282,7 @@
       if (index < reflectionPages.length - 1) {
         return showReflectionPage(index + 1);
       }
-      return currentEmail ? showJourneyTransition() : showEmail();
+      return showJourneyTransition();
     }
 
     onboardingModal.addEventListener("cancel", (event) => {
@@ -2368,10 +2364,10 @@
     function enterPriming() {
       onboardingModal.classList.add("priming-stage");
       journalHeading.hidden = false;
+      if (!currentEmail) return showEmail();
       const firstOpen = reflectionPages.findIndex((page) => !Object.hasOwn(journeyNotes, page.dataset.reflectionPage));
       if (firstOpen === -1) {
-        if (currentEmail) showRoar();
-        else showEmail();
+        showRoar();
       } else {
         showReflectionPage(firstOpen);
       }
@@ -2379,7 +2375,7 @@
 
     function advanceAfterEmail(data) {
       applyJourneyState(data);
-      showJourneyTransition();
+      enterPriming();
     }
 
     if (emailForm.dataset.owner === "react") {
@@ -2392,7 +2388,7 @@
       if (emailNextBtn.disabled) return;
       const email = emailInput.value.trim().toLowerCase();
       emailError.style.display = "none";
-      emailBack.disabled = emailNextBtn.disabled = true;
+      emailNextBtn.disabled = true;
       try {
         const res = await fetch("/api/journey", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -2404,7 +2400,7 @@
         emailError.textContent = error.message;
         emailError.style.display = "block";
       } finally {
-        emailBack.disabled = emailNextBtn.disabled = false;
+        emailNextBtn.disabled = false;
         renderRecorder();
       }
     });
