@@ -202,6 +202,9 @@ body::-webkit-scrollbar {
   min-width: 170px !important;
   padding: 0 28px 0 12px !important;
   line-height: 38px !important;
+  color: #1b2642 !important;
+  background-color: #ffffff !important;
+  font-size: 13.5px !important;
 }
 #boardStatus {
   margin-top: -2px !important;
