@@ -730,40 +730,42 @@
       const recordingOnly = "Recording… your transcript will appear after you stop.";
       if (!SpeechRecognition) return recordingOnly;
       try {
-        const recognition = new SpeechRecognition();
-        recognition.lang = navigator.language || "en-IN";
-        recognition.continuous = true;
-        recognition.interimResults = true;
+        const spawnRecognition = () => {
+          if (recording !== current || current.discard || !current.media || current.media.state !== "recording") return;
+          const rec = new SpeechRecognition();
+          rec.lang = navigator.language || "en-IN";
+          rec.continuous = true;
+          rec.interimResults = true;
+          current.recognition = rec;
+          rec.onresult = ({results}) => {
+            if (recording !== current || current.discard || activeNote !== key) return;
+            const entries = Array.from(results);
+            const text = entries.map(result => result[0].transcript.trim()).filter(Boolean).join(" ");
+            if (text) {
+              current.liveText = text.slice(0, typedReply.maxLength);
+              current.liveIsFinal = entries.every(result => result.isFinal);
+              const prefix = current.previousAnswer ? current.previousAnswer.trim() + " " : "";
+              typedReply.value = (prefix + current.liveText).slice(0, typedReply.maxLength);
+            }
+          };
+          rec.onend = () => {
+            if (recording === current && !current.discard && current.media && current.media.state === "recording") {
+              current.previousAnswer = typedReply.value;
+              setTimeout(spawnRecognition, 120);
+              return;
+            }
+            finish(true);
+          };
+          rec.onerror = (ev) => {
+            if (ev?.error === "no-speech" && recording === current && !current.discard && current.media?.state === "recording") return;
+            if (recording === current && current.media.state === "recording") setRecordStatus(recordingOnly);
+            finish(false);
+          };
+          try { rec.start(); } catch (_) { finish(false); }
+        };
         let finish;
         current.recognitionDone = new Promise(resolve => { finish = resolve; });
-        recognition.onresult = ({results}) => {
-          if (recording !== current || current.discard || activeNote !== key) return;
-          const entries = Array.from(results);
-          const text = entries.map(result => result[0].transcript.trim()).filter(Boolean).join(" ");
-          if (text) {
-            current.liveText = text.slice(0, typedReply.maxLength);
-            current.liveIsFinal = entries.every(result => result.isFinal);
-            const prefix = current.previousAnswer ? current.previousAnswer.trim() + " " : "";
-            typedReply.value = (prefix + current.liveText).slice(0, typedReply.maxLength);
-          }
-        };
-        const finishRecognition = (completed) => {
-          if (recording === current && current.media.state === "recording") setRecordStatus(recordingOnly);
-          finish(completed);
-        };
-        recognition.onend = () => {
-          if (recording === current && !current.discard && current.media && current.media.state === "recording") {
-            current.previousAnswer = typedReply.value;
-            setTimeout(() => {
-              if (recording === current && !current.discard && current.media && current.media.state === "recording") {
-                try { recognition.start(); } catch (_) {}
-              }
-            }, 120);
-            return;
-          }
-          finishRecognition(true);
-        };
-        recognition.onerror = () => finishRecognition(false);
+        spawnRecognition();
         recognition.onend = () => finishRecognition(current.stopRequested);
         recognition.start(current.stream.getAudioTracks()[0]);
         current.recognition = recognition;
