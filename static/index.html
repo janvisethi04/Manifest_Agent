@@ -2580,7 +2580,12 @@
         try { track.releasePointerCapture(e.pointerId); } catch (_) {}
       });
 
-      setInterval(applyVol, 800);
+      setInterval(() => {
+        const openDlg = document.querySelector("dialog[open]");
+        const targetParent = openDlg || document.body;
+        if (wrap.parentElement !== targetParent) targetParent.appendChild(wrap);
+        applyVol();
+      }, 400);
       applyVol();
 
       let hideTimer = null;
