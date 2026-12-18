@@ -2465,56 +2465,127 @@
   <style>
     #ambienceVolWrap {
       position: fixed;
-      bottom: 66px;
+      bottom: 68px;
       right: 26px;
-      width: 28px;
-      height: 92px;
+      width: 34px;
+      padding: 8px 0 10px;
       z-index: 9999;
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      background: rgba(14,30,42,0.88);
+      gap: 6px;
+      background: rgba(14,30,42,0.92);
       backdrop-filter: blur(8px);
-      border-radius: 14px;
-      border: 1px solid rgba(255,255,255,0.14);
-      box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+      border-radius: 17px;
+      border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease;
+      user-select: none;
     }
     #ambienceVolWrap.open,
     #ambienceVolWrap:hover {
       opacity: 1;
       pointer-events: auto;
     }
-    #ambienceVolSlider {
-      width: 74px;
-      height: 4px;
-      transform: rotate(-90deg);
-      accent-color: #e2c07d;
+    #volPct {
+      font-size: 10px;
+      font-weight: 600;
+      color: #e2c07d;
+      line-height: 1;
+    }
+    #volTrack {
+      position: relative;
+      width: 18px;
+      height: 80px;
+      display: flex;
+      justify-content: center;
       cursor: pointer;
-      margin: 0;
+      touch-action: none;
+    }
+    #volTrackLine {
+      width: 4px;
+      height: 100%;
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      position: relative;
+      overflow: hidden;
+    }
+    #volFill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: #e2c07d;
+      border-radius: 4px;
+    }
+    #volThumb {
+      position: absolute;
+      left: 50%;
+      bottom: 50%;
+      transform: translate(-50%, 50%);
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #e2c07d;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+      pointer-events: none;
     }
   </style>
   <div id="ambienceVolWrap">
-    <input id="ambienceVolSlider" type="range" min="0" max="100" value="100" aria-label="Ambience volume" />
+    <span id="volPct">50%</span>
+    <div id="volTrack" aria-label="Ambience volume">
+      <div id="volTrackLine"><div id="volFill"></div></div>
+      <div id="volThumb"></div>
+    </div>
   </div>
   <script>
     (function () {
       const wrap = document.getElementById("ambienceVolWrap");
-      const slider = document.getElementById("ambienceVolSlider");
-      if (!wrap || !slider) return;
-      function applyHalfVolume() {
-        const vol = (Number(slider.value) / 100) * 0.5;
-        document.querySelectorAll("audio").forEach((a) => { try { a.volume = vol; } catch (_) {} });
+      const track = document.getElementById("volTrack");
+      const fill = document.getElementById("volFill");
+      const thumb = document.getElementById("volThumb");
+      const pctEl = document.getElementById("volPct");
+      if (!wrap || !track) return;
+
+      let pct = 50;
+      function applyVol() {
+        fill.style.height = pct + "%";
+        thumb.style.bottom = pct + "%";
+        pctEl.textContent = pct + "%";
+        const actualVol = (pct / 100) * 0.35;
+        document.querySelectorAll("audio").forEach((a) => { try { a.volume = actualVol; } catch (_) {} });
       }
-      slider.addEventListener("input", applyHalfVolume);
-      setInterval(applyHalfVolume, 800);
-      applyHalfVolume();
+
+      function updateFromClientY(clientY) {
+        const r = track.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (r.bottom - clientY) / r.height));
+        pct = Math.round(ratio * 100);
+        applyVol();
+      }
+
+      let dragging = false;
+      track.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        track.setPointerCapture(e.pointerId);
+        updateFromClientY(e.clientY);
+      });
+      track.addEventListener("pointermove", (e) => {
+        if (dragging) updateFromClientY(e.clientY);
+      });
+      track.addEventListener("pointerup", (e) => {
+        dragging = false;
+        try { track.releasePointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      setInterval(applyVol, 800);
+      applyVol();
 
       let hideTimer = null;
       const show = () => { clearTimeout(hideTimer); wrap.classList.add("open"); };
-      const hide = () => { hideTimer = setTimeout(() => wrap.classList.remove("open"), 350); };
+      const hide = () => { if (!dragging) hideTimer = setTimeout(() => wrap.classList.remove("open"), 400); };
       wrap.addEventListener("mouseenter", show);
       wrap.addEventListener("mouseleave", hide);
       document.addEventListener("mousemove", (e) => {
