@@ -251,7 +251,7 @@
           document.getElementById("affirmationCard").hidden = false;
         }
         const boards = data.boards || [];
-        if (boards.length > 1) {
+        if (boards.length >= 1) {
           pastSessions.replaceChildren(...boards.map((board, index) =>
             new Option((index === 0 ? "Latest · " : "") + (board.character_name || "Session " + (index + 1)), board.call_id)));
           pastSessions.hidden = false;
