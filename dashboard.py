@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 import board_jobs
 import board_poster
+import supabase_storage
 from dashboard_auth import COOKIE, SESSION_TTL_SECONDS, accept_dashboard_token, issue_session_token, revoke_dashboard_token
 from dashboard_capture import valid_email
 import dashboard_otp
@@ -151,23 +152,49 @@ def dashboard_page(request: Request):
 
 
 
+def _profile_ids_for_email(profile_id: str) -> list[str]:
+    import json
+    from pathlib import Path
+    pids = [profile_id]
+    try:
+        email = (load_user_memory(profile_id).get("email") or "").strip().lower()
+    except Exception:
+        email = ""
+    if not email:
+        return pids
+    profiles_dir = Path(__file__).resolve().parent / "data" / "profiles"
+    if profiles_dir.exists():
+        for p in profiles_dir.glob("*.json"):
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                if (d.get("email") or "").strip().lower() == email:
+                    pid = p.stem
+                    if pid not in pids:
+                        pids.append(pid)
+            except Exception:
+                pass
+    return pids
+
+
 def _all_boards_for(profile_id: str, call_id: str | None = None):
     import sqlite3, json
     from pathlib import Path
     db_path = Path(__file__).resolve().parent / "data" / "manifest_state.db"
     if not db_path.exists():
         return []
+    pids = _profile_ids_for_email(profile_id)
+    placeholders = ",".join("?" for _ in pids)
     db = sqlite3.connect(str(db_path))
     try:
         if call_id:
             rows = db.execute(
-                "SELECT call_id, result FROM board_jobs WHERE profile_id=? AND call_id=? AND state='ready' ORDER BY rowid DESC",
-                (profile_id, call_id),
+                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND call_id=? AND state='ready' ORDER BY rowid DESC",
+                (*pids, call_id),
             ).fetchall()
         else:
             rows = db.execute(
-                "SELECT call_id, result FROM board_jobs WHERE profile_id=? AND state='ready' ORDER BY rowid DESC",
-                (profile_id,),
+                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND state='ready' ORDER BY rowid DESC",
+                tuple(pids),
             ).fetchall()
     finally:
         db.close()
@@ -194,7 +221,7 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
     if call_id:
         try:
             job = board_jobs.get_job(call_id)
-            if job and job.get("profile_id") == profile_id and isinstance(job.get("board_data"), dict):
+            if job and job.get("profile_id") in _profile_ids_for_email(profile_id) and isinstance(job.get("board_data"), dict):
                 board_data = job["board_data"]
         except Exception:
             pass
@@ -281,6 +308,7 @@ def dashboard_board_image(request: Request, call_id: str | None = None):
     except Exception as exc:
         logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)
         raise HTTPException(503, "Your board couldn't be rendered right now.") from exc
+    supabase_storage.upload_board_png(png, profile_id=profile_id, call_id=call_id)
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
