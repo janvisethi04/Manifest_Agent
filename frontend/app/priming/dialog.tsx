@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PrimingEmail } from "./email-form";
-import { ReflectionCalendar, reflections } from "./calendar";
+import { Progress, ReflectionCalendar, reflections } from "./calendar";
 import { JourneyStages } from "./journey-stages";
 import { journeyTransition } from "./transition";
 import { ReflectionNote, useNoteEditor } from "./note-editor";
@@ -19,7 +19,7 @@ type Props = {
 };
 
 export function PrimingDialog({ active, initialized, profile, verificationError, update, complete }: Props) {
-  const [step, setStep] = useState<Step>("email");
+  const [step, setStep] = useState<Step>("calendar");
   const [index, setIndex] = useState(0);
   const [verifyMessage, setVerifyMessage] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -51,14 +51,14 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
   useEffect(() => {
     if (!initialized) return;
     const identity = profile?.email ?? null;
-    if (!identity) {
+    if (identity === null) {
       loadedIdentity.current = null;
       setIndex(0);
-      setStep("email");
+      setStep("calendar");
     } else if (loadedIdentity.current !== identity) {
       loadedIdentity.current = identity;
       const open = reflections.findIndex(reflection => !Object.hasOwn(profile!.notes, reflection.id));
-      if (open === -1) setStep("roar");
+      if (open === -1) setStep(identity ? "roar" : "email");
       else { setIndex(open); setStep("calendar"); }
     }
   }, [initialized, profile]);
@@ -77,6 +77,11 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
       setIndex(index + 1);
       return;
     }
+    if (!profile.email) return setStep("email");
+    await transition();
+  }
+
+  async function transition() {
     setStep("transition");
     if (modal.current) modal.current.scrollTop = 0;
     if (await journeyTransition.run(matchMedia("(prefers-reduced-motion: reduce)").matches)) setStep("roar");
@@ -126,7 +131,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
     className={step === "email" ? "modal-card" : "modal-card priming-stage"}
     onCancel={event => event.preventDefault()}>
     <div className="lotus-sky" aria-hidden="true">
-      <span>☽</span>
+      <span>{step === "calendar" ? reflections[index].symbol : step === "email" ? "💌" : "✦"}</span>
       <div className="lotus-orbit"></div>
       <span>∞</span>
     </div>
@@ -137,18 +142,19 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
         disabled={verifying} onClick={() => void requestVerification()}>Send email verification link</button>
       <p id="emailVerificationStatus" role="status" hidden={!status}>{status}</p>
     </header>
-    <div id="journalCalendar" className="journal-calendar" hidden={step === "transition" || step === "roar"}>
+    {initialized && !profile && <p role="alert">Couldn’t open your reflection. Please reload to retry.</p>}
+    <div id="journalCalendar" className="journal-calendar" hidden={!profile || step === "transition" || step === "roar"}>
       <div className="journal-stack">
         <div id="journalSheet" className="journal-sheet">
+          <Progress index={step === "email" ? reflections.length : index} />
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
-              <h3>Manifest <em>2027</em></h3>
-              <p className="journal-cover-quote">Your dreams are real · Trust the Universe</p>
-              <PrimingEmail ready={initialized} onStarted={fresh => {
+              <h3>Where should we send your personal Manifest 2027 Board?</h3>
+              <p className="journal-cover-quote">Enter your email to receive your vision for 2027.</p>
+              <PrimingEmail back={() => { setIndex(reflections.length - 1); setStep("calendar"); }} ready={initialized} onStarted={fresh => {
                 loadedIdentity.current = fresh.email;
                 update(fresh);
-                setIndex(0);
-                setStep("calendar");
+                void transition();
               }} />
             </div>
           </div>

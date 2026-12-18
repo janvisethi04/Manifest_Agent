@@ -224,3 +224,17 @@
 }
 
 #onboardingModal:has(#journalCalendar[hidden]) .lotus-sky { display: none; }
+
+#stepEmail h3 {
+  font-size: clamp(1.9rem, 5.8vw, 2.7rem);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+#emailBack { margin-top: 12px; }
+#questionnaireForm .priming-title { margin-bottom: 10px; }
+#questionnaireForm .modal-sub {
+  margin: 0 auto 20px;
+  color: #b5d6d6;
+  text-wrap: balance;
+  line-height: 1.45;
+}

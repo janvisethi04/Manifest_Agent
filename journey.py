@@ -15,13 +15,13 @@ import requests
 
 from dashboard_capture import valid_email
 import email_verification
-from memory import load_user_memory, save_journey_note, save_onboarding_profile
+from memory import finish_journey_draft, load_user_memory, save_journey_note, save_onboarding_profile
 from questionnaire import usable_questionnaire
 
 router = APIRouter(prefix="/api/journey")
 COOKIE = "hero_journey"
 PROMPTS = {
-    "name", "start_2026", "role_or_context", "q_2026_highlight", "thankful_before_july",
+    "name", "roles_2027", "role_or_context", "q_2026_highlight", "thankful_before_july",
     "ritual_2026", "gift_2026", "q_2027_goal", "q_2027_blocker", "q_priority", "roar_2027",
 }
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 class JourneyStart(BaseModel):
     email: str = Field(max_length=254)
+    finish_draft: bool = False
 
 
 class TypedAnswer(BaseModel):
@@ -47,18 +48,18 @@ def profile_id_for_token(token: str) -> str:
     return "visit_" + hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
-def browser_profile(token: str | None) -> tuple[str, dict] | None:
+def browser_profile(token: str | None, *, allow_draft: bool = False) -> tuple[str, dict] | None:
     if not token or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
         return None
     profile_id = profile_id_for_token(token)
     profile = load_user_memory(profile_id)
-    return (profile_id, profile) if profile.get("email") else None
+    return (profile_id, profile) if profile.get("email") or (allow_draft and profile.get("journey_draft")) else None
 
 
-def require_browser_profile(request: Request) -> tuple[str, dict]:
-    profile = browser_profile(request.cookies.get(COOKIE))
+def require_browser_profile(request: Request, *, allow_draft: bool = False) -> tuple[str, dict]:
+    profile = browser_profile(request.cookies.get(COOKIE), allow_draft=allow_draft)
     if profile is None:
-        raise HTTPException(401, "Start with your email to open this reflection.")
+        raise HTTPException(401, "Please reopen your reflection.")
     return profile
 
 
@@ -80,27 +81,44 @@ def journey_state(profile: dict) -> dict:
     }
 
 
+def new_visit(request: Request, response: Response) -> str:
+    token = secrets.token_urlsafe(32)
+    response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https")
+    response.headers["Cache-Control"] = "no-store"
+    return profile_id_for_token(token)
+
+
+@router.post("/draft")
+def start_draft(request: Request, response: Response):
+    profile = save_onboarding_profile("", "", {}, profile_id=new_visit(request, response))
+    return journey_state(profile)
+
+
 @router.post("")
 def start_journey(payload: JourneyStart, request: Request, response: Response):
     email = payload.email.strip().lower()
     if not valid_email(email):
         raise HTTPException(422, "Enter a valid email.")
-    token = secrets.token_urlsafe(32)
-    profile = save_onboarding_profile(email, "", {}, profile_id=profile_id_for_token(token))
-    response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https")
+    if payload.finish_draft:
+        profile_id, _ = require_browser_profile(request, allow_draft=True)
+        profile = finish_journey_draft(profile_id, email)
+        if profile is None:
+            raise HTTPException(409, "This reflection has already been submitted.")
+    else:
+        profile = save_onboarding_profile(email, "", {}, profile_id=new_visit(request, response))
     response.headers["Cache-Control"] = "no-store"
     return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
 
 
 @router.get("")
 def get_journey(request: Request, response: Response):
-    profile_id, profile = require_browser_profile(request)
+    profile_id, profile = require_browser_profile(request, allow_draft=True)
     response.headers["Cache-Control"] = "no-store"
     return {
         **journey_state(profile),
-        "email_verification_available": email_verification.configured(),
-        "email_verified": email_verification.verified(profile_id, profile["email"]),
+        "email_verification_available": bool(profile["email"]) and email_verification.configured(),
+        "email_verified": bool(profile["email"]) and email_verification.verified(profile_id, profile["email"]),
     }
 
 
@@ -127,8 +145,8 @@ def confirm_verification(payload: VerificationToken, request: Request):
 
 @router.delete("/notes/{prompt}")
 def skip_note(prompt: str, request: Request):
-    profile_id, _ = require_browser_profile(request)
-    if prompt not in PROMPTS:
+    profile_id, _ = require_browser_profile(request, allow_draft=prompt != "roar_2027")
+    if prompt not in PROMPTS | {"start_2026"}:
         raise HTTPException(422, "This recording cannot be skipped.")
     return journey_state(save_journey_note(profile_id, prompt, ""))
 
@@ -167,10 +185,14 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
 
 
 def require_answer_prompt(prompt: str, request: Request) -> str:
-    profile_id, profile = require_browser_profile(request)
-    if prompt not in PROMPTS:
+    profile_id, profile = require_browser_profile(request, allow_draft=prompt != "roar_2027")
+    if prompt not in PROMPTS | {"start_2026"}:
         raise HTTPException(404)
-    if prompt == "roar_2027" and not (PROMPTS - {prompt}) <= profile.get("journey_notes", {}).keys():
+    notes = profile.get("journey_notes", {}).keys()
+    required = PROMPTS - {"roar_2027"}
+    if "start_2026" in notes:  # Legacy questionnaire
+        required = required - {"roles_2027"}
+    if prompt == "roar_2027" and not required <= notes:
         raise HTTPException(409, "Finish or skip each reflection before sharing your 2027 dream.")
     return profile_id
 

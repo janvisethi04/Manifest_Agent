@@ -74,6 +74,10 @@ async function run() {
     const mockJourney = async (route) => {
       const req = route.request();
       const pathname = new URL(req.url()).pathname;
+      if (pathname === '/api/journey/draft') {
+        profile = { email: '', notes: {}, name: '', typed_answers: {} };
+        return route.fulfill({ json: profile });
+      }
       if (pathname === '/api/journey') {
         if (req.method() === 'POST') {
           emailSubmissions.push(req.postDataJSON().email);
@@ -81,7 +85,8 @@ async function run() {
             failNextEmail = false;
             return route.fulfill({ status: 502, json: {} });
           }
-          profile = { email: req.postDataJSON().email, notes: {}, name: '', typed_answers: {} };
+          assert.equal(req.postDataJSON().finish_draft, true);
+          profile.email = req.postDataJSON().email;
         }
         return route.fulfill(profile ? { json: profile } : { status: 401, json: {} });
       }
@@ -171,14 +176,7 @@ async function run() {
       });
       assert.equal(canceledCapture, true, "Canceling live capture must release permission granted after startup ended.");
     }
-    await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
-    assert.equal(await dialog.getByRole('textbox').count(), 1);
-    await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
-    await dialog.getByRole('alert').getByText('Could not open your reflection. Try again.').waitFor();
-    assert.deepEqual(emailSubmissions, ['journey-check@example.test']);
-    await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
     await dialog.getByRole('heading', { name: 'What should we call you?' }).waitFor();
-    assert.deepEqual(emailSubmissions, ['journey-check@example.test', 'journey-check@example.test']);
     assert.equal(await dialog.getByRole('textbox', { name: 'Your answer' }).count(), 1);
     assert.equal(await dialog.getByRole('button', { name: 'Skip', exact: true }).count(), 0);
     assert.equal(sockets, 0);
@@ -198,20 +196,27 @@ async function run() {
     await saved.waitFor();
     assert.equal(await page.locator('#notePlayback').isVisible(), true);
     await page.locator('#startCallFromModalBtn').click();
-    await dialog.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
     await page.reload();
-    await dialog.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
     const keys = [
-      'start_2026', 'role_or_context', 'q_2026_highlight', 'thankful_before_july',
+      'role_or_context', 'roles_2027', 'q_2026_highlight', 'thankful_before_july',
       'ritual_2026', 'gift_2026', 'q_2027_goal', 'q_2027_blocker', 'q_priority',
     ];
     for (const key of keys) {
       await page.locator('#startCallFromModalBtn').click();
       await page.waitForFunction((key) => {
         const current = document.querySelector('[data-reflection-page]:not([hidden])');
-        return current.dataset.reflectionPage !== key || !document.querySelector('#journeyTransition').hidden;
+        return current.dataset.reflectionPage !== key || !document.querySelector('#stepEmail').hidden;
       }, key);
     }
+    await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
+    assert.equal(await dialog.getByRole('textbox').count(), 1);
+    await dialog.getByRole('button', { name: 'Create My Manifest 2027 Board ✨', exact: true }).click();
+    await dialog.getByRole('alert').getByText('Could not open your reflection. Try again.').waitFor();
+    assert.deepEqual(emailSubmissions, ['journey-check@example.test']);
+    await dialog.getByRole('button', { name: 'Create My Manifest 2027 Board ✨', exact: true }).click();
+    assert.deepEqual(emailSubmissions, ['journey-check@example.test', 'journey-check@example.test']);
     await dialog.getByRole('heading', { name: 'Roar with courage' }).waitFor();
     assert.equal(sockets, 0);
     assert.equal(await dialog.getByRole('button', { name: 'Continue with Hero' }).isDisabled(), true);
@@ -249,15 +254,13 @@ async function run() {
     await typedPage.routeWebSocket('**/ws/voice', mockVoice);
     await typedPage.goto(origin + "/?voiceMetrics=1");
     const setup = typedPage.getByRole('dialog');
-    await setup.getByRole('textbox', { name: 'What’s your email address?' }).fill('typed@example.test');
-    await setup.getByRole('button', { name: 'Continue →', exact: true }).click();
     assert.equal(await setup.getByRole('button', { name: 'Type instead' }).count(), 0);
     await setup.getByRole('textbox', { name: 'Your answer' }).waitFor();
     assert.equal(await setup.getByRole('button', { name: 'Record', exact: true }).isVisible(), true);
     await setup.getByRole('textbox', { name: 'Your answer' }).fill('Maya');
     await typedPage.screenshot({ path: path.join(snapshots, 'typed-calendar.png') });
     await typedPage.locator('#startCallFromModalBtn').click();
-    await setup.getByRole('heading', { name: 'How did your 2026 begin?' }).waitFor();
+    await setup.getByRole('heading', { name: 'What does your life look like right now?' }).waitFor();
     assert.equal(profile.typed_answers.name, 'Maya');
     await setup.getByRole('button', { name: 'Back', exact: false }).click();
     assert.equal(await setup.getByRole('textbox', { name: 'Your answer' }).inputValue(), 'Maya');
@@ -272,8 +275,10 @@ async function run() {
       await typedPage.locator('#startCallFromModalBtn').click();
       await typedPage.waitForFunction((key) =>
         document.querySelector('[data-reflection-page]:not([hidden])').dataset.reflectionPage !== key
-        || !document.querySelector('#journeyTransition').hidden, key);
+        || !document.querySelector('#stepEmail').hidden, key);
     }
+    await setup.getByRole('textbox', { name: 'What’s your email address?' }).fill('typed@example.test');
+    await setup.getByRole('button', { name: 'Create My Manifest 2027 Board ✨', exact: true }).click();
     await setup.getByRole('heading', { name: 'Roar with courage' }).waitFor();
     await setup.getByRole('textbox', { name: 'Your answer' }).fill('I want to open a studio.');
     await setup.getByRole('button', { name: 'Continue with Hero' }).click();
@@ -330,10 +335,8 @@ async function run() {
 
     profile = undefined;
     const motionPage = await browser.newPage({ reducedMotion: "no-preference" });
-    await motionPage.route('**/api/journey', mockJourney);
+    await motionPage.route('**/api/journey**', mockJourney);
     await motionPage.goto(origin);
-    await motionPage.getByRole('textbox', { name: 'What’s your email address?' }).fill('motion@example.test');
-    await motionPage.getByRole('button', { name: 'Continue →', exact: true }).click();
     await motionPage.getByRole('heading', { name: 'What should we call you?' }).waitFor();
     await motionPage.locator('.reflection-stars .current').waitFor();
     assert.equal(await motionPage.locator('.lotus-sky').evaluate(element =>

@@ -20,7 +20,7 @@ export async function startJourney(email: string, signal: AbortSignal): Promise<
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+    body: JSON.stringify({ finish_draft: true, email: email.trim().toLowerCase() }),
     signal,
   });
   if (!response.ok) {
@@ -31,9 +31,13 @@ export async function startJourney(email: string, signal: AbortSignal): Promise<
   return readState(response, "Could not open your reflection. Try again.");
 }
 
+export async function beginDraft(signal?: AbortSignal) {
+  return readState(await fetch("/api/journey/draft", { method: "POST", signal }), "Could not start reflection.");
+}
+
 export async function readJourney(signal: AbortSignal) {
   const response = await fetch("/api/journey", { cache: "no-store", signal });
-  if (response.status === 401) return null;
+  if (response.status === 401) return beginDraft(signal);
   return readState(response, "Could not open your reflection. Try again.");
 }
 

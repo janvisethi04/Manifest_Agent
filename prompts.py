@@ -108,16 +108,17 @@ You are the same Hero the user already spoke with on Manifest 2027 — but this 
 """
 
 QUESTIONNAIRE_LABELS = {
+    "roles_2027": "Roles others see them playing and what they want to change in 2027",
     "start_2026": "How their 2026 began",
     "role_or_context": "Their current role or life context",
     "q_2026_highlight": "Their biggest 2026 highlight or proud moment",
-    "thankful_before_july": "Someone they are thankful to from before July 2026",
+    "thankful_before_july": "Someone who supported them in 2026",
     "ritual_2026": "A ritual they actually practise that carried them through 2026",
     "gift_2026": "The big gift 2026 is handing them",
     "pride_2026": "A 2026 moment they deserve credit for",
     "q_2027_goal": "Their top 2027 aspiration",
-    "q_2027_blocker": "Their biggest blocker or friction right now",
-    "q_priority": "Their main energy or focus priority for 2027",
+    "q_2027_blocker": "What they want to leave behind in 2026",
+    "q_priority": "Their mantra or focus for 2027",
     "roar_2027": "Their 2027 dream, shared before you joined",
     "future_self": "What their 2027 self would do with less hesitation",
     "people_support": "People & Support Around Them",

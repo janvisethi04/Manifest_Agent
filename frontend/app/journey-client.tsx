@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PrimingDialog } from "./priming/dialog";
-import { readJourney, verifyJourneyEmail, type JourneyState } from "./priming/journey-api";
+import { beginDraft, readJourney, verifyJourneyEmail, type JourneyState } from "./priming/journey-api";
 import { HeroCall, type Turn } from "./voice/call";
 import { Conversation, nearTranscriptEnd } from "./voice/conversation";
 import { HeroStatus, HeroVoiceButtons, heroControls, useHeroView } from "./voice/controls";
@@ -133,7 +133,7 @@ export function JourneyClient() {
         if (direct && directId) setBoard({ id: directId, direct: true });
         else if (saved?.callCompleted) setBoard({ id: saved.completedCallId, direct: false });
       } catch {
-        // The email entry stays available when the session lookup is offline.
+        // The dialog offers a reload if the session lookup fails.
       } finally {
         if (!signal.aborted) setInitialized(true);
       }
@@ -184,6 +184,7 @@ export function JourneyClient() {
               setEntered(false);
               setBoard(null);
               update(null);
+              void beginDraft().then(update).catch(() => location.reload());
               try { sessionStorage.removeItem(visitKey); } catch { /* Storage may be unavailable. */ }
             }}>Start new session</button>
         </div>

@@ -97,6 +97,8 @@ def save_onboarding_profile(
         data = load_user_memory(key)
         if profile_id and not data.get("email"):
             data["user_name"] = ""
+        if profile_id and not email:
+            data["journey_draft"] = True
         data["email"] = email.strip().lower()
         if user_name and user_name.strip():
             data["user_name"] = user_name.strip()
@@ -104,6 +106,18 @@ def save_onboarding_profile(
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
         _write_profile(key, data)
     return data
+
+
+def finish_journey_draft(profile_id: str, email: str) -> Optional[dict]:
+    """Attach an address once, retaining saved notes and recording metadata."""
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        if profile.get("email") or not profile.pop("journey_draft", False):
+            return None
+        profile["email"] = email
+        profile["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _write_profile(profile_id, profile)
+        return profile
 
 
 def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: bool = False) -> dict:

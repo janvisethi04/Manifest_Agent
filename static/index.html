@@ -1526,57 +1526,67 @@
       <div id="journalCalendar" class="journal-calendar">
         <div class="journal-stack">
           <div id="journalSheet" class="journal-sheet">
-            <div id="stepEmail" class="journal-cover">
+            <div class="reflection-progress">
+              <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+              <div class="reflection-stars" aria-hidden="true"></div>
+            </div>
+            <div id="stepEmail" class="journal-cover" hidden>
               <div>
-                <h3>Manifest <em>2027</em></h3>
-                <p class="journal-cover-quote">Your dreams are real · Trust the Universe</p>
+                <h3>Where should we send your personal Manifest 2027 Board?</h3>
+                <p class="journal-cover-quote">Enter your email to receive your vision for 2027.</p>
                 <form id="emailForm">
                   <div class="field-group">
                     <label for="emailInput">What’s your email address?</label>
-                    <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" autofocus required />
+                    <input id="emailInput" class="field-input" type="email" placeholder="you@example.com" autocomplete="email" required />
                   </div>
                   <div id="emailError" class="modal-error" role="alert">Please enter a valid email address.</div>
-                  <button id="emailNextBtn" type="submit" class="btn-call">Continue →</button>
+                  <button id="emailNextBtn" type="submit" class="btn-call">Create My Manifest 2027 Board ✨</button>
+                  <button id="emailBack" type="button" class="btn-ghost">← Back</button>
                 </form>
               </div>
             </div>
 
             <div id="stepQuestions" hidden>
               <form id="questionnaireForm">
-                <div class="reflection-progress">
-                  <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
-                  <div class="reflection-stars" aria-hidden="true"></div>
-                </div>
-                <div data-reflection-page="name">
+                <div data-reflection-page="name" data-symbol="☽" hidden>
                   <h3 class="priming-title">What should we call you?</h3>
+                  <p class="modal-sub">Your first name or your 2027 alter ego.</p>
                 </div>
-                <div data-reflection-page="start_2026" hidden>
-                  <h3 class="priming-title">How did your 2026 begin?</h3>
+                <div data-reflection-page="role_or_context" data-symbol="🌍" hidden>
+                  <h3 class="priming-title">What does your life look like right now?</h3>
+                  <p class="modal-sub">Give us a glimpse of the world you’re navigating today.</p>
                 </div>
-                <div data-reflection-page="role_or_context" hidden>
-                  <h3 class="priming-title">What is your current role or life context?</h3>
+                <div data-reflection-page="roles_2027" data-symbol="🦋" hidden>
+                  <h3 class="priming-title">What roles do people see you playing?</h3>
+                  <p class="modal-sub">Which one are you ready to embrace, upgrade or rewrite in 2027?</p>
                 </div>
-                <div data-reflection-page="q_2026_highlight" hidden>
-                  <h3 class="priming-title">What’s your biggest 2026 highlight or proud moment?</h3>
-                  <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
+                <div data-reflection-page="q_2026_highlight" data-symbol="☀" hidden>
+                  <h3 class="priming-title">What’s one 2026 win that still makes you smile?</h3>
+                  <p class="modal-sub">A moment when you felt truly alive, proud or free.</p>
                 </div>
-                <div data-reflection-page="thankful_before_july" hidden>
-                  <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
+                <div data-reflection-page="thankful_before_july" data-symbol="💛" hidden>
+                  <h3 class="priming-title">Who really had your back in 2026?</h3>
+                  <p class="modal-sub">Someone whose presence or belief in you made a difference.</p>
                 </div>
-                <div data-reflection-page="ritual_2026" hidden>
-                  <h3 class="priming-title">What’s a ritual you actually practise that carried you through 2026?</h3>
+                <div data-reflection-page="ritual_2026" data-symbol="🪷" hidden>
+                  <h3 class="priming-title">What ritual kept you grounded in 2026?</h3>
+                  <p class="modal-sub">A habit, practice or quiet moment that kept your inner fire alive.</p>
                 </div>
-                <div data-reflection-page="gift_2026" hidden>
-                  <h3 class="priming-title">What’s the big gift 2026 is handing you?</h3>
+                <div data-reflection-page="gift_2026" data-symbol="💎" hidden>
+                  <h3 class="priming-title">What’s the biggest gift 2026 has given you?</h3>
+                  <p class="modal-sub">A lesson, a discovery or a superpower you’re carrying forward.</p>
                 </div>
-                <div data-reflection-page="q_2027_goal" hidden>
-                  <h3 class="priming-title">What’s your top 2027 aspiration?</h3>
+                <div data-reflection-page="q_2027_goal" data-symbol="🌌" hidden>
+                  <h3 class="priming-title">It’s December 2027. What dream have you made real?</h3>
+                  <p class="modal-sub">Close your eyes. Describe it as though it’s already yours.</p>
                 </div>
-                <div data-reflection-page="q_2027_blocker" hidden>
-                  <h3 class="priming-title">What’s your biggest blocker or friction right now?</h3>
+                <div data-reflection-page="q_2027_blocker" data-symbol="🪶" hidden>
+                  <h3 class="priming-title">What are you ready to leave behind in 2026?</h3>
+                  <p class="modal-sub">A fear, a limiting belief or a pattern you’re ready to release.</p>
                 </div>
-                <div data-reflection-page="q_priority" hidden>
-                  <h3 class="priming-title">What’s your main energy or focus priority for 2027?</h3>
+                <div data-reflection-page="q_priority" data-symbol="✦" hidden>
+                  <h3 class="priming-title">What’s your mantra for 2027?</h3>
+                  <p class="modal-sub">Choose one word or a short phrase to guide your energy.</p>
                 </div>
                 <div id="primingRecorder"></div>
                 <div class="modal-actions">
@@ -1792,23 +1802,36 @@
       if (onboardingModal.open) focusTarget.focus();
     }
 
-    function showReflectionPage(index) {
-      if (managedPriming) managedPriming.showCalendarPage(index);
-      else {
-        reflectionPage = index;
-        reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-        journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length}`;
-        startCallFromModalBtn.textContent = index < reflectionPages.length - 1
-          ? "Next →" : "Continue →";
-      }
-      qBackBtn.hidden = index === 0;
+    function showProgress(index) {
+      journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length + 1}`;
+      document.querySelector(".lotus-sky span").textContent = reflectionPages[index]?.dataset.symbol ?? "💌";
       const stars = document.querySelector(".reflection-stars");
-      stars.replaceChildren(...reflectionPages.map((_, position) => {
+      stars.replaceChildren(...[...reflectionPages, stepEmail].map((_, position) => {
         const star = document.createElement("i");
         if (position <= index) star.classList.add("lit");
         if (position === index) star.classList.add("current");
         return star;
       }));
+    }
+
+    function showEmail() {
+      showProgress(reflectionPages.length);
+      showJournalStep(stepEmail, emailInput);
+    }
+
+    const emailBack = document.getElementById("emailBack");
+    emailBack.addEventListener("click", () => showReflectionPage(reflectionPages.length - 1));
+
+    function showReflectionPage(index) {
+      if (managedPriming) managedPriming.showCalendarPage(index);
+      else {
+        reflectionPage = index;
+        reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
+        startCallFromModalBtn.textContent = index < reflectionPages.length - 1
+          ? "Next →" : "Continue →";
+      }
+      qBackBtn.hidden = index === 0;
+      showProgress(index);
       activeNote = reflectionPages[index].dataset.reflectionPage;
       prepareNoteEditor();
       noteRecorder.hidden = false;
@@ -2218,6 +2241,7 @@
         journeyTransition.hidden = true;
         roarStage.hidden = false;
       }
+      document.querySelector(".lotus-sky span").textContent = "✦";
       activeNote = "roar_2027";
       prepareNoteEditor();
       noteRecorder.hidden = false;
@@ -2262,7 +2286,7 @@
       if (index < reflectionPages.length - 1) {
         return showReflectionPage(index + 1);
       }
-      return showJourneyTransition();
+      return currentEmail ? showJourneyTransition() : showEmail();
     }
 
     onboardingModal.addEventListener("cancel", (event) => {
@@ -2282,7 +2306,16 @@
       releaseRecording(true);
     });
 
-    editOnboardingBtn.addEventListener("click", () => {
+    async function beginDraft() {
+      const response = await fetch("/api/journey/draft", { method: "POST" });
+      if (!response.ok) throw new Error("Could not start reflection");
+      applyJourneyState(await response.json());
+      emailInput.value = "";
+      emailError.style.display = "none";
+      enterPriming();
+    }
+
+    editOnboardingBtn.addEventListener("click", async () => {
       if (isConnected) return;
       managedCall?.reset();
       managedBoardCard?.reset();
@@ -2321,8 +2354,7 @@
         roarStage.hidden = true;
         journeyTransition.hidden = true;
       }
-      onboardingModal.classList.remove("priming-stage");
-      showJournalStep(stepEmail, emailInput);
+      try { await beginDraft(); } catch { location.reload(); return; }
       openSetup();
     });
 
@@ -2338,7 +2370,8 @@
       journalHeading.hidden = false;
       const firstOpen = reflectionPages.findIndex((page) => !Object.hasOwn(journeyNotes, page.dataset.reflectionPage));
       if (firstOpen === -1) {
-        showRoar();
+        if (currentEmail) showRoar();
+        else showEmail();
       } else {
         showReflectionPage(firstOpen);
       }
@@ -2346,9 +2379,7 @@
 
     function advanceAfterEmail(data) {
       applyJourneyState(data);
-      onboardingModal.classList.add("priming-stage");
-      journalHeading.hidden = false;
-      showReflectionPage(0);
+      showJourneyTransition();
     }
 
     if (emailForm.dataset.owner === "react") {
@@ -2361,11 +2392,11 @@
       if (emailNextBtn.disabled) return;
       const email = emailInput.value.trim().toLowerCase();
       emailError.style.display = "none";
-      emailNextBtn.disabled = true;
+      emailBack.disabled = emailNextBtn.disabled = true;
       try {
         const res = await fetch("/api/journey", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ email, finish_draft: true }),
         });
         if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
         advanceAfterEmail(await res.json());
@@ -2373,7 +2404,7 @@
         emailError.textContent = error.message;
         emailError.style.display = "block";
       } finally {
-        emailNextBtn.disabled = false;
+        emailBack.disabled = emailNextBtn.disabled = false;
         renderRecorder();
       }
     });
@@ -2493,9 +2524,11 @@
           if (!onboardingComplete) enterPriming();
           const boardId = new URLSearchParams(location.search).get("board");
           if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
-        }
+        } else if (res.status === 401) await beginDraft();
+        else throw new Error("Session lookup failed");
       } catch (_) {
-        // Keep the single email entry available when the status check is offline.
+        // Reloading retries the session lookup without overwriting a saved visit.
+        journalCalendar.textContent = "Couldn’t open your reflection. Please reload to retry.";
       }
       if (!onboardingComplete) openSetup();
     }
