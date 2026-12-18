@@ -543,25 +543,29 @@ def process_board_delivery(job: dict):
             os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/coach/" + coach_token
             if coach_token else "https://theconverseai.com/"
         )
+        mail_assets = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/static"
         html_body = f"""
-        <div style="background:#F9FAFB;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
-          <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;padding:32px;border:1px solid #E5E7EB;">
-            <div style="font-size:18px;font-weight:700;margin-bottom:20px;color:#111827;">
-              Converse <span style="background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff;padding:2px 8px;border-radius:6px;font-size:14px;">AI</span>
-            </div>
-            <h2 style="margin:0 0 12px;font-size:22px;color:#111827;">Your 2027 Vision Board is ready</h2>
-            <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4B5563;">
-              Open your private 2027 Vision Board, built around your own words and your next step.
-            </p>
-            <a href="{link}" style="display:inline-block;background:#111827;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:15px;">Open Your Vision Board</a>
-            <hr style="border:none;border-top:1px solid #E5E7EB;margin:28px 0;" />
-            <p style="margin:0 0 14px;font-size:14px;color:#4B5563;">Ready to keep building momentum?</p>
-            <a href="{coach_link}" style="display:inline-block;background:linear-gradient(135deg,#7C3AED,#DB2777);color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;letter-spacing:0.4px;">VOICE COACH</a>
-            <p style="margin:28px 0 0;font-size:12px;color:#9CA3AF;">
-              <a href="{coach_link}" style="color:#7C3AED;text-decoration:none;">{coach_link}</a>
-            </p>
-          </div>
-        </div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="background:#0c0919;color:#fff;font-family:Arial,Helvetica,sans-serif">
+          <tr><td align="center">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;text-align:center">
+              <tr><td align="center" style="padding:46px 20px 14px">
+                <a href="https://theconverseai.com/"><img src="{mail_assets}/surprise-logo.png" alt="Converse AI" width="246" style="display:block;width:65%;max-width:246px;height:auto;border:0;color:#fff"></a>
+              </td></tr>
+              <tr><td><img src="{mail_assets}/surprise-horizon.jpg" width="600" alt="" style="display:block;width:100%;height:auto;border:0"></td></tr>
+              <tr><td align="center" style="padding:0 18px 26px">
+                <h1 style="margin:0;color:#ffffff;font-size:42px;font-size:clamp(36px,7vw,54px);line-height:1.1;font-family:Arial,Helvetica,sans-serif"><span style="font-size:inherit">Your <span style="color:#bf39ca">2027</span> Is<br>Set in Motion</span></h1>
+                <p style="margin:30px 0 14px;color:#d2cedd;font-size:21px;line-height:1.45">Your manifestation is complete.</p>
+                <p style="margin:0 0 30px;color:#d2cedd;font-size:21px;line-height:1.45">A personal surprise awaits, shaped<br>around your own words.</p>
+                <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:32px;padding:16px 32px;color:#ffffff;text-decoration:none;font-size:21px;font-weight:bold">Reveal Your Surprise</a>
+              </td></tr>
+              <tr><td align="center" style="padding:0 8% 60px">
+                <p style="border-top:1px solid #39344c;margin:0 0 18px;padding-top:25px;color:#aba5bc;font-size:18px;font-style:italic">Want to go even deeper?</p>
+                <a href="{link}" style="display:inline-block;border:2px solid #8d3da9;border-radius:28px;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">GUIDED MANIFESTATION</a>
+              </td></tr>
+              <tr><td bgcolor="#120f22" style="padding:24px;color:#aaa5bb;font-size:16px">Converse AI</td></tr>
+            </table>
+          </td></tr>
+        </table>
         """
         provider_id = email_verification.send_email(
             email, "Your 2027 Manifestation Surprise",
@@ -686,7 +690,7 @@ def build_live_config(
         realtime_input_config=types.RealtimeInputConfig(
             activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
             automatic_activity_detection=types.AutomaticActivityDetection(
-                silence_duration_ms=1200,
+                silence_duration_ms=2500,
             )
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
@@ -1568,7 +1572,7 @@ def build_dashboard_voice_config(profile: dict, board_data: dict, voice_name: st
         ),
         realtime_input_config=types.RealtimeInputConfig(
             activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
-            automatic_activity_detection=types.AutomaticActivityDetection(silence_duration_ms=1200),
+            automatic_activity_detection=types.AutomaticActivityDetection(silence_duration_ms=2500),
         ),
         input_audio_transcription=types.AudioTranscriptionConfig(language_codes=["en-US"]),
         output_audio_transcription=types.AudioTranscriptionConfig(),

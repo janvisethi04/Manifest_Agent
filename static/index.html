@@ -867,7 +867,7 @@
           }
           const current = { handle, discard: false, timer: null };
           recording = current;
-          current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
+          current.timer = setTimeout(() => releaseRecording(), 120000);
           handle.finished.then((blob) => finalizeVoiceNote(key, current, blob));
           return;
         }
@@ -890,7 +890,7 @@
         media.start();
         recording = current;
         recordingStatus = startLiveNoteTranscript(current, key);
-        current.timer = setTimeout(() => releaseRecording(), key === "roar_2027" ? 120000 : 60000);
+        current.timer = setTimeout(() => releaseRecording(), 120000);
       } catch (_) {
         releaseMicrophone(stream);
         setRecordStatus("Microphone unavailable. Allow access to record a voice note.", true);
