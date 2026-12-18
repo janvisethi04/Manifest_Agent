@@ -1328,15 +1328,13 @@
             setOnboardingComplete(true);
           }
           if (!onboardingComplete) {
+            enterPriming();
             try {
               const savedIdx = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
               if (savedIdx !== null && !Number.isNaN(Number(savedIdx))) {
-                const idx = Math.max(0, Math.min(Number(savedIdx), reflectionPages.length - 1));
-                showReflectionPage(idx);
-                return;
+                showReflectionPage(Math.max(0, Math.min(Number(savedIdx), reflectionPages.length - 1)));
               }
             } catch (_) {}
-            enterPriming();
           }
           const boardId = new URLSearchParams(location.search).get("board");
           if (boardId && /^[a-f\d-]{36}$/i.test(boardId)) await openPrivateBoard(boardId);
