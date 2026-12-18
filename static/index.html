@@ -2555,7 +2555,7 @@
         fill.style.height = pct + "%";
         thumb.style.bottom = pct + "%";
         pctEl.textContent = pct + "%";
-        const actualVol = (pct / 100) * 0.35;
+        const actualVol = (pct / 100) * 0.25;
         document.querySelectorAll("audio").forEach((a) => { try { a.volume = actualVol; } catch (_) {} });
       }
 
@@ -2585,7 +2585,7 @@
         const targetParent = openDlg || document.body;
         if (wrap.parentElement !== targetParent) targetParent.appendChild(wrap);
         applyVol();
-      }, 400);
+      }, 200);
       applyVol();
 
       let hideTimer = null;
