@@ -750,6 +750,13 @@
           if (recording === current && current.media.state === "recording") setRecordStatus(recordingOnly);
           finish(completed);
         };
+        recognition.onend = () => {
+          if (recording === current && !current.discard && current.media && current.media.state === "recording") {
+            current.previousAnswer = typedReply.value;
+            try { recognition.start(); return; } catch (_) {}
+          }
+          finishRecognition(true);
+        };
         recognition.onerror = () => finishRecognition(false);
         recognition.onend = () => finishRecognition(current.stopRequested);
         recognition.start(current.stream.getAudioTracks()[0]);
@@ -1104,10 +1111,24 @@
       journalHeading.hidden = false;
       const firstOpen = reflectionPages.findIndex((page) => !Object.hasOwn(journeyNotes, page.dataset.reflectionPage));
       if (firstOpen === -1) {
-        showRoar();
+        if (!currentEmail) showEmailStep();
+        else showRoar();
       } else {
         showReflectionPage(firstOpen);
       }
+    }
+
+    let pendingHeroPlayback = null;
+
+    function showEmailStep() {
+      managedTransition?.cancel();
+      roarStage.hidden = true;
+      journeyTransition.hidden = true;
+      journalCalendar.hidden = false;
+      journalHeading.hidden = true;
+      emailError.style.display = "none";
+      emailInput.value = currentEmail || "";
+      showJournalStep(stepEmail, emailInput);
     }
 
     function advanceAfterEmail(data) {
@@ -1215,11 +1236,17 @@
         playbackContext?.close().catch(() => {});
         return;
       }
+      pendingHeroPlayback = playbackContext;
+      showEmailStep();
+    }
+
+    function finishEnteringHero() {
       setOnboardingComplete(true);
       saveVisitState({ callCompleted: false, transcript: [], completedCallId: null });
       markHeroEntered();
       onboardingModal.close();
-      startCall(journeyVoiceMode(), false, playbackContext);
+      startCall(journeyVoiceMode(), false, pendingHeroPlayback);
+      pendingHeroPlayback = null;
     }
 
     if (managedPriming) managedPriming.bind({ back: previousReflection, next: submitReflection, continueToHero });
