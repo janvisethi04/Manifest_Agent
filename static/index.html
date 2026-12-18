@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trust your voice — Hero</title>
   <link rel="icon" href="/favicon.ico" />
+  <link rel="preload" as="image" href="/static/manifest-lake-art.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="/static/manifest-lotus-art.webp" fetchpriority="high">
   <link rel="stylesheet" href="/static/manifest-landing-v2.css">
   <link rel="stylesheet" href="/static/manifest-reference.css">
   <link rel="stylesheet" href="/static/manifest-glass.css">
-  <link rel="stylesheet" href="/static/manifest-stable-dialog.css?v=3">
+  <link rel="stylesheet" href="/static/manifest-stable-dialog.css?v=4">
   <style>
     @media (min-width: 900px) {
       .shell, .app-shell, main.shell {
@@ -262,34 +264,43 @@
                 </div>
                 <div data-reflection-page="name">
                   <h3 class="priming-title">What should we call you?</h3>
+                  <p class="modal-sub">When your 2027 future self calls your name across the room, what name do you answer to?</p>
                 </div>
                 <div data-reflection-page="start_2026" hidden>
-                  <h3 class="priming-title">How did your 2026 begin?</h3>
+                  <h3 class="priming-title">What hats do people usually see you wearing—and which one are you ready to upgrade in 2027?</h3>
+                  <p class="modal-sub">What characters do people cast you as in their lives right now—and which one are you secretly ready to retire or rewrite in 2027?</p>
                 </div>
                 <div data-reflection-page="role_or_context" hidden>
-                  <h3 class="priming-title">What is your current role or life context?</h3>
+                  <h3 class="priming-title">Give us the quick snapshot of your life right now—what’s your main world today?</h3>
+                  <p class="modal-sub">Where are you standing right now? Give us a snapshot of the world you’re currently navigating—and the reality you’re ready to outgrow.</p>
                 </div>
                 <div data-reflection-page="q_2026_highlight" hidden>
-                  <h3 class="priming-title">What’s your biggest 2026 highlight or proud moment?</h3>
-                  <p class="modal-sub">Or a moment you felt bliss, happiness, or freedom.</p>
+                  <h3 class="priming-title">What’s one 2026 win that still makes you smile?</h3>
+                  <p class="modal-sub">What is one moment from 2026 where you felt completely electric—like the universe quietly winked and said, 'Yes, more of this'?</p>
                 </div>
                 <div data-reflection-page="thankful_before_july" hidden>
-                  <h3 class="priming-title">Who’s one person you’re thankful to?</h3>
+                  <h3 class="priming-title">Who’s one person who really had your back in 2026?</h3>
+                  <p class="modal-sub">Who is one soul in your orbit whose belief in you bent time—or simply held the mirror up—when you needed it most in 2026?</p>
                 </div>
                 <div data-reflection-page="ritual_2026" hidden>
-                  <h3 class="priming-title">What’s a ritual you actually practise that carried you through 2026?</h3>
+                  <h3 class="priming-title">What’s one daily habit or ritual that kept you grounded through 2026?</h3>
+                  <p class="modal-sub">What sacred rhythm, habit, or quiet ritual kept your fire lit and your signal strong through the noise of 2026?</p>
                 </div>
                 <div data-reflection-page="gift_2026" hidden>
-                  <h3 class="priming-title">What’s the big gift 2026 is handing you?</h3>
+                  <h3 class="priming-title">What’s the biggest lesson or superpower you’re taking with you from 2026?</h3>
+                  <p class="modal-sub">As 2026 closes its hands around your shoulders, what is the single biggest gift, lesson, or superpower it is handing you to carry forward?</p>
                 </div>
                 <div data-reflection-page="q_2027_goal" hidden>
-                  <h3 class="priming-title">What’s your top 2027 aspiration?</h3>
+                  <h3 class="priming-title">Fast-forward to the end of 2027: what’s one big dream you’ve already made real?</h3>
+                  <p class="modal-sub">Close your eyes and step into December 2027. What dream has already become your undeniable, everyday reality? Describe it like it’s already yours.</p>
                 </div>
                 <div data-reflection-page="q_2027_blocker" hidden>
-                  <h3 class="priming-title">What’s your biggest blocker or friction right now?</h3>
+                  <h3 class="priming-title">What’s one thing you’re happily leaving behind in 2026?</h3>
+                  <p class="modal-sub">What is the one heavy cloak, loop, or invisible weight you are leaving at the door of 2026 so you can run lighter in 2027?</p>
                 </div>
                 <div data-reflection-page="q_priority" hidden>
-                  <h3 class="priming-title">What’s your main energy or focus priority for 2027?</h3>
+                  <h3 class="priming-title">Pick one word or short mantra for your 2027 energy.</h3>
+                  <p class="modal-sub">If your entire 2027 had a frequency, a mantra, or a single North Star word to guide your energy—what are you tuning into?</p>
                 </div>
                 <div id="primingRecorder"></div>
                 <div class="modal-actions">
