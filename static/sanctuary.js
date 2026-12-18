@@ -572,3 +572,25 @@
     if (res.ok) { titleInp.value = ''; urlInp.value = ''; whyInp.value = ''; location.reload(); }
   });
 
+
+;(function () {
+  const inviteBtn = document.getElementById("inviteBtn");
+  if (!inviteBtn) return;
+  inviteBtn.addEventListener("click", async () => {
+    const shareUrl = "https://manifest2027.theconverseai.com/";
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Manifest 2027 — Trust your voice", text: "Design your 2027 with Hero:", url: shareUrl });
+        return;
+      } catch (_) {}
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      const orig = inviteBtn.textContent;
+      inviteBtn.textContent = "Link copied! ✓";
+      setTimeout(() => { inviteBtn.textContent = orig; }, 2000);
+    } catch (_) {
+      window.prompt("Share this link with your friends:", shareUrl);
+    }
+  });
+})();
