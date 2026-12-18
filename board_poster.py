@@ -1,3 +1,10 @@
+
+def _clean_board_text(val: str) -> str:
+    t = (val or "").strip()
+    if t.lower().rstrip(".!") in {"nothing", "none", "n/a", "na", "no", "nil"}:
+        return ""
+    return t
+
 """Render already-sanitized board content into a single high-resolution poster PNG using a real
 browser engine (Playwright/Chromium), instead of laying out many small Miro sticky-note objects by
 hand.
