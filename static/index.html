@@ -23,10 +23,10 @@
     }
   </style>
   <style>
-        #primingRecorder { display: flex; flex-direction: column; }
-    #primingRecorder .note-field, #primingRecorder .recorder-field, #primingRecorder textarea { order: 1; }
-    #primingRecorder #deleteNoteBtn, #primingRecorder .note-actions { order: 2; margin-top: 8px; }
-    #primingRecorder #recordStatus { order: 3; }
+        #primingRecorder, #noteRecorder { display: flex; flex-direction: column; }
+    #noteRecorder .note-field, #primingRecorder .recorder-field, #primingRecorder textarea { order: 1; }
+    #noteRecorder #deleteNoteBtn, #primingRecorder .note-actions { order: 2; margin-top: 8px; }
+    #noteRecorder #recordStatus { order: 3; }
     [data-reflection-page] .modal-sub { text-align: center !important; margin-left: auto; margin-right: auto; }
     #primingRecorder label,
     .recorder-label {
@@ -1074,6 +1074,7 @@
       noteDrafts.forEach(({ url }) => URL.revokeObjectURL(url));
       noteDrafts.clear();
       sessionTranscript = [];
+      pendingHeroPlayback = null;
       if (managedVoice) {
         managedVoice.transcript.reset();
         messagesEl.replaceChildren(document.getElementById("reactVoiceTranscriptSlot"), emptyState);
@@ -1095,7 +1096,7 @@
         journeyTransition.hidden = true;
       }
       onboardingModal.classList.remove("priming-stage");
-      showJournalStep(stepEmail, emailInput);
+      enterPriming();
       openSetup();
     });
 
@@ -1151,12 +1152,13 @@
       emailNextBtn.disabled = true;
       journalFlip.disabled = true;
       try {
-        const res = await fetch("/api/journey", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+        const res = await fetch("/api/journey/email", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
         });
-        if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not open your reflection. Try again.");
-        advanceAfterEmail(await res.json());
+        if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not save your email. Try again.");
+        applyJourneyState(await res.json());
+        finishEnteringHero();
       } catch (error) {
         emailError.textContent = error.message;
         emailError.style.display = "block";
@@ -1276,7 +1278,12 @@
         }
       }
       try {
-        const res = await fetch("/api/journey", { cache: "no-store" });
+        let res = await fetch("/api/journey", { cache: "no-store" });
+        if (res.status === 401) {
+          res = await fetch("/api/journey", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+          });
+        }
         if (res.ok) {
           const data = await res.json();
           applyJourneyState(data);
