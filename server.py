@@ -87,7 +87,7 @@ def _mail_delay_seconds(email: str | None) -> int:
 
 VOICE_CONNECT_TIMEOUT_SECONDS = 20
 VOICE_CHECKIN_SILENCE_SECONDS = 18
-PLAYBACK_ACK_FALLBACK_SECONDS = 15  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
+PLAYBACK_ACK_FALLBACK_SECONDS = 3  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
 VOICE_DEADLINE_GRACE_SECONDS = 8  # let HERO's in-flight wrap-up audio finish draining before a hard call_expired cutoff
 VOICE_WRAP_UP_PROMPT = (
     "The session is ending. Say exactly one sentence in English: "
@@ -545,25 +545,27 @@ def process_board_delivery(job: dict):
         )
         mail_assets = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/static"
         html_body = f"""
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="background:#0c0919;color:#fff;font-family:Arial,Helvetica,sans-serif">
-          <tr><td align="center">
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;text-align:center">
-              <tr><td align="center" style="padding:46px 20px 14px">
-                <a href="https://theconverseai.com/"><img src="{mail_assets}/surprise-logo.png" alt="Converse AI" width="246" style="display:block;width:65%;max-width:246px;height:auto;border:0;color:#fff"></a>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f6f5f8" style="background:#f6f5f8;color:#fff;font-family:Arial,Helvetica,sans-serif">
+          <tr><td align="center" style="padding:12px 8px">
+            <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background:#0c0919;text-align:center">
+              <tr><td align="center" style="padding:20px 16px 4px">
+                <a href="https://theconverseai.com/"><img src="{mail_assets}/surprise-logo.png" alt="Converse AI" width="160" style="display:block;width:160px;max-width:100%;height:auto;border:0;color:#fff"></a>
               </td></tr>
-              <tr><td><img src="{mail_assets}/surprise-horizon.jpg" width="600" alt="" style="display:block;width:100%;height:auto;border:0"></td></tr>
-              <tr><td align="center" style="padding:0 18px 26px">
-                <h1 style="margin:0;color:#ffffff;font-size:42px;font-size:clamp(36px,7vw,54px);line-height:1.1;font-family:Arial,Helvetica,sans-serif"><span style="font-size:inherit">Your <span style="color:#bf39ca">2027</span> Is<br>Set in Motion</span></h1>
-                <p style="margin:30px 0 14px;color:#d2cedd;font-size:21px;line-height:1.45">Your manifestation is complete.</p>
-                <p style="margin:0 0 30px;color:#d2cedd;font-size:21px;line-height:1.45">A personal surprise awaits, shaped<br>around your own words.</p>
-                <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:32px;padding:16px 32px;color:#ffffff;text-decoration:none;font-size:21px;font-weight:bold">Reveal Your Surprise</a>
+              <tr><td align="center"><img src="{mail_assets}/surprise-horizon.jpg" width="350" alt="" style="display:block;width:100%;max-width:350px;height:auto;border:0"></td></tr>
+              <tr><td align="center" style="padding:0 16px 18px">
+                <h1 style="margin:0;color:#ffffff;font-size:30px;line-height:1.1;font-family:Arial,Helvetica,sans-serif"><span style="font-size:inherit">Your <span style="color:#bf39ca">2027</span> Is<br>Set in Motion</span></h1>
+                <p style="margin:14px 0 6px;color:#d2cedd;font-size:16px;line-height:1.45">Your manifestation is complete.</p>
+                <p style="margin:0 0 16px;color:#d2cedd;font-size:16px;line-height:1.45">A personal surprise awaits, shaped around your own words.</p>
+                <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:32px;padding:12px 24px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">Reveal Your Surprise</a>
               </td></tr>
-              <tr><td align="center" style="padding:0 8% 60px">
-                <p style="border-top:1px solid #39344c;margin:0 0 18px;padding-top:25px;color:#aba5bc;font-size:18px;font-style:italic">Want to go even deeper?</p>
-                <a href="{link}" style="display:inline-block;border:2px solid #8d3da9;border-radius:28px;padding:12px 24px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">GUIDED MANIFESTATION</a>
+              <tr><td align="center" style="padding:0 8% 18px">
+                <p style="border-top:1px solid #39344c;margin:0 0 10px;padding-top:14px;color:#aba5bc;font-size:14px;font-style:italic">Want to go even deeper?</p>
+                <a href="{link}" style="display:inline-block;border:2px solid #8d3da9;border-radius:28px;padding:10px 20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">GUIDED MANIFESTATION</a>
               </td></tr>
-              <tr><td bgcolor="#120f22" style="padding:24px;color:#aaa5bb;font-size:16px">Converse AI</td></tr>
+              <tr><td bgcolor="#120f22" style="padding:10px;color:#aaa5bb;font-size:13px">Converse AI</td></tr>
             </table>
+            <!--[if mso]></td></tr></table><![endif]-->
           </td></tr>
         </table>
         """
