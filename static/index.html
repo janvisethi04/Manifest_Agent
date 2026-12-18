@@ -738,7 +738,8 @@
           if (text) {
             current.liveText = text.slice(0, typedReply.maxLength);
             current.liveIsFinal = entries.every(result => result.isFinal);
-            typedReply.value = current.liveText;
+            const prefix = current.previousAnswer ? current.previousAnswer.trim() + " " : "";
+            typedReply.value = (prefix + current.liveText).slice(0, typedReply.maxLength);
           }
         };
         const finishRecognition = (completed) => {
