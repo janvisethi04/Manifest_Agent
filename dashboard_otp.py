@@ -53,8 +53,11 @@ def find_profile_id(email: str) -> str | None:
             continue
         if (data.get("email") or "").strip().lower() != target:
             continue
-        if best is None or data.get("updated_at", "") > best[1]:
-            best = (path.stem, data.get("updated_at", ""))
+        import board_jobs
+        has_board = 1 if board_jobs.latest_for_profile(path.stem) else 0
+        score = (has_board, data.get("updated_at", ""))
+        if best is None or score > best[1]:
+            best = (path.stem, score)
     return best[0] if best else None
 
 
