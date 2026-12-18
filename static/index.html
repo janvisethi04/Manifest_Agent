@@ -753,7 +753,12 @@
         recognition.onend = () => {
           if (recording === current && !current.discard && current.media && current.media.state === "recording") {
             current.previousAnswer = typedReply.value;
-            try { recognition.start(); return; } catch (_) {}
+            setTimeout(() => {
+              if (recording === current && !current.discard && current.media && current.media.state === "recording") {
+                try { recognition.start(); } catch (_) {}
+              }
+            }, 120);
+            return;
           }
           finishRecognition(true);
         };
