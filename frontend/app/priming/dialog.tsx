@@ -149,7 +149,7 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
           <div id="stepEmail" className="journal-cover" hidden={step !== "email"}>
             <div>
               <h3>Where should we send your personal Manifest 2027 board?</h3>
-              <p className="journal-cover-quote">Enter your email to receive your vision for 2027.</p>
+              <p className="journal-cover-quote">Use an email address you check regularly.</p>
               {step === "email" && <PrimingEmail ready={initialized && !!profile} onStarted={update} />}
             </div>
           </div>

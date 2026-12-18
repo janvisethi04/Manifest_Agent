@@ -15,7 +15,7 @@ async function main() {
     assert.equal(await page.locator("#emailForm").getAttribute("data-owner"), "react");
     assert.equal((await owner.request.get(origin + "/journey-runtime.js")).status(), 404);
     const email = "same-origin-parity-" + Date.now() + "@example.test";
-    await modal.getByRole("textbox", { name: "What’s your email address?" }).fill(email);
+    await modal.getByRole("textbox", { name: "Email address" }).fill(email);
     await modal.getByRole("button", { name: "Continue →", exact: true }).click();
     await modal.getByRole("heading", { name: "What should we call you?" }).waitFor();
     const cookie = (await owner.cookies()).find(cookie => cookie.name === "hero_journey");

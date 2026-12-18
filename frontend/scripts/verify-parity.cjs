@@ -176,14 +176,19 @@ async function run() {
       });
       assert.equal(canceledCapture, true, "Canceling live capture must release permission granted after startup ended.");
     }
-    await dialog.getByRole('textbox', { name: 'What’s your email address?' }).fill('journey-check@example.test');
+    await dialog.locator('#emailInput').waitFor();
+    assert.equal((await dialog.innerText()).split('?').length - 1, 1);
+    const hints = await dialog.locator('.journal-cover-quote, [data-reflection-page] .modal-sub').allTextContents();
+    assert.equal(hints.length, 11);
+    assert.ok(hints.every(hint => hint.trim() && !hint.includes('?')));
+    await dialog.getByRole('textbox', { name: 'Email address' }).fill('journey-check@example.test');
     assert.equal(await dialog.getByRole('textbox').count(), 1);
     await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
     await dialog.getByRole('alert').getByText('Could not open your reflection. Try again.').waitFor();
     assert.deepEqual(emailSubmissions, ['journey-check@example.test']);
     await dialog.getByRole('button', { name: 'Continue →', exact: true }).click();
     assert.deepEqual(emailSubmissions, ['journey-check@example.test', 'journey-check@example.test']);
-    await dialog.getByRole('heading', { name: 'First name—or your 2027 alter ego?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'What should we call you?' }).waitFor();
     assert.equal(await dialog.getByRole('textbox', { name: 'Your answer' }).count(), 1);
     assert.equal(await dialog.getByRole('button', { name: 'Skip', exact: true }).count(), 0);
     assert.equal(sockets, 0);
@@ -203,9 +208,9 @@ async function run() {
     await saved.waitFor();
     assert.equal(await page.locator('#notePlayback').isVisible(), true);
     await page.locator('#startCallFromModalBtn').click();
-    await dialog.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'What’s taking up most of your time right now?' }).waitFor();
     await page.reload();
-    await dialog.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
+    await dialog.getByRole('heading', { name: 'What’s taking up most of your time right now?' }).waitFor();
     const keys = [
       'role_or_context', 'roles_2027', 'q_2026_highlight', 'thankful_before_july',
       'ritual_2026', 'gift_2026', 'q_2027_goal', 'q_2027_blocker', 'q_priority',
@@ -254,7 +259,7 @@ async function run() {
     await typedPage.routeWebSocket('**/ws/voice', mockVoice);
     await typedPage.goto(origin + "/?voiceMetrics=1");
     const setup = typedPage.getByRole('dialog');
-    await setup.getByRole('textbox', { name: 'What’s your email address?' }).fill('typed@example.test');
+    await setup.getByRole('textbox', { name: 'Email address' }).fill('typed@example.test');
     await setup.getByRole('button', { name: 'Continue →', exact: true }).click();
     assert.equal(await setup.getByRole('button', { name: 'Type instead' }).count(), 0);
     await setup.getByRole('textbox', { name: 'Your answer' }).waitFor();
@@ -262,7 +267,7 @@ async function run() {
     await setup.getByRole('textbox', { name: 'Your answer' }).fill('Maya');
     await typedPage.screenshot({ path: path.join(snapshots, 'typed-calendar.png') });
     await typedPage.locator('#startCallFromModalBtn').click();
-    await setup.getByRole('heading', { name: 'Give us the quick snapshot of your life right now—what’s your main world today?' }).waitFor();
+    await setup.getByRole('heading', { name: 'What’s taking up most of your time right now?' }).waitFor();
     assert.equal(profile.typed_answers.name, 'Maya');
     await setup.getByRole('button', { name: 'Back', exact: false }).click();
     assert.equal(await setup.getByRole('textbox', { name: 'Your answer' }).inputValue(), 'Maya');

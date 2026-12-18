@@ -42,8 +42,7 @@ export function PrimingEmail({ ready, onStarted }: { ready: boolean; onStarted: 
   return (
     <form id="emailForm" data-owner="react" ref={formRef} onSubmit={submit}>
       <div className="field-group">
-        <label htmlFor="emailInput">What’s your email address?</label>
-        <input id="emailInput" name="email" className="field-input" type="email"
+        <input id="emailInput" aria-label="Email address" name="email" className="field-input" type="email"
           placeholder="you@example.com" autoComplete="email" required />
       </div>
       <div id="emailError" className="modal-error" role="alert"
