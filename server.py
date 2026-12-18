@@ -637,8 +637,7 @@ async def _publish_board(
         profile,
         transcript,
     )
-    from board_images import plan_creative_board_with_openai
-    board_data = await asyncio.to_thread(plan_creative_board_with_openai, board_data)
+    # OpenAI creative-direction step removed; Gemini + board_poster handles full board
     editorial = board_data.get("editorial") or {}
     board_data["recommendations"] = recommend(
         board_data.get("movie_scene") or (board_data.get("facets") or {}).get("meaning_and_horizon") or "",
