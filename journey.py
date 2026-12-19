@@ -15,10 +15,18 @@ import requests
 
 from dashboard_capture import capture, valid_email
 import email_verification
-from memory import load_user_memory, save_journey_call_id, save_journey_note, save_onboarding_profile
+from memory import load_user_memory, save_journey_call_id, save_journey_note, save_lead_id, save_onboarding_profile
 from questionnaire import usable_questionnaire
-from uuid import uuid4
+from uuid import UUID, uuid4
 from datetime import datetime, timezone
+
+
+def valid_lead_id(value: str) -> bool:
+    try:
+        UUID(value)
+        return True
+    except (ValueError, AttributeError):
+        return False
 
 router = APIRouter(prefix="/api/journey")
 COOKIE = "hero_journey"
@@ -34,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 class JourneyStart(BaseModel):
     email: str = Field(default="", max_length=254)
+    lead_id: str = Field(default="", max_length=64)
 
 
 class JourneyEmail(BaseModel):
@@ -96,6 +105,10 @@ async def start_journey(payload: JourneyStart, request: Request, response: Respo
     existing = await asyncio.to_thread(load_user_memory, profile_id)
     already_started = bool(existing.get("journey_started"))
     profile = await asyncio.to_thread(save_onboarding_profile, email, "", {}, profile_id=profile_id)
+    lead_id = payload.lead_id.strip()
+    if lead_id and valid_lead_id(lead_id):
+        profile = await asyncio.to_thread(save_lead_id, profile_id, lead_id)
+    lead_id_for_capture = profile.get("lead_id") or None
     response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
                         secure=request.url.scheme == "https")
     response.headers["Cache-Control"] = "no-store"
@@ -104,7 +117,18 @@ async def start_journey(payload: JourneyStart, request: Request, response: Respo
         await asyncio.to_thread(save_journey_call_id, profile_id, call_id)
         if valid_email(email):
             await capture("speech-to-speech", call_id, "journey", email=email,
-                          enteredAt=datetime.now(timezone.utc).isoformat())
+                          enteredAt=datetime.now(timezone.utc).isoformat(), leadId=lead_id_for_capture)
+    elif not existing.get("journey_call_id") and valid_email(email):
+        # Self-heal: a profile can reach journey_started=True with no journey_call_id ever
+        # persisted (e.g. this exact gap was hit on its original run, before this fallback
+        # existed). Without this, every later answered/skipped progress capture for that
+        # profile silently has nothing to attach to and the dashboard funnel view never
+        # reflects real answers — even though the answers themselves save and reach the board
+        # fine, since board generation reads local profile storage, not the dashboard capture.
+        call_id = str(uuid4())
+        await asyncio.to_thread(save_journey_call_id, profile_id, call_id)
+        await capture("speech-to-speech", call_id, "journey", email=email,
+                      enteredAt=datetime.now(timezone.utc).isoformat())
     return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
 
 
@@ -115,17 +139,22 @@ async def save_journey_email(payload: JourneyEmail, request: Request):
     if not valid_email(email):
         raise HTTPException(422, "Enter a valid email.")
     had_email_before = valid_email(existing.get("email", ""))
+    had_call_id_before = bool(existing.get("journey_call_id"))
     profile = await asyncio.to_thread(save_onboarding_profile, email, "", {}, profile_id=profile_id)
-    if not had_email_before:
+    if not had_email_before or not had_call_id_before:
         # start_journey only fires the entry capture when email is already known at that point —
         # most real journeys set email here instead (JourneyStart.email defaults to ""), so this
-        # is the actual first point a valid email+call_id pairing exists to send upstream.
+        # is the actual first point a valid email+call_id pairing exists to send upstream. Also
+        # self-heals a profile that already had an email but never got a journey_call_id saved
+        # (see the matching fallback in start_journey) — without it, every later
+        # answered/skipped progress capture for that profile would keep silently going nowhere.
         call_id = existing.get("journey_call_id")
         if not call_id:
             call_id = str(uuid4())
             await asyncio.to_thread(save_journey_call_id, profile_id, call_id)
         await capture("speech-to-speech", call_id, "journey", email=email,
-                      enteredAt=existing.get("updated_at") or datetime.now(timezone.utc).isoformat())
+                      enteredAt=existing.get("updated_at") or datetime.now(timezone.utc).isoformat(),
+                      leadId=profile.get("lead_id"))
     return {**journey_state(profile), "email_verification_available": email_verification.configured(),
             "email_verified": email_verification.verified(profile_id, profile["email"])}
 
@@ -172,7 +201,7 @@ async def skip_note(prompt: str, request: Request):
     updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, "", skipped=True)
     call_id = profile.get("journey_call_id")
     if call_id:
-        await capture("speech-to-speech", call_id, "journey", progress={prompt: "skipped"})
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "skipped"}, leadId=profile.get("lead_id"))
     return journey_state(updated)
 
 
@@ -232,7 +261,7 @@ async def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request)
     updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, answer, typed=not payload.from_recording)
     call_id = updated.get("journey_call_id")
     if call_id:
-        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"})
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"}, leadId=updated.get("lead_id"))
     return journey_state(updated)
 
 
@@ -269,5 +298,5 @@ async def upload_note(prompt: str, request: Request):
     updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, transcript)
     call_id = updated.get("journey_call_id")
     if call_id:
-        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"})
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"}, leadId=updated.get("lead_id"))
     return journey_state(updated)

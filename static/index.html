@@ -476,6 +476,29 @@
     let playbackRevision = 0;
     let playbackReceipt = null;
     const measurePlayback = new URLSearchParams(location.search).get("voiceMetrics") === "1";
+    const DASHBOARD_URL = "https://manifest-agent-dashboard-zxiu.vercel.app";
+    const outreachLeadId = (() => {
+      const fromUrl = new URLSearchParams(location.search).get("lead");
+      if (fromUrl) {
+        try { localStorage.setItem("manifest_lead_id", fromUrl); } catch (_) {}
+        return fromUrl;
+      }
+      try { return localStorage.getItem("manifest_lead_id") || ""; } catch (_) { return ""; }
+    })();
+    if (outreachLeadId) {
+      try {
+        const stampedKey = "manifest_lead_visit_stamped";
+        if (localStorage.getItem(stampedKey) !== outreachLeadId) {
+          fetch(DASHBOARD_URL + "/api/outreach/visit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ leadId: outreachLeadId }),
+          }).then(() => {
+            try { localStorage.setItem(stampedKey, outreachLeadId); } catch (_) {}
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
     let pendingVoiceInput = null;
     let playbackAudible = false;
     let bargeInputAt = null;
@@ -1373,7 +1396,8 @@
         let res = await fetch("/api/journey", { cache: "no-store" });
         if (res.status === 401) {
           res = await fetch("/api/journey", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(outreachLeadId ? { lead_id: outreachLeadId } : {}),
           });
         }
         if (res.ok) {
