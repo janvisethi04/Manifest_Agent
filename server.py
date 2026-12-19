@@ -450,6 +450,25 @@ def context_is_current(job: dict, revision: str) -> bool:
     return board_jobs.context_revision(board_context(profile, job["call_id"])) == revision
 
 
+def _upload_board_png_sync(board_data: dict, profile_id: str, call_id: str) -> None:
+    try:
+        if not board_data or board_data.get("generation_mode") == "privacy_hold":
+            return
+        import board_poster
+        import supabase_storage
+        from miro_board import _poster_payload
+        (title_text, character_text, affirmation_text, cards, ritual_text, gift_text,
+         grounding_text, iam_lines, letting_go, mantra_text) = _poster_payload(board_data)
+        png = board_poster.render_board_poster(
+            title_text=title_text, character_text=character_text, affirmation_text=affirmation_text,
+            cards=cards, ritual_text=ritual_text, gift_text=gift_text, grounding_text=grounding_text,
+            iam_lines=iam_lines, letting_go=letting_go, mantra_text=mantra_text,
+        )
+        supabase_storage.upload_board_png(png, profile_id=profile_id, call_id=call_id)
+    except Exception as exc:
+        logger.warning("Auto Supabase PNG upload skipped (%s)", type(exc).__name__)
+
+
 async def process_board_job(job: dict):
     try:
         profile = load_user_memory(job["profile_id"])
@@ -479,6 +498,7 @@ async def process_board_job(job: dict):
             "board_data": board, "photos": list(photos), "photo_errors": list(errors.values()),
             "context_revision": revision,
         }, photos, mail_delay_seconds=_mail_delay_seconds(profile.get("email")))
+        await asyncio.to_thread(_upload_board_png_sync, board, job["profile_id"], job["call_id"])
         await report_board_to_dashboard(job["call_id"], profile.get("email"), board, job["profile_id"])
     except Exception as exc:
         logger.warning("Private board job failed: %s: %s", type(exc).__name__, str(exc)[:180])
