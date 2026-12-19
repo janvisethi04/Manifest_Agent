@@ -94,6 +94,12 @@ VOICE_WRAP_UP_PROMPT = (
     "The session is ending. Say exactly one sentence in English: "
     "Thank you for sharing your vision with me today. Take care!"
 )
+# Detects HERO's actual spoken closing line (persona rule: "Thank you for sharing your
+# vision with me today. Take care!") so the server can end the session on its own — never
+# keyed on "surprise"/"7 days", which HERO may say mid-call while explaining the app.
+HERO_CLOSING_PHRASE_RE = re.compile(r"sharing\s+(?:my|your)\s+vision\s+with\s+me\s+today", re.IGNORECASE)
+HERO_CLOSING_CARE_RE = re.compile(r"take\s+care", re.IGNORECASE)
+CLOSING_SENTENCE_MIN_USER_TURNS = 2  # guardrail: never auto-end this way before the user has spoken at least this many turns
 VOICE_CHECKIN_PROMPT = (
     "The user has been quiet for a short while since your last turn. Gently check in once, "
     "briefly and warmly, e.g. 'Hey, still with me? No rush.' Do not restate or re-ask your "
@@ -1053,6 +1059,7 @@ async def voice_ws(websocket: WebSocket):
     active_tasks = set()
     resume_handle = None
     go_away = False
+    closing_sentence_event = asyncio.Event()
     pending_playback = None
     checkin_task = None
     checkin_sent = False
@@ -1140,6 +1147,19 @@ async def voice_ws(websocket: WebSocket):
             await websocket.send_json({"type": "call_expired"})
         except (RuntimeError, WebSocketDisconnect, OSError):
             pass
+
+    async def watch_closing_sentence():
+        # Armed the moment HERO's own closing-sentence turn completes. Mirrors
+        # enforce_voice_deadline's grace window: never cut HERO's goodbye audio off
+        # mid-sentence — wait for the browser's playback_drained ack (or, if that ack is
+        # ever lost, the existing playback_ack_fallback watchdog clears pending_playback
+        # anyway) up to VOICE_DEADLINE_GRACE_SECONDS before ending the session the same
+        # clean way a deadline expiry does.
+        await closing_sentence_event.wait()
+        grace_deadline = asyncio.get_running_loop().time() + VOICE_DEADLINE_GRACE_SECONDS
+        while pending_playback is not None and asyncio.get_running_loop().time() < grace_deadline:
+            await asyncio.sleep(0.5)
+        await expire_call()
 
     try:
         logger.info("Voice browser connected call_id=%s attempt=%s resumed=%s", call_id, attempt, continuing)
@@ -1443,6 +1463,12 @@ async def voice_ws(websocket: WebSocket):
                                 pending_playback = (playback_id, generated_hero_turn)
                                 event["playback_turn_id"] = playback_id
                                 arm_playback_ack_watchdog(playback_id)
+                                if (not ended_by_user and not closing_sentence_event.is_set()
+                                        and sum(1 for t in transcript_log if t["role"] == "user")
+                                            >= CLOSING_SENTENCE_MIN_USER_TURNS
+                                        and HERO_CLOSING_PHRASE_RE.search(generated_hero_turn["text"])
+                                        and HERO_CLOSING_CARE_RE.search(generated_hero_turn["text"])):
+                                    closing_sentence_event.set()
                             generated_hero_turn = None
                             premature_board_ready_warned = False
                             schedule_flush_user_tx()
@@ -1512,7 +1538,8 @@ async def voice_ws(websocket: WebSocket):
             return await open_live_session(client, with_voice_history(config, transcript_log, notes))
 
         browser_tasks = {asyncio.create_task(read_browser()), asyncio.create_task(keepalive()),
-                         asyncio.create_task(enforce_voice_deadline())}
+                         asyncio.create_task(enforce_voice_deadline()),
+                         asyncio.create_task(watch_closing_sentence())}
         active_tasks.update(browser_tasks)
         active_tasks.add(asyncio.create_task(request_wrap_at_deadline()))
         first_input = None
