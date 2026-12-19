@@ -576,65 +576,86 @@ def process_board_delivery(job: dict):
         )
         mail_assets = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/static"
         html_body = f"""<!DOCTYPE html>
-<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="x-apple-disable-message-reformatting">
   <meta name="color-scheme" content="light dark">
   <meta name="supported-color-schemes" content="light dark">
   <title>Your 2027 Manifestation Surprise</title>
+  <!--[if mso]>
+  <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+  <![endif]-->
   <style>
     :root {{ color-scheme: light dark; supported-color-schemes: light dark; }}
+    html, body {{ margin: 0 !important; padding: 0 !important; width: 100% !important; }}
+    @media only screen and (max-width: 620px) {{
+      .email-container {{ width: 100% !important; border-radius: 0 !important; }}
+      .email-pad {{ padding-left: 20px !important; padding-right: 20px !important; }}
+      .hero-title {{ font-size: 28px !important; }}
+    }}
     @media (prefers-color-scheme: dark) {{
       .email-outer {{ background-color: #07050f !important; }}
-      .email-card {{ background-color: #0c0919 !important; }}
+      .email-container {{ background-color: #0c0919 !important; }}
       .email-footer {{ background-color: #120f22 !important; }}
     }}
     [data-ogsc] .email-outer {{ background-color: #07050f !important; }}
-    [data-ogsc] .email-card {{ background-color: #0c0919 !important; }}
+    [data-ogsc] .email-container {{ background-color: #0c0919 !important; }}
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#f4f3f7;">
-  <table role="presentation" class="email-outer" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f3f7" style="background-color:#f4f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;">
+<body width="100%" style="margin:0;padding:0 !important;mso-line-height-rule:exactly;background-color:#f4f3f7;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+    Your manifestation is complete. A personal 2027 surprise awaits, shaped around your own words.
+  </div>
+  <table role="presentation" class="email-outer" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f4f3f7" style="background-color:#f4f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;">
     <tr>
-      <td align="center" style="padding:20px 10px;">
-        <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-        <table role="presentation" class="email-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);border-radius:14px;overflow:hidden;text-align:center;">
+      <td align="center" style="padding:24px 12px;">
+        <!--[if mso]><table role="presentation" align="center" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" class="email-container" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#0c0919" style="width:100%;max-width:600px;margin:0 auto;background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);border-radius:16px;overflow:hidden;text-align:center;">
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:32px 24px 8px;">
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:36px 24px 10px;">
               <a href="https://theconverseai.com/" target="_blank" style="text-decoration:none;">
-                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="180" style="display:block;width:180px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
+                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="160" style="display:block;width:160px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
               </a>
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0;">
-              <img src="{mail_assets}/surprise-horizon.jpg" width="460" alt="" style="display:block;width:100%;max-width:460px;height:auto;border:0;margin:0 auto;">
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0 20px;">
+              <img src="{mail_assets}/surprise-horizon.jpg" width="480" alt="" style="display:block;width:100%;max-width:480px;height:auto;border:0;margin:0 auto;">
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:6px 28px 26px;">
-              <h1 style="margin:0 0 16px;color:#ffffff;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-0.01em;">
+            <td class="email-pad" align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:10px 40px 30px;">
+              <h1 class="hero-title" style="margin:0 0 16px;color:#ffffff;font-size:34px;line-height:1.16;font-weight:800;letter-spacing:-0.01em;">
                 Your <span style="color:#b942d8;">2027</span> Is<br>Set in Motion
               </h1>
-              <p style="margin:0 0 8px;color:#e5e1f0;font-size:16px;line-height:1.5;">
+              <p style="margin:0 0 8px;color:#e5e1f0;font-size:16px;line-height:1.55;">
                 Your manifestation is complete.
               </p>
-              <p style="margin:0 0 26px;color:#d2cedd;font-size:16px;line-height:1.5;">
+              <p style="margin:0 0 28px;color:#d2cedd;font-size:16px;line-height:1.55;">
                 A personal surprise awaits, shaped<br>around your own words.
               </p>
+              <!--[if mso]>
+              <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{coach_link}" style="height:48px;v-text-anchor:middle;width:230px;" arcsize="50%" strokecolor="#9827c8" fillcolor="#9827c8">
+                <w:anchorlock/><center style="color:#ffffff;font-family:Arial,sans-serif;font-size:16px;font-weight:bold;">Reveal Your Surprise</center>
+              </v:roundrect>
+              <![endif]-->
+              <!--[if !mso]><!-->
               <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:999px;padding:14px 36px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;">
                 Reveal Your Surprise
               </a>
+              <!--<![endif]-->
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0 36px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <td class="email-pad" align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0 48px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td style="border-top:1px solid #2f2946;padding-top:22px;" align="center">
+                  <td style="border-top:1px solid #2f2946;padding-top:24px;" align="center">
                     <p style="margin:0 0 14px;color:#aba5bc;font-size:14px;font-style:italic;">Want to go even deeper?</p>
-                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:11px 26px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
+                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:11px 28px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
                       GUIDED MANIFESTATION
                     </a>
                   </td>
@@ -643,9 +664,9 @@ def process_board_delivery(job: dict):
             </td>
           </tr>
           <tr>
-            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:16px 24px;">
-              <p style="margin:0 0 4px;color:#aaa5bb;font-size:13px;">Converse AI</p>
-              <p style="margin:0;color:#746e88;font-size:11px;line-height:1.4;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:18px 24px;">
+              <p style="margin:0 0 4px;color:#aaa5bb;font-size:13px;font-weight:600;">Converse AI</p>
+              <p style="margin:0;color:#746e88;font-size:11px;line-height:1.45;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
             </td>
           </tr>
         </table>
