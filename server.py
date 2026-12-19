@@ -33,6 +33,7 @@ from memory import (
     get_or_start_voice_clock,
     load_user_memory,
     save_board_result,
+    save_journey_call_id,
     save_onboarding_profile,
     save_session_and_summarize,
     save_voice_progress,
@@ -539,12 +540,15 @@ async def report_board_to_dashboard(call_id: str, email: str | None, board: dict
     dashboard_email = email if valid_email(email) else None
     coach_url = _issue_coach_link(profile_id)
     if board.get("status") == "failed":
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed", coachUrl=coach_url)
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed",
+                      coachUrl=coach_url, pngReady=False)
         return
     if board.get("generation_mode") == "privacy_hold":
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked", coachUrl=coach_url)
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked",
+                      coachUrl=coach_url, pngReady=False)
         return
-    await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="public", coachUrl=coach_url)
+    await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="public",
+                  coachUrl=coach_url, pngReady=True)
 
 
 def process_board_delivery(job: dict):
@@ -953,6 +957,7 @@ async def voice_ws(websocket: WebSocket):
     transcript_log = []
     browser_close_code = None
     ended_by_user = False
+    outcome_hint = None
     wrap_started = False
     premature_board_ready_warned = False
     started_at = asyncio.get_running_loop().time()
@@ -965,6 +970,14 @@ async def voice_ws(websocket: WebSocket):
 
     user_id, profile = browser
     notes = profile.get("journey_notes", {})
+    # Reuse the same call_id the journey questionnaire's entry/progress capture events used, so
+    # this voice session lands on the same agent_sessions row on the admin dashboard instead of
+    # creating a second, disconnected session. A client-supplied resume call_id (below) still
+    # takes precedence over this — that's a genuine reconnect to an in-progress call, not linkage.
+    if profile.get("journey_call_id"):
+        call_id = profile["journey_call_id"]
+    else:
+        await asyncio.to_thread(save_journey_call_id, user_id, call_id)
     # Resume from server-held turns. A reconnect hint carries no conversation evidence.
     try:
         init_raw = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
@@ -1016,7 +1029,7 @@ async def voice_ws(websocket: WebSocket):
         else:
             dashboard_messages.append({"speaker": role, "text": text})
 
-    def queue_capture(status=None):
+    def queue_capture(status=None, drop_off_stage=None, drop_off_reason=None, turn_count=None):
         nonlocal capture_task, dashboard_sequence
         if not dashboard_email or not capture_enabled():
             return
@@ -1043,7 +1056,8 @@ async def voice_ws(websocket: WebSocket):
                 if batch:
                     await capture("speech-to-speech", call_id, "messages", email=dashboard_email, messages=batch)
                 if status:
-                    await capture("speech-to-speech", call_id, "status", email=dashboard_email, status=status)
+                    await capture("speech-to-speech", call_id, "status", email=dashboard_email, status=status,
+                                  dropOffStage=drop_off_stage, dropOffReason=drop_off_reason, turnCount=turn_count)
             return started
 
         if batch or status:
@@ -1600,8 +1614,10 @@ async def voice_ws(websocket: WebSocket):
 
     except TimeoutError:
         if asyncio.get_running_loop().time() >= deadline:
+            outcome_hint = "idle_timeout"
             await expire_call()
         else:
+            outcome_hint = "provider_error"
             logger.warning("Voice provider timed out call_id=%s", call_id)
             try:
                 await websocket.send_json({"type": "error", "message": "HERO took too long to respond. Please reconnect."})
@@ -1610,6 +1626,7 @@ async def voice_ws(websocket: WebSocket):
     except WebSocketDisconnect as exc:
         browser_close_code = exc.code
     except Exception as exc:
+        outcome_hint = "provider_error"
         logger.error("Voice session error call_id=%s attempt=%s type=%s", call_id, attempt, type(exc).__name__)
         try:
             await websocket.send_json({"type": "error", "message": "Voice was interrupted. Please reconnect."})
@@ -1635,7 +1652,18 @@ async def voice_ws(websocket: WebSocket):
                     await asyncio.to_thread(board_jobs.enqueue, user_id, call_id, snapshot)
             except Exception:
                 logger.error("Could not checkpoint voice call call_id=%s attempt=%s", call_id, attempt)
-        queue_capture("completed" if ended_by_user else "interrupted")
+        user_turns = sum(1 for t in transcript_log if t.get("role") == "user")
+        drop_off_stage = f"voice:turn_{user_turns}" if user_turns else "voice:before_first_turn"
+        if ended_by_user:
+            drop_off_reason = "completed"
+        elif outcome_hint:
+            drop_off_reason = outcome_hint
+        elif browser_close_code is not None:
+            drop_off_reason = "tab_closed" if browser_close_code in (1000, 1001) else "ws_disconnect"
+        else:
+            drop_off_reason = "ws_disconnect"
+        queue_capture("completed" if ended_by_user else "interrupted",
+                      drop_off_stage=drop_off_stage, drop_off_reason=drop_off_reason, turn_count=user_turns)
         try:
             await websocket.close()
         except Exception:

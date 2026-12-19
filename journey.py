@@ -13,10 +13,12 @@ from google.genai import types
 from pydantic import BaseModel, Field
 import requests
 
-from dashboard_capture import valid_email
+from dashboard_capture import capture, valid_email
 import email_verification
-from memory import load_user_memory, save_journey_note, save_onboarding_profile
+from memory import load_user_memory, save_journey_call_id, save_journey_note, save_onboarding_profile
 from questionnaire import usable_questionnaire
+from uuid import uuid4
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/api/journey")
 COOKIE = "hero_journey"
@@ -85,25 +87,45 @@ def journey_state(profile: dict) -> dict:
 
 
 @router.post("")
-def start_journey(payload: JourneyStart, request: Request, response: Response):
+async def start_journey(payload: JourneyStart, request: Request, response: Response):
     email = payload.email.strip().lower()
     if email and not valid_email(email):
         raise HTTPException(422, "Enter a valid email.")
     token = secrets.token_urlsafe(32)
-    profile = save_onboarding_profile(email, "", {}, profile_id=profile_id_for_token(token))
+    profile_id = profile_id_for_token(token)
+    existing = await asyncio.to_thread(load_user_memory, profile_id)
+    already_started = bool(existing.get("journey_started"))
+    profile = await asyncio.to_thread(save_onboarding_profile, email, "", {}, profile_id=profile_id)
     response.set_cookie(COOKIE, token, max_age=30 * 86400, httponly=True, samesite="strict",
                         secure=request.url.scheme == "https")
     response.headers["Cache-Control"] = "no-store"
+    if not already_started:
+        call_id = str(uuid4())
+        await asyncio.to_thread(save_journey_call_id, profile_id, call_id)
+        if valid_email(email):
+            await capture("speech-to-speech", call_id, "journey", email=email,
+                          enteredAt=datetime.now(timezone.utc).isoformat())
     return {**journey_state(profile), "email_verification_available": email_verification.configured(), "email_verified": False}
 
 
 @router.put("/email")
-def save_journey_email(payload: JourneyEmail, request: Request):
-    profile_id, _profile = require_browser_profile(request)
+async def save_journey_email(payload: JourneyEmail, request: Request):
+    profile_id, existing = require_browser_profile(request)
     email = payload.email.strip().lower()
     if not valid_email(email):
         raise HTTPException(422, "Enter a valid email.")
-    profile = save_onboarding_profile(email, "", {}, profile_id=profile_id)
+    had_email_before = valid_email(existing.get("email", ""))
+    profile = await asyncio.to_thread(save_onboarding_profile, email, "", {}, profile_id=profile_id)
+    if not had_email_before:
+        # start_journey only fires the entry capture when email is already known at that point —
+        # most real journeys set email here instead (JourneyStart.email defaults to ""), so this
+        # is the actual first point a valid email+call_id pairing exists to send upstream.
+        call_id = existing.get("journey_call_id")
+        if not call_id:
+            call_id = str(uuid4())
+            await asyncio.to_thread(save_journey_call_id, profile_id, call_id)
+        await capture("speech-to-speech", call_id, "journey", email=email,
+                      enteredAt=existing.get("updated_at") or datetime.now(timezone.utc).isoformat())
     return {**journey_state(profile), "email_verification_available": email_verification.configured(),
             "email_verified": email_verification.verified(profile_id, profile["email"])}
 
@@ -141,13 +163,17 @@ def confirm_verification(payload: VerificationToken, request: Request):
 
 
 @router.delete("/notes/{prompt}")
-def skip_note(prompt: str, request: Request):
-    profile_id, _ = require_browser_profile(request)
+async def skip_note(prompt: str, request: Request):
+    profile_id, profile = require_browser_profile(request)
     if prompt not in PROMPTS:
         raise HTTPException(422, "This recording cannot be skipped.")
     if prompt == "name":
         raise HTTPException(422, "Please tell us your name — this one can't be skipped.")
-    return journey_state(save_journey_note(profile_id, prompt, ""))
+    updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, "", skipped=True)
+    call_id = profile.get("journey_call_id")
+    if call_id:
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "skipped"})
+    return journey_state(updated)
 
 
 async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
@@ -193,7 +219,7 @@ def require_answer_prompt(prompt: str, request: Request) -> str:
 
 
 @router.put("/notes/{prompt}/text")
-def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request):
+async def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request):
     profile_id = require_answer_prompt(prompt, request)
     text = payload.text.strip()
     if payload.from_recording and prompt == "name":
@@ -203,7 +229,11 @@ def save_typed_answer(prompt: str, payload: TypedAnswer, request: Request):
     answer = usable_questionnaire({prompt: text}).get(prompt)
     if not answer:
         raise HTTPException(422, "Enter an answer or skip this prompt.")
-    return journey_state(save_journey_note(profile_id, prompt, answer, typed=not payload.from_recording))
+    updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, answer, typed=not payload.from_recording)
+    call_id = updated.get("journey_call_id")
+    if call_id:
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"})
+    return journey_state(updated)
 
 
 def clean_recorded_name(text: str) -> str:
@@ -236,4 +266,8 @@ async def upload_note(prompt: str, request: Request):
     transcript = usable_questionnaire({prompt: transcript}).get(prompt)
     if not transcript:
         raise HTTPException(422, "We couldn't make out the words. Record again or skip this prompt.")
-    return journey_state(save_journey_note(profile_id, prompt, transcript))
+    updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, transcript)
+    call_id = updated.get("journey_call_id")
+    if call_id:
+        await capture("speech-to-speech", call_id, "journey", progress={prompt: "answered"})
+    return journey_state(updated)

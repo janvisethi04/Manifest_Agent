@@ -109,10 +109,16 @@ def save_onboarding_profile(
     return data
 
 
-def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: bool = False) -> dict:
+def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: bool = False,
+                       skipped: bool = False) -> dict:
     with profile_lock:
         profile = load_user_memory(profile_id)
         profile.setdefault("journey_notes", {})[prompt] = bool(transcript)
+        if skipped:
+            # journey_notes[prompt] stays False for a skip (transcript is ""), same as it always
+            # has been — this sibling dict is the only thing that distinguishes "explicitly
+            # skipped" from "never reached" for the dashboard funnel-tracking payload.
+            profile.setdefault("journey_skipped", {})[prompt] = True
         typed_notes = profile.setdefault("journey_typed", {})
         if typed:
             typed_notes[prompt] = True
@@ -124,6 +130,17 @@ def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: b
             profile["questionnaire"][prompt] = transcript
         else:
             profile["questionnaire"].pop(prompt, None)
+        _write_profile(profile_id, profile)
+    return profile
+
+
+def save_journey_call_id(profile_id: str, call_id: str) -> dict:
+    """Mints-once the voice call_id that the journey entry/questionnaire capture events use, so
+    the eventual /ws/voice session lands on the exact same agent_sessions row (same external_id)
+    on the admin dashboard instead of creating a second, disconnected session."""
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        profile.setdefault("journey_call_id", call_id)
         _write_profile(profile_id, profile)
     return profile
 
