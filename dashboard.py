@@ -10,6 +10,7 @@ import logging
 import os
 import re
 
+import requests
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from google.genai import types
@@ -661,3 +662,38 @@ def admin_dashboard_data(profile_id: str, request: Request, call_id: str | None 
         "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", "")}
                    for b in _all_boards_for(profile_id)],
     }
+
+
+# --- Brevo API proxy: Vercel's outbound IP changes dynamically and Brevo's authorised-IP
+# allowlist can't be disabled, so the dashboard's outreach tick/sync-stats routes call Brevo
+# through this VPS (one static IP) instead of hitting api.brevo.com directly. ---
+
+BREVO_API_ROOT = "https://api.brevo.com"
+
+
+def require_cron_or_admin_key(request: Request) -> None:
+    import hmac
+    header = request.headers.get("authorization", "")
+    given = header[7:] if header.lower().startswith("bearer ") else ""
+    for env_var in ("CRON_SECRET", "MANIFEST_ADMIN_API_KEY"):
+        expected = os.environ.get(env_var, "")
+        if expected and given and hmac.compare_digest(expected.encode(), given.encode()):
+            return
+    raise HTTPException(401, "Invalid or missing bearer token.")
+
+
+@router.api_route("/api/brevo-proxy/{path:path}", methods=["GET", "POST"])
+def brevo_proxy(path: str, request: Request, body: dict | None = None):
+    require_cron_or_admin_key(request)
+    api_key = os.environ.get("BREVO_API_KEY", "")
+    if not api_key:
+        raise HTTPException(503, "BREVO_API_KEY not configured on this server.")
+    headers = {"accept": "application/json", "api-key": api_key}
+    url = f"{BREVO_API_ROOT}/{path}"
+    if request.method == "GET":
+        response = requests.get(url, headers=headers, params=dict(request.query_params), timeout=20)
+    else:
+        headers["content-type"] = "application/json"
+        response = requests.post(url, headers=headers, json=body or {}, timeout=20)
+    return Response(content=response.content, status_code=response.status_code,
+                     media_type=response.headers.get("content-type", "application/json"))
