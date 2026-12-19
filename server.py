@@ -577,7 +577,7 @@ def process_board_delivery(job: dict):
     :root {{ color-scheme: light dark; supported-color-schemes: light dark; }}
     @media (prefers-color-scheme: dark) {{
       .email-outer {{ background-color: #07050f !important; }}
-      .email-card {{ background-color: #0c0919 !important; border-color: #2e2848 !important; }}
+      .email-card {{ background-color: #0c0919 !important; }}
       .email-footer {{ background-color: #120f22 !important; }}
     }}
     [data-ogsc] .email-outer {{ background-color: #07050f !important; }}
@@ -587,44 +587,44 @@ def process_board_delivery(job: dict):
 <body style="margin:0;padding:0;background-color:#f4f3f7;">
   <table role="presentation" class="email-outer" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f3f7" style="background-color:#f4f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;">
     <tr>
-      <td align="center" style="padding:28px 12px;">
-        <!--[if mso]><table role="presentation" width="540" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-        <table role="presentation" class="email-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:540px;background-color:#0c0919;border:1px solid #2a2442;border-radius:16px;overflow:hidden;text-align:center;">
+      <td align="center" style="padding:20px 10px;">
+        <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+        <table role="presentation" class="email-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);border-radius:14px;overflow:hidden;text-align:center;">
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:28px 24px 12px;">
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:32px 24px 8px;">
               <a href="https://theconverseai.com/" target="_blank" style="text-decoration:none;">
-                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="170" style="display:block;width:170px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
+                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="180" style="display:block;width:180px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
               </a>
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:4px 20px 0;">
-              <img src="{mail_assets}/surprise-horizon.jpg" width="420" alt="Manifest 2027" style="display:block;width:100%;max-width:420px;height:auto;border:0;border-radius:12px;margin:0 auto;">
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0;">
+              <img src="{mail_assets}/surprise-horizon.jpg" width="460" alt="" style="display:block;width:100%;max-width:460px;height:auto;border:0;margin:0 auto;">
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:22px 28px 24px;">
-              <h1 style="margin:0 0 12px;color:#ffffff;font-size:30px;line-height:1.18;font-weight:700;letter-spacing:-0.01em;">
-                Your <span style="color:#d25ae0;">2027</span> Is Set in Motion
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:6px 28px 26px;">
+              <h1 style="margin:0 0 16px;color:#ffffff;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-0.01em;">
+                Your <span style="color:#b942d8;">2027</span> Is<br>Set in Motion
               </h1>
-              <p style="margin:0 0 8px;color:#e3dfee;font-size:16px;line-height:1.55;">
-                Your manifestation reflection is complete.
+              <p style="margin:0 0 8px;color:#e5e1f0;font-size:16px;line-height:1.5;">
+                Your manifestation is complete.
               </p>
-              <p style="margin:0 0 24px;color:#c9c3d8;font-size:15px;line-height:1.55;">
-                A personal vision board &amp; Sanctuary dashboard awaits, shaped around your own words.
+              <p style="margin:0 0 26px;color:#d2cedd;font-size:16px;line-height:1.5;">
+                A personal surprise awaits, shaped<br>around your own words.
               </p>
-              <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:999px;padding:14px 32px;line-height:20px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;letter-spacing:0.02em;">
-                Reveal Your Surprise &rarr;
+              <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:999px;padding:14px 36px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;">
+                Reveal Your Surprise
               </a>
             </td>
           </tr>
           <tr>
-            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:0 32px 26px;">
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0 36px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td style="border-top:1px solid #2b2543;padding-top:20px;" align="center">
-                    <p style="margin:0 0 12px;color:#aba5bc;font-size:13px;font-style:italic;">Want to go even deeper?</p>
-                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:10px 24px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
+                  <td style="border-top:1px solid #2f2946;padding-top:22px;" align="center">
+                    <p style="margin:0 0 14px;color:#aba5bc;font-size:14px;font-style:italic;">Want to go even deeper?</p>
+                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:11px 26px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
                       GUIDED MANIFESTATION
                     </a>
                   </td>
@@ -633,9 +633,9 @@ def process_board_delivery(job: dict):
             </td>
           </tr>
           <tr>
-            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;padding:18px 24px;border-top:1px solid #231e38;">
-              <p style="margin:0 0 4px;color:#d2cedd;font-size:12px;font-weight:600;">Built by Converse AI &middot; Manifest 2027</p>
-              <p style="margin:0;color:#8c85a1;font-size:11px;line-height:1.45;">Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:16px 24px;">
+              <p style="margin:0 0 4px;color:#aaa5bb;font-size:13px;">Converse AI</p>
+              <p style="margin:0;color:#746e88;font-size:11px;line-height:1.4;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
             </td>
           </tr>
         </table>
