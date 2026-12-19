@@ -10,6 +10,7 @@ import logging
 import os
 import re
 
+import requests
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from google.genai import types
@@ -201,28 +202,46 @@ def _all_boards_for(profile_id: str, call_id: str | None = None):
     try:
         if call_id:
             rows = db.execute(
-                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND call_id=? AND state='ready' ORDER BY rowid DESC",
+                f"SELECT call_id, result, available_at FROM board_jobs WHERE profile_id IN ({placeholders}) AND call_id=? AND state='ready' ORDER BY rowid DESC",
                 (*pids, call_id),
             ).fetchall()
         else:
             rows = db.execute(
-                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND state='ready' ORDER BY rowid DESC",
+                f"SELECT call_id, result, available_at FROM board_jobs WHERE profile_id IN ({placeholders}) AND state='ready' ORDER BY rowid DESC",
                 tuple(pids),
             ).fetchall()
     finally:
         db.close()
     out = []
-    for cid, res in rows:
+    for cid, res, avail in rows:
         if not res:
             continue
         try:
             r = json.loads(res)
             bd = r.get("board_data") or r
             if isinstance(bd, dict) and bd.get("generation_mode") != "privacy_hold":
-                out.append({"call_id": cid, "board_data": bd, "board_url": r.get("board_url") or bd.get("board_url") or ""})
+                out.append({"call_id": cid, "board_data": bd, "board_url": r.get("board_url") or bd.get("board_url") or "", "created_at": avail})
         except Exception:
             pass
     return out
+
+
+def _visible_recommendations(profile_id: str, board_data: dict) -> list[dict]:
+    """Shared by the user's own dashboard (/api/dashboard/me) and the admin snapshot
+    (/api/admin/dashboard-data) so both ever show the exact same current list — catalog/context
+    recs minus anything dismissed, plus admin/user-added custom_* ones."""
+    recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
+    db = _practice_db()
+    try:
+        dismissed = {row[0] for row in db.execute("SELECT reco_key FROM dismissed_recommendations WHERE profile_id=?", (profile_id,)).fetchall()}
+        custom_rows = db.execute(
+            "SELECT id, title, url, why_it_fits FROM custom_recommendations WHERE profile_id=? ORDER BY created_at ASC", (profile_id,)
+        ).fetchall()
+    finally:
+        db.close()
+    visible = [{**item, "reco_key": _reco_key(item)} for item in recommendations if _reco_key(item) not in dismissed]
+    visible += [{"id": rid, "reco_key": rid, "title": title, "url": url, "why_it_fits": why} for rid, title, url, why in custom_rows]
+    return visible
 
 
 @router.get("/api/dashboard/me")
@@ -236,23 +255,13 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
         if matched and isinstance(matched[0].get("board_data"), dict):
             board_data = matched[0]["board_data"]
     board_data = _apply_board_override(profile_id, call_id, board_data)
-    recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
-    db = _practice_db()
-    try:
-        dismissed = {row[0] for row in db.execute("SELECT reco_key FROM dismissed_recommendations WHERE profile_id=?", (profile_id,)).fetchall()}
-        custom_rows = db.execute(
-            "SELECT id, title, url, why_it_fits FROM custom_recommendations WHERE profile_id=? ORDER BY created_at ASC", (profile_id,)
-        ).fetchall()
-    finally:
-        db.close()
-    visible_recs = [{**item, "reco_key": _reco_key(item)} for item in recommendations if _reco_key(item) not in dismissed]
-    visible_recs += [{"id": rid, "reco_key": rid, "title": title, "url": url, "why_it_fits": why} for rid, title, url, why in custom_rows]
+    visible_recs = _visible_recommendations(profile_id, board_data)
     return {
         "user_name": profile.get("user_name", ""),
         "questionnaire": profile.get("questionnaire", {}),
         "board_data": {**board_data, "recommendations": visible_recs},
         "daily_practice": _merged_daily_practice(profile_id, board_data),
-        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"]} for b in _all_boards_for(profile_id)],
+        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"], "created_at": b.get("created_at")} for b in _all_boards_for(profile_id)],
     }
 
 
@@ -633,16 +642,58 @@ def admin_delete_recommendation(profile_id: str, reco_key: str, request: Request
 
 @router.get("/api/admin/dashboard-data/{profile_id}")
 def admin_dashboard_data(profile_id: str, request: Request, call_id: str | None = None):
-    """Read-only snapshot the admin UI can load before editing: current board_data (after any
-    existing override), daily practice, recommendations, and the list of available sessions."""
+    """Read-only snapshot the admin UI loads before editing — this is what lets the Admin Edit
+    panel show *current* state (existing affirmation, existing practice/recommendation items,
+    whether the board image is already overridden) instead of a blind "add" form with no context.
+    board_data/recommendations reflect any existing override already applied, same as the user
+    would see on their own dashboard."""
     require_admin_key(request)
-    board_data = _board_data_for(profile_id) if not call_id else _apply_board_override(
-        profile_id, call_id, next((b["board_data"] for b in _all_boards_for(profile_id, call_id=call_id)), {})
+    raw_board_data = _board_data_for(profile_id) if not call_id else next(
+        (b["board_data"] for b in _all_boards_for(profile_id, call_id=call_id)), {}
     )
+    board_data = _apply_board_override(profile_id, call_id, raw_board_data)
+    override = admin_overrides.get_board_override(profile_id, call_id)
     return {
         "profile_id": profile_id,
-        "board_data": board_data,
+        "board_data": {**board_data, "recommendations": _visible_recommendations(profile_id, board_data)},
         "daily_practice": _merged_daily_practice(profile_id, board_data),
+        "has_affirmation_override": bool(override and override.get("board_data")),
+        "has_image_override": bool(override and override.get("png")),
         "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", "")}
                    for b in _all_boards_for(profile_id)],
     }
+
+
+# --- Brevo API proxy: Vercel's outbound IP changes dynamically and Brevo's authorised-IP
+# allowlist can't be disabled, so the dashboard's outreach tick/sync-stats routes call Brevo
+# through this VPS (one static IP) instead of hitting api.brevo.com directly. ---
+
+BREVO_API_ROOT = "https://api.brevo.com"
+
+
+def require_cron_or_admin_key(request: Request) -> None:
+    import hmac
+    header = request.headers.get("authorization", "")
+    given = header[7:] if header.lower().startswith("bearer ") else ""
+    for env_var in ("CRON_SECRET", "MANIFEST_ADMIN_API_KEY"):
+        expected = os.environ.get(env_var, "")
+        if expected and given and hmac.compare_digest(expected.encode(), given.encode()):
+            return
+    raise HTTPException(401, "Invalid or missing bearer token.")
+
+
+@router.api_route("/api/brevo-proxy/{path:path}", methods=["GET", "POST"])
+def brevo_proxy(path: str, request: Request, body: dict | None = None):
+    require_cron_or_admin_key(request)
+    api_key = os.environ.get("BREVO_API_KEY", "")
+    if not api_key:
+        raise HTTPException(503, "BREVO_API_KEY not configured on this server.")
+    headers = {"accept": "application/json", "api-key": api_key}
+    url = f"{BREVO_API_ROOT}/{path}"
+    if request.method == "GET":
+        response = requests.get(url, headers=headers, params=dict(request.query_params), timeout=20)
+    else:
+        headers["content-type"] = "application/json"
+        response = requests.post(url, headers=headers, json=body or {}, timeout=20)
+    return Response(content=response.content, status_code=response.status_code,
+                     media_type=response.headers.get("content-type", "application/json"))

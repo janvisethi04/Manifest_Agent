@@ -74,6 +74,18 @@
       }
     });
 
+    const boardMetaById = new Map();
+    let latestBoardMeta = null;
+    function formatBoardTime(epochSec, short) {
+      if (!epochSec) return "";
+      const dt = new Date(Number(epochSec) * 1000);
+      if (Number.isNaN(dt.getTime())) return "";
+      return new Intl.DateTimeFormat(undefined, short
+        ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+        : { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }
+      ).format(dt);
+    }
+
     function renderBoard(callId) {
       boardImageWrap.hidden = true;
       boardLink.hidden = true;
@@ -83,7 +95,11 @@
         boardSkeleton.hidden = true;
         boardImageWrap.hidden = false;
         boardLink.hidden = false;
-        boardStatus.textContent = "Your words become your reality";
+        const meta = callId ? boardMetaById.get(callId) : latestBoardMeta;
+        const ts = meta ? formatBoardTime(meta.created_at, false) : "";
+        boardStatus.textContent = ts
+          ? "Your words become your reality · Created " + ts
+          : "Your words become your reality";
       };
       boardImage.onerror = () => {
         boardSkeleton.hidden = true;
@@ -251,9 +267,16 @@
           document.getElementById("affirmationCard").hidden = false;
         }
         const boards = data.boards || [];
+        boardMetaById.clear();
+        boards.forEach((b) => boardMetaById.set(b.call_id, b));
+        latestBoardMeta = boards[0] || null;
         if (boards.length >= 1) {
-          pastSessions.replaceChildren(...boards.map((board, index) =>
-            new Option((index === 0 ? "Latest · " : "") + (board.character_name || "Session " + (index + 1)), board.call_id)));
+          pastSessions.replaceChildren(...boards.map((board, index) => {
+            const ver = boards.length - index;
+            const ts = formatBoardTime(board.created_at, true);
+            const label = `Version ${ver}${index === 0 ? " (Latest)" : ""}${ts ? " · " + ts : ""}`;
+            return new Option(label, board.call_id);
+          }));
           pastSessions.hidden = false;
         }
         renderBoard();

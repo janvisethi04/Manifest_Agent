@@ -33,6 +33,7 @@ from memory import (
     get_or_start_voice_clock,
     load_user_memory,
     save_board_result,
+    save_journey_call_id,
     save_onboarding_profile,
     save_session_and_summarize,
     save_voice_progress,
@@ -94,6 +95,12 @@ VOICE_WRAP_UP_PROMPT = (
     "The session is ending. Say exactly one sentence in English: "
     "Thank you for sharing your vision with me today. Take care!"
 )
+# Detects HERO's actual spoken closing line (persona rule: "Thank you for sharing your
+# vision with me today. Take care!") so the server can end the session on its own — never
+# keyed on "surprise"/"7 days", which HERO may say mid-call while explaining the app.
+HERO_CLOSING_PHRASE_RE = re.compile(r"sharing\s+(?:my|your)\s+vision\s+with\s+me\s+today", re.IGNORECASE)
+HERO_CLOSING_CARE_RE = re.compile(r"take\s+care", re.IGNORECASE)
+CLOSING_SENTENCE_MIN_USER_TURNS = 2  # guardrail: never auto-end this way before the user has spoken at least this many turns
 VOICE_CHECKIN_PROMPT = (
     "The user has been quiet for a short while since your last turn. Gently check in once, "
     "briefly and warmly, e.g. 'Hey, still with me? No rush.' Do not restate or re-ask your "
@@ -533,12 +540,15 @@ async def report_board_to_dashboard(call_id: str, email: str | None, board: dict
     dashboard_email = email if valid_email(email) else None
     coach_url = _issue_coach_link(profile_id)
     if board.get("status") == "failed":
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed", coachUrl=coach_url)
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="failed",
+                      coachUrl=coach_url, pngReady=False)
         return
     if board.get("generation_mode") == "privacy_hold":
-        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked", coachUrl=coach_url)
+        await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="blocked",
+                      coachUrl=coach_url, pngReady=False)
         return
-    await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="public", coachUrl=coach_url)
+    await capture("speech-to-speech", call_id, "board", email=dashboard_email, status="public",
+                  coachUrl=coach_url, pngReady=True)
 
 
 def process_board_delivery(job: dict):
@@ -565,31 +575,86 @@ def process_board_delivery(job: dict):
             if coach_token else "https://theconverseai.com/"
         )
         mail_assets = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/static"
-        html_body = f"""
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f6f5f8" style="background:#f6f5f8;color:#fff;font-family:Arial,Helvetica,sans-serif">
-          <tr><td align="center" style="padding:12px 8px">
-            <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background:#0c0919;text-align:center">
-              <tr><td align="center" style="padding:20px 16px 4px">
-                <a href="https://theconverseai.com/"><img src="{mail_assets}/surprise-logo.png" alt="Converse AI" width="160" style="display:block;width:160px;max-width:100%;height:auto;border:0;color:#fff"></a>
-              </td></tr>
-              <tr><td align="center"><img src="{mail_assets}/surprise-horizon.jpg" width="350" alt="" style="display:block;width:100%;max-width:350px;height:auto;border:0"></td></tr>
-              <tr><td align="center" style="padding:0 16px 18px">
-                <h1 style="margin:0;color:#ffffff;font-size:30px;line-height:1.1;font-family:Arial,Helvetica,sans-serif"><span style="font-size:inherit">Your <span style="color:#bf39ca">2027</span> Is<br>Set in Motion</span></h1>
-                <p style="margin:14px 0 6px;color:#d2cedd;font-size:16px;line-height:1.45">Your manifestation is complete.</p>
-                <p style="margin:0 0 16px;color:#d2cedd;font-size:16px;line-height:1.45">A personal surprise awaits, shaped around your own words.</p>
-                <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:32px;padding:12px 24px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">Reveal Your Surprise</a>
-              </td></tr>
-              <tr><td align="center" style="padding:0 8% 18px">
-                <p style="border-top:1px solid #39344c;margin:0 0 10px;padding-top:14px;color:#aba5bc;font-size:14px;font-style:italic">Want to go even deeper?</p>
-                <a href="{link}" style="display:inline-block;border:2px solid #8d3da9;border-radius:28px;padding:10px 20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">GUIDED MANIFESTATION</a>
-              </td></tr>
-              <tr><td bgcolor="#120f22" style="padding:10px;color:#aaa5bb;font-size:13px">Converse AI</td></tr>
-            </table>
-            <!--[if mso]></td></tr></table><![endif]-->
-          </td></tr>
+        html_body = f"""<!DOCTYPE html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Your 2027 Manifestation Surprise</title>
+  <style>
+    :root {{ color-scheme: light dark; supported-color-schemes: light dark; }}
+    @media (prefers-color-scheme: dark) {{
+      .email-outer {{ background-color: #07050f !important; }}
+      .email-card {{ background-color: #0c0919 !important; }}
+      .email-footer {{ background-color: #120f22 !important; }}
+    }}
+    [data-ogsc] .email-outer {{ background-color: #07050f !important; }}
+    [data-ogsc] .email-card {{ background-color: #0c0919 !important; }}
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f3f7;">
+  <table role="presentation" class="email-outer" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f3f7" style="background-color:#f4f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;">
+    <tr>
+      <td align="center" style="padding:20px 10px;">
+        <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+        <table role="presentation" class="email-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);border-radius:14px;overflow:hidden;text-align:center;">
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:32px 24px 8px;">
+              <a href="https://theconverseai.com/" target="_blank" style="text-decoration:none;">
+                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="180" style="display:block;width:180px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0;">
+              <img src="{mail_assets}/surprise-horizon.jpg" width="460" alt="" style="display:block;width:100%;max-width:460px;height:auto;border:0;margin:0 auto;">
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:6px 28px 26px;">
+              <h1 style="margin:0 0 16px;color:#ffffff;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-0.01em;">
+                Your <span style="color:#b942d8;">2027</span> Is<br>Set in Motion
+              </h1>
+              <p style="margin:0 0 8px;color:#e5e1f0;font-size:16px;line-height:1.5;">
+                Your manifestation is complete.
+              </p>
+              <p style="margin:0 0 26px;color:#d2cedd;font-size:16px;line-height:1.5;">
+                A personal surprise awaits, shaped<br>around your own words.
+              </p>
+              <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:999px;padding:14px 36px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700;">
+                Reveal Your Surprise
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;background-image:linear-gradient(#0c0919,#0c0919);padding:0 36px 28px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="border-top:1px solid #2f2946;padding-top:22px;" align="center">
+                    <p style="margin:0 0 14px;color:#aba5bc;font-size:14px;font-style:italic;">Want to go even deeper?</p>
+                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:11px 26px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
+                      GUIDED MANIFESTATION
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:16px 24px;">
+              <p style="margin:0 0 4px;color:#aaa5bb;font-size:13px;">Converse AI</p>
+              <p style="margin:0;color:#746e88;font-size:11px;line-height:1.4;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+            </td>
+          </tr>
         </table>
-        """
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
         provider_id = email_verification.send_email(
             email, "Your 2027 Manifestation Surprise",
             "Open the private preview in the browser where you started your reflection.\n\n"
@@ -892,6 +957,7 @@ async def voice_ws(websocket: WebSocket):
     transcript_log = []
     browser_close_code = None
     ended_by_user = False
+    outcome_hint = None
     wrap_started = False
     premature_board_ready_warned = False
     started_at = asyncio.get_running_loop().time()
@@ -904,6 +970,14 @@ async def voice_ws(websocket: WebSocket):
 
     user_id, profile = browser
     notes = profile.get("journey_notes", {})
+    # Reuse the same call_id the journey questionnaire's entry/progress capture events used, so
+    # this voice session lands on the same agent_sessions row on the admin dashboard instead of
+    # creating a second, disconnected session. A client-supplied resume call_id (below) still
+    # takes precedence over this — that's a genuine reconnect to an in-progress call, not linkage.
+    if profile.get("journey_call_id"):
+        call_id = profile["journey_call_id"]
+    else:
+        await asyncio.to_thread(save_journey_call_id, user_id, call_id)
     # Resume from server-held turns. A reconnect hint carries no conversation evidence.
     try:
         init_raw = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
@@ -955,7 +1029,7 @@ async def voice_ws(websocket: WebSocket):
         else:
             dashboard_messages.append({"speaker": role, "text": text})
 
-    def queue_capture(status=None):
+    def queue_capture(status=None, drop_off_stage=None, drop_off_reason=None, turn_count=None):
         nonlocal capture_task, dashboard_sequence
         if not dashboard_email or not capture_enabled():
             return
@@ -982,7 +1056,8 @@ async def voice_ws(websocket: WebSocket):
                 if batch:
                     await capture("speech-to-speech", call_id, "messages", email=dashboard_email, messages=batch)
                 if status:
-                    await capture("speech-to-speech", call_id, "status", email=dashboard_email, status=status)
+                    await capture("speech-to-speech", call_id, "status", email=dashboard_email, status=status,
+                                  dropOffStage=drop_off_stage, dropOffReason=drop_off_reason, turnCount=turn_count)
             return started
 
         if batch or status:
@@ -998,6 +1073,7 @@ async def voice_ws(websocket: WebSocket):
     active_tasks = set()
     resume_handle = None
     go_away = False
+    closing_sentence_event = asyncio.Event()
     pending_playback = None
     checkin_task = None
     checkin_sent = False
@@ -1085,6 +1161,19 @@ async def voice_ws(websocket: WebSocket):
             await websocket.send_json({"type": "call_expired"})
         except (RuntimeError, WebSocketDisconnect, OSError):
             pass
+
+    async def watch_closing_sentence():
+        # Armed the moment HERO's own closing-sentence turn completes. Mirrors
+        # enforce_voice_deadline's grace window: never cut HERO's goodbye audio off
+        # mid-sentence — wait for the browser's playback_drained ack (or, if that ack is
+        # ever lost, the existing playback_ack_fallback watchdog clears pending_playback
+        # anyway) up to VOICE_DEADLINE_GRACE_SECONDS before ending the session the same
+        # clean way a deadline expiry does.
+        await closing_sentence_event.wait()
+        grace_deadline = asyncio.get_running_loop().time() + VOICE_DEADLINE_GRACE_SECONDS
+        while pending_playback is not None and asyncio.get_running_loop().time() < grace_deadline:
+            await asyncio.sleep(0.5)
+        await expire_call()
 
     try:
         logger.info("Voice browser connected call_id=%s attempt=%s resumed=%s", call_id, attempt, continuing)
@@ -1388,6 +1477,12 @@ async def voice_ws(websocket: WebSocket):
                                 pending_playback = (playback_id, generated_hero_turn)
                                 event["playback_turn_id"] = playback_id
                                 arm_playback_ack_watchdog(playback_id)
+                                if (not ended_by_user and not closing_sentence_event.is_set()
+                                        and sum(1 for t in transcript_log if t["role"] == "user")
+                                            >= CLOSING_SENTENCE_MIN_USER_TURNS
+                                        and HERO_CLOSING_PHRASE_RE.search(generated_hero_turn["text"])
+                                        and HERO_CLOSING_CARE_RE.search(generated_hero_turn["text"])):
+                                    closing_sentence_event.set()
                             generated_hero_turn = None
                             premature_board_ready_warned = False
                             schedule_flush_user_tx()
@@ -1457,7 +1552,8 @@ async def voice_ws(websocket: WebSocket):
             return await open_live_session(client, with_voice_history(config, transcript_log, notes))
 
         browser_tasks = {asyncio.create_task(read_browser()), asyncio.create_task(keepalive()),
-                         asyncio.create_task(enforce_voice_deadline())}
+                         asyncio.create_task(enforce_voice_deadline()),
+                         asyncio.create_task(watch_closing_sentence())}
         active_tasks.update(browser_tasks)
         active_tasks.add(asyncio.create_task(request_wrap_at_deadline()))
         first_input = None
@@ -1518,8 +1614,10 @@ async def voice_ws(websocket: WebSocket):
 
     except TimeoutError:
         if asyncio.get_running_loop().time() >= deadline:
+            outcome_hint = "idle_timeout"
             await expire_call()
         else:
+            outcome_hint = "provider_error"
             logger.warning("Voice provider timed out call_id=%s", call_id)
             try:
                 await websocket.send_json({"type": "error", "message": "HERO took too long to respond. Please reconnect."})
@@ -1528,6 +1626,7 @@ async def voice_ws(websocket: WebSocket):
     except WebSocketDisconnect as exc:
         browser_close_code = exc.code
     except Exception as exc:
+        outcome_hint = "provider_error"
         logger.error("Voice session error call_id=%s attempt=%s type=%s", call_id, attempt, type(exc).__name__)
         try:
             await websocket.send_json({"type": "error", "message": "Voice was interrupted. Please reconnect."})
@@ -1553,7 +1652,18 @@ async def voice_ws(websocket: WebSocket):
                     await asyncio.to_thread(board_jobs.enqueue, user_id, call_id, snapshot)
             except Exception:
                 logger.error("Could not checkpoint voice call call_id=%s attempt=%s", call_id, attempt)
-        queue_capture("completed" if ended_by_user else "interrupted")
+        user_turns = sum(1 for t in transcript_log if t.get("role") == "user")
+        drop_off_stage = f"voice:turn_{user_turns}" if user_turns else "voice:before_first_turn"
+        if ended_by_user:
+            drop_off_reason = "completed"
+        elif outcome_hint:
+            drop_off_reason = outcome_hint
+        elif browser_close_code is not None:
+            drop_off_reason = "tab_closed" if browser_close_code in (1000, 1001) else "ws_disconnect"
+        else:
+            drop_off_reason = "ws_disconnect"
+        queue_capture("completed" if ended_by_user else "interrupted",
+                      drop_off_stage=drop_off_stage, drop_off_reason=drop_off_reason, turn_count=user_turns)
         try:
             await websocket.close()
         except Exception:
