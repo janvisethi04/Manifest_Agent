@@ -75,6 +75,16 @@
     src="https://www.facebook.com/tr?id=1477034076305247&ev=PageView&noscript=1"
   /></noscript>
   <!-- End Meta Pixel Code -->
+  <!-- Inline analytics helper (safe no-throw wrapper) -->
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function manifestTrack(fbqArgs, gtagArgs, dlEvent) {
+      try { if (fbqArgs && typeof fbq === 'function') fbq.apply(null, fbqArgs); } catch (_) {}
+      try { if (gtagArgs && typeof gtag === 'function') gtag.apply(null, gtagArgs); } catch (_) {}
+      try { if (dlEvent) window.dataLayer.push(dlEvent); } catch (_) {}
+    }
+    manifestTrack(null, null, { event: 'page_visit', page_path: location.pathname });
+  </script>
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -1232,6 +1242,11 @@
         });
         if (!res.ok) throw new Error(res.status === 422 ? "Please enter a valid email address." : "Could not save your email. Try again.");
         applyJourneyState(await res.json());
+        manifestTrack(
+          ['track', 'Lead', { content_name: 'manifest_2027_email' }],
+          ['event', 'email_submitted', { event_category: 'questionnaire' }],
+          { event: 'email_submitted' }
+        );
         finishEnteringHero();
       } catch (error) {
         emailError.textContent = error.message;
@@ -1627,6 +1642,11 @@
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
+      manifestTrack(
+        ['track', 'CompleteRegistration', { content_name: 'manifest_2027_session_end' }],
+        ['event', 'session_completed', { event_category: 'hero_voice' }],
+        { event: 'session_completed' }
+      );
 
       // Trigger board generation in the background only — intentionally never render the
       // Vision Board preview, Voice Coach, Daily Practice, or Recommendations into this card.
