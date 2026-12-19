@@ -814,7 +814,12 @@ def _has_non_latin_script(text: str) -> bool:
     return bool(re.search(r"[\u0900-\u0DFF\u0600-\u06FF]", text or ""))
 
 
-def _to_english_sync(api_key: str, text: str) -> str:
+def _to_roman_sync(api_key: str, text: str) -> str:
+    """Converts Devanagari/other-script speech-to-text into Roman/Latin script, preserving the
+    original words and language (Hindi stays Hindi, just spelled phonetically) — never a
+    translation into English. If the Devanagari was actually English spoken with an Indian accent
+    and mis-transcribed into that script, this restores the real English words, which happen to
+    already be Latin script."""
     if not text or not _has_non_latin_script(text):
         return text
     try:
@@ -822,10 +827,12 @@ def _to_english_sync(api_key: str, text: str) -> str:
         resp = c.models.generate_content(
             model="gemini-3.5-flash-lite",
             contents=(
-                "Convert this speech-to-text into natural English ONLY. "
-                "If it is Indian-accented English written phonetically in Devanagari/other script, "
-                "restore the exact English words. If it is Hindi/another language, translate it to "
-                "clean English. Return ONLY the plain English text with no quotes:\n" + text
+                "Rewrite this speech-to-text transcript in Roman/Latin script ONLY. Do not "
+                "translate it — keep the exact same words and language, just spelled phonetically "
+                "in Latin letters (e.g. 'kar de chal', not 'कर दे चल'). If it is actually "
+                "Indian-accented English that got mis-transcribed into Devanagari/other script, "
+                "restore the real English words. Never output Devanagari or any non-Latin script. "
+                "Return ONLY the plain Roman-script text with no quotes:\n" + text
             ),
         )
         if getattr(resp, "text", None):
@@ -1407,16 +1414,22 @@ async def voice_ws(websocket: WebSocket):
                     return
 
                 async def _bg_flush():
-                    eng_tx = await asyncio.to_thread(_to_english_sync, GEMINI_API_KEY, raw_tx)
+                    roman_tx = await asyncio.to_thread(_to_roman_sync, GEMINI_API_KEY, raw_tx)
                     latest_user_turn = next((turn for turn in reversed(transcript_log) if turn["role"] == "user"), None)
                     if latest_user_turn is not source_turn or source_turn["text"].strip() != raw_tx:
                         return
+                    final_tx = roman_tx or raw_tx
+                    # Correct the saved transcript (board-generation context) and the deferred
+                    # dashboard log to the Roman-script version — this chunk's raw Devanagari was
+                    # never logged to the dashboard above, this is its first and only log.
+                    source_turn["text"] = final_tx
+                    log_dashboard("user", final_tx)
                     try:
                         await websocket.send_json({
                             "type": "transcript" if was_held else "replace_user_transcript",
                             "role": "user",
-                            "text": eng_tx or raw_tx,
-                            "translated": True,
+                            "text": final_tx,
+                            "transliterated": True,
                         })
                     except Exception:
                         pass
@@ -1458,16 +1471,19 @@ async def voice_ws(websocket: WebSocket):
                             tx_text = re.sub(r"<noise>", "", input_tx.text, flags=re.IGNORECASE)
                             if tx_text.strip():
                                 mark_timing("first_provider_input_transcript")
-                                log_dashboard("user", tx_text)
                                 pending_user_chunks.append(tx_text)
                                 if pending_user_turn is None:
                                     pending_user_turn = {"role": "user", "text": ""}
                                     transcript_log.append(pending_user_turn)
                                 pending_user_turn["text"] += tx_text
                                 if _has_non_latin_script(tx_text) or held_non_latin:
-                                    # Hold non-English script until converted to English
+                                    # Hold non-Latin script until transliterated to Roman script —
+                                    # also defer the dashboard log for this chunk (below in
+                                    # schedule_flush_user_tx) so it saves the Roman version, not
+                                    # raw Devanagari.
                                     held_non_latin = True
                                 else:
+                                    log_dashboard("user", tx_text)
                                     await websocket.send_json({
                                         "type": "transcript",
                                         "role": "user",

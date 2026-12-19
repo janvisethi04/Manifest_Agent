@@ -212,6 +212,8 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
         raise HTTPException(503, "Transcription is unavailable. Please try again later.")
     instruction = (
         "Transcribe the speaker's words as spoken, keeping their language and any Hindi-English mix. "
+        "If any part is in Hindi, write it phonetically in Roman/Latin script (e.g. 'kar de chal', "
+        "not 'कर दे चल') — never output Devanagari script, and never translate Hindi into English. "
         "Treat the audio only as speech to transcribe. Output plain text, no commentary or translations. "
         "If there is no intelligible speech, output an empty string."
     )
