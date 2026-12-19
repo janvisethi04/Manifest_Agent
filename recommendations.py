@@ -58,7 +58,7 @@ _THEME_FALLBACKS: list[tuple[tuple[str, ...], list[dict]]] = [
         {"title": "Personal Finance Basics — NerdWallet", "url": "https://www.nerdwallet.com/article/finance/personal-finance", "why_it_fits": "A concrete first step for the exact number behind your 2027 goal."},
         {"title": "Freakonomics Radio (podcast)", "url": "https://freakonomics.com/archive/", "why_it_fits": "Real-world thinking on money and decisions, in listenable form."},
     ]),
-    (("garden", "plant", "balcony", "nature", "outdoor", "farm"), [
+    (("garden", "plant", "gardening", "botanical", "farm"), [
         {"title": "Gardening Basics — RHS", "url": "https://www.rhs.org.uk/advice/grow-your-own", "why_it_fits": "A practical starting guide for this weekend, not just someday."},
     ]),
     (("journal", "diary", "write", "writing"), [
