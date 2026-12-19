@@ -225,6 +225,24 @@ def _all_boards_for(profile_id: str, call_id: str | None = None):
     return out
 
 
+def _visible_recommendations(profile_id: str, board_data: dict) -> list[dict]:
+    """Shared by the user's own dashboard (/api/dashboard/me) and the admin snapshot
+    (/api/admin/dashboard-data) so both ever show the exact same current list — catalog/context
+    recs minus anything dismissed, plus admin/user-added custom_* ones."""
+    recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
+    db = _practice_db()
+    try:
+        dismissed = {row[0] for row in db.execute("SELECT reco_key FROM dismissed_recommendations WHERE profile_id=?", (profile_id,)).fetchall()}
+        custom_rows = db.execute(
+            "SELECT id, title, url, why_it_fits FROM custom_recommendations WHERE profile_id=? ORDER BY created_at ASC", (profile_id,)
+        ).fetchall()
+    finally:
+        db.close()
+    visible = [{**item, "reco_key": _reco_key(item)} for item in recommendations if _reco_key(item) not in dismissed]
+    visible += [{"id": rid, "reco_key": rid, "title": title, "url": url, "why_it_fits": why} for rid, title, url, why in custom_rows]
+    return visible
+
+
 @router.get("/api/dashboard/me")
 def dashboard_me(request: Request, response: Response, call_id: str | None = None):
     response.headers["Cache-Control"] = "no-store"
@@ -236,17 +254,7 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
         if matched and isinstance(matched[0].get("board_data"), dict):
             board_data = matched[0]["board_data"]
     board_data = _apply_board_override(profile_id, call_id, board_data)
-    recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
-    db = _practice_db()
-    try:
-        dismissed = {row[0] for row in db.execute("SELECT reco_key FROM dismissed_recommendations WHERE profile_id=?", (profile_id,)).fetchall()}
-        custom_rows = db.execute(
-            "SELECT id, title, url, why_it_fits FROM custom_recommendations WHERE profile_id=? ORDER BY created_at ASC", (profile_id,)
-        ).fetchall()
-    finally:
-        db.close()
-    visible_recs = [{**item, "reco_key": _reco_key(item)} for item in recommendations if _reco_key(item) not in dismissed]
-    visible_recs += [{"id": rid, "reco_key": rid, "title": title, "url": url, "why_it_fits": why} for rid, title, url, why in custom_rows]
+    visible_recs = _visible_recommendations(profile_id, board_data)
     return {
         "user_name": profile.get("user_name", ""),
         "questionnaire": profile.get("questionnaire", {}),
@@ -633,16 +641,23 @@ def admin_delete_recommendation(profile_id: str, reco_key: str, request: Request
 
 @router.get("/api/admin/dashboard-data/{profile_id}")
 def admin_dashboard_data(profile_id: str, request: Request, call_id: str | None = None):
-    """Read-only snapshot the admin UI can load before editing: current board_data (after any
-    existing override), daily practice, recommendations, and the list of available sessions."""
+    """Read-only snapshot the admin UI loads before editing — this is what lets the Admin Edit
+    panel show *current* state (existing affirmation, existing practice/recommendation items,
+    whether the board image is already overridden) instead of a blind "add" form with no context.
+    board_data/recommendations reflect any existing override already applied, same as the user
+    would see on their own dashboard."""
     require_admin_key(request)
-    board_data = _board_data_for(profile_id) if not call_id else _apply_board_override(
-        profile_id, call_id, next((b["board_data"] for b in _all_boards_for(profile_id, call_id=call_id)), {})
+    raw_board_data = _board_data_for(profile_id) if not call_id else next(
+        (b["board_data"] for b in _all_boards_for(profile_id, call_id=call_id)), {}
     )
+    board_data = _apply_board_override(profile_id, call_id, raw_board_data)
+    override = admin_overrides.get_board_override(profile_id, call_id)
     return {
         "profile_id": profile_id,
-        "board_data": board_data,
+        "board_data": {**board_data, "recommendations": _visible_recommendations(profile_id, board_data)},
         "daily_practice": _merged_daily_practice(profile_id, board_data),
+        "has_affirmation_override": bool(override and override.get("board_data")),
+        "has_image_override": bool(override and override.get("png")),
         "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", "")}
                    for b in _all_boards_for(profile_id)],
     }
