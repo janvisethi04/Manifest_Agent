@@ -232,12 +232,9 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
     profile = load_user_memory(profile_id)
     board_data = _board_data_for(profile_id)
     if call_id:
-        try:
-            job = board_jobs.get_job(call_id)
-            if job and job.get("profile_id") in _profile_ids_for_email(profile_id) and isinstance(job.get("board_data"), dict):
-                board_data = job["board_data"]
-        except Exception:
-            pass
+        matched = _all_boards_for(profile_id, call_id=call_id)
+        if matched and isinstance(matched[0].get("board_data"), dict):
+            board_data = matched[0]["board_data"]
     board_data = _apply_board_override(profile_id, call_id, board_data)
     recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
     db = _practice_db()
@@ -507,6 +504,25 @@ def require_admin_key(request: Request) -> None:
     given = header[7:] if header.lower().startswith("bearer ") else ""
     if not expected or not given or not hmac.compare_digest(expected.encode(), given.encode()):
         raise HTTPException(401, "Invalid or missing admin API key.")
+
+
+@router.get("/api/admin/resolve/{call_id}")
+def admin_resolve_profile(call_id: str, request: Request):
+    """The Admin Dashboard app only knows a user by email + the voice call's UUID (call_id) —
+    Manifest_Agent's real profile_id is "visit_" + sha256(browser cookie token), a different ID
+    space entirely (the email-as-profile_id fallback in server.py only applies when no browser
+    cookie exists at all, which real hero-flow sessions always have). So every other admin
+    endpoint must be called with the profile_id this resolves, not the participant's email."""
+    require_admin_key(request)
+    import sqlite3
+    db = sqlite3.connect(os.environ["MANIFEST_STATE_DB"])
+    try:
+        row = db.execute("SELECT profile_id FROM board_jobs WHERE call_id=? LIMIT 1", (call_id,)).fetchone()
+    finally:
+        db.close()
+    if not row:
+        raise HTTPException(404, "No board job found for this call_id.")
+    return {"profile_id": row[0], "call_id": call_id}
 
 
 class AdminBoardOverride(BaseModel):
