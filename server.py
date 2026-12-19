@@ -565,31 +565,86 @@ def process_board_delivery(job: dict):
             if coach_token else "https://theconverseai.com/"
         )
         mail_assets = os.environ["MANIFEST_PUBLIC_ORIGIN"].rstrip("/") + "/static"
-        html_body = f"""
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f6f5f8" style="background:#f6f5f8;color:#fff;font-family:Arial,Helvetica,sans-serif">
-          <tr><td align="center" style="padding:12px 8px">
-            <!--[if mso]><table role="presentation" width="520" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:520px;background:#0c0919;text-align:center">
-              <tr><td align="center" style="padding:20px 16px 4px">
-                <a href="https://theconverseai.com/"><img src="{mail_assets}/surprise-logo.png" alt="Converse AI" width="160" style="display:block;width:160px;max-width:100%;height:auto;border:0;color:#fff"></a>
-              </td></tr>
-              <tr><td align="center"><img src="{mail_assets}/surprise-horizon.jpg" width="350" alt="" style="display:block;width:100%;max-width:350px;height:auto;border:0"></td></tr>
-              <tr><td align="center" style="padding:0 16px 18px">
-                <h1 style="margin:0;color:#ffffff;font-size:30px;line-height:1.1;font-family:Arial,Helvetica,sans-serif"><span style="font-size:inherit">Your <span style="color:#bf39ca">2027</span> Is<br>Set in Motion</span></h1>
-                <p style="margin:14px 0 6px;color:#d2cedd;font-size:16px;line-height:1.45">Your manifestation is complete.</p>
-                <p style="margin:0 0 16px;color:#d2cedd;font-size:16px;line-height:1.45">A personal surprise awaits, shaped around your own words.</p>
-                <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:32px;padding:12px 24px;line-height:20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">Reveal Your Surprise</a>
-              </td></tr>
-              <tr><td align="center" style="padding:0 8% 18px">
-                <p style="border-top:1px solid #39344c;margin:0 0 10px;padding-top:14px;color:#aba5bc;font-size:14px;font-style:italic">Want to go even deeper?</p>
-                <a href="{link}" style="display:inline-block;border:2px solid #8d3da9;border-radius:28px;padding:10px 20px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold">GUIDED MANIFESTATION</a>
-              </td></tr>
-              <tr><td bgcolor="#120f22" style="padding:10px;color:#aaa5bb;font-size:13px">Converse AI</td></tr>
-            </table>
-            <!--[if mso]></td></tr></table><![endif]-->
-          </td></tr>
+        html_body = f"""<!DOCTYPE html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Your 2027 Manifestation Surprise</title>
+  <style>
+    :root {{ color-scheme: light dark; supported-color-schemes: light dark; }}
+    @media (prefers-color-scheme: dark) {{
+      .email-outer {{ background-color: #07050f !important; }}
+      .email-card {{ background-color: #0c0919 !important; border-color: #2e2848 !important; }}
+      .email-footer {{ background-color: #120f22 !important; }}
+    }}
+    [data-ogsc] .email-outer {{ background-color: #07050f !important; }}
+    [data-ogsc] .email-card {{ background-color: #0c0919 !important; }}
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f3f7;">
+  <table role="presentation" class="email-outer" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f4f3f7" style="background-color:#f4f3f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;">
+    <tr>
+      <td align="center" style="padding:28px 12px;">
+        <!--[if mso]><table role="presentation" width="540" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+        <table role="presentation" class="email-card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#0c0919" style="width:100%;max-width:540px;background-color:#0c0919;border:1px solid #2a2442;border-radius:16px;overflow:hidden;text-align:center;">
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:28px 24px 12px;">
+              <a href="https://theconverseai.com/" target="_blank" style="text-decoration:none;">
+                <img src="{mail_assets}/converse-ai-logo.png" alt="Converse AI" width="170" style="display:block;width:170px;max-width:100%;height:auto;border:0;margin:0 auto;color:#ffffff;">
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:4px 20px 0;">
+              <img src="{mail_assets}/surprise-horizon.jpg" width="420" alt="Manifest 2027" style="display:block;width:100%;max-width:420px;height:auto;border:0;border-radius:12px;margin:0 auto;">
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:22px 28px 24px;">
+              <h1 style="margin:0 0 12px;color:#ffffff;font-size:30px;line-height:1.18;font-weight:700;letter-spacing:-0.01em;">
+                Your <span style="color:#d25ae0;">2027</span> Is Set in Motion
+              </h1>
+              <p style="margin:0 0 8px;color:#e3dfee;font-size:16px;line-height:1.55;">
+                Your manifestation reflection is complete.
+              </p>
+              <p style="margin:0 0 24px;color:#c9c3d8;font-size:15px;line-height:1.55;">
+                A personal vision board &amp; Sanctuary dashboard awaits, shaped around your own words.
+              </p>
+              <a href="{coach_link}" style="display:inline-block;background-color:#9827c8;background-image:linear-gradient(100deg,#7024e5,#df198c);border-radius:999px;padding:14px 32px;line-height:20px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;letter-spacing:0.02em;">
+                Reveal Your Surprise &rarr;
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#0c0919" style="background-color:#0c0919;padding:0 32px 26px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="border-top:1px solid #2b2543;padding-top:20px;" align="center">
+                    <p style="margin:0 0 12px;color:#aba5bc;font-size:13px;font-style:italic;">Want to go even deeper?</p>
+                    <a href="{link}" style="display:inline-block;border:1.5px solid #8d3da9;border-radius:999px;padding:10px 24px;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:0.06em;">
+                      GUIDED MANIFESTATION
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;padding:18px 24px;border-top:1px solid #231e38;">
+              <p style="margin:0 0 4px;color:#d2cedd;font-size:12px;font-weight:600;">Built by Converse AI &middot; Manifest 2027</p>
+              <p style="margin:0;color:#8c85a1;font-size:11px;line-height:1.45;">Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+            </td>
+          </tr>
         </table>
-        """
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
         provider_id = email_verification.send_email(
             email, "Your 2027 Manifestation Surprise",
             "Open the private preview in the browser where you started your reflection.\n\n"
