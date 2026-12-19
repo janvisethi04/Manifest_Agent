@@ -302,14 +302,12 @@ def dismiss_recommendation(reco_key: str, request: Request):
     return {"dismissed": reco_key}
 
 
-@router.get("/api/dashboard/board-image")
-def dashboard_board_image(request: Request, call_id: str | None = None):
-    """Renders the same poster the Miro board uses, straight from board_data — so the dashboard
-    shows the actual vision board inline instead of only linking out to Miro."""
-    profile_id = require_coach_profile(request)
+def _render_board_image_for(profile_id: str, call_id: str | None) -> bytes:
+    """Shared by the cookie-gated user route and the bearer-key admin route — renders the same
+    poster the Miro board used to, straight from board_data (or an admin override if set)."""
     override = admin_overrides.get_board_override(profile_id, call_id)
     if override and override.get("png"):
-        return Response(override["png"], media_type="image/png", headers={"Cache-Control": "no-store"})
+        return override["png"]
     matched = _all_boards_for(profile_id, call_id=call_id) if call_id else []
     board_data = matched[0]["board_data"] if matched else _board_data_for(profile_id)
     if override and override.get("board_data"):
@@ -328,6 +326,20 @@ def dashboard_board_image(request: Request, call_id: str | None = None):
         logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)
         raise HTTPException(503, "Your board couldn't be rendered right now.") from exc
     supabase_storage.upload_board_png(png, profile_id=profile_id, call_id=call_id)
+    return png
+
+
+@router.get("/api/dashboard/board-image")
+def dashboard_board_image(request: Request, call_id: str | None = None):
+    profile_id = require_coach_profile(request)
+    png = _render_board_image_for(profile_id, call_id)
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/admin/board-image/{profile_id}")
+def admin_board_image(profile_id: str, request: Request, call_id: str | None = None):
+    require_admin_key(request)
+    png = _render_board_image_for(profile_id, call_id)
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
