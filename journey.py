@@ -145,6 +145,8 @@ def skip_note(prompt: str, request: Request):
     profile_id, _ = require_browser_profile(request)
     if prompt not in PROMPTS:
         raise HTTPException(422, "This recording cannot be skipped.")
+    if prompt == "name":
+        raise HTTPException(422, "Please tell us your name — this one can't be skipped.")
     return journey_state(save_journey_note(profile_id, prompt, ""))
 
 

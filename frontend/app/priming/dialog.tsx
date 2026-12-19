@@ -99,6 +99,10 @@ export function PrimingDialog({ active, initialized, profile, verificationError,
     if (move.current || editor.isLocked || !profile || step !== "calendar") return;
     const answer = editor.answer.trim();
     const shouldSkip = !answer && (!Object.hasOwn(profile.notes, key) || editor.changed);
+    if (key === "name" && shouldSkip) {
+      editor.requireAnswer("Please tell us your name to continue — this one can't be skipped.");
+      return;
+    }
     if ((shouldSkip || editor.changed) && !await editor.save(shouldSkip ? null : answer)) return;
     if (index < reflections.length - 1) {
       await turnTo("calendar", index + 1);

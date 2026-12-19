@@ -1257,7 +1257,10 @@
       renderRecorder();
       try {
         const res = await fetch("/api/journey/notes/" + encodeURIComponent(key), { method: "DELETE" });
-        if (!res.ok) throw new Error("Could not skip this prompt. Try again.");
+        if (!res.ok) {
+          const detail = await res.json().catch(() => null);
+          throw new Error(detail?.detail || "Could not skip this prompt. Try again.");
+        }
         const data = await res.json();
         applyJourneyState(data);
         typedDrafts.delete(key);

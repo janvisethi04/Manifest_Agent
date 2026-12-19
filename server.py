@@ -44,6 +44,7 @@ from conversation_context import (
 )
 from recommendations import recommend
 import dashboard_auth
+import rate_limits
 from dashboard import router as dashboard_router, _board_data_for
 from journey import COOKIE, browser_profile, require_browser_profile, router as journey_router
 from dashboard_capture import capture, capture_enabled, valid_email
@@ -86,7 +87,7 @@ def _mail_delay_seconds(email: str | None) -> int:
 
 
 VOICE_CONNECT_TIMEOUT_SECONDS = 20
-VOICE_CHECKIN_SILENCE_SECONDS = 18
+VOICE_CHECKIN_SILENCE_SECONDS = 20
 PLAYBACK_ACK_FALLBACK_SECONDS = 3  # if the playback_drained ack never arrives (dropped/race), arm the silence clock anyway
 VOICE_DEADLINE_GRACE_SECONDS = 8  # let HERO's in-flight wrap-up audio finish draining before a hard call_expired cutoff
 VOICE_WRAP_UP_PROMPT = (
@@ -850,6 +851,9 @@ async def voice_ws(websocket: WebSocket):
     ):
         await websocket.close(code=1008)
         return
+    if browser and rate_limits.voice_limited(browser[0], client_ip):
+        await websocket.close(code=1013)  # "try again later" — hourly/daily cost cap hit
+        return
     await websocket.accept()
 
     if not GEMINI_API_KEY:
@@ -1521,7 +1525,9 @@ async def voice_ws(websocket: WebSocket):
             try:
                 history = transcript_log if ended_by_user else restore_voice_history(transcript_log, max_chars=32000)
                 await asyncio.to_thread(save_voice_progress, user_id, call_id, attempt, history, completed=ended_by_user)
-                if ended_by_user and board_jobs.enabled():
+                if ended_by_user and board_jobs.enabled() and not await asyncio.to_thread(
+                    rate_limits.board_job_limited, user_id
+                ):
                     profile = await asyncio.to_thread(load_user_memory, user_id)
                     snapshot = board_context(profile, call_id)
                     await asyncio.to_thread(board_jobs.enqueue, user_id, call_id, snapshot)

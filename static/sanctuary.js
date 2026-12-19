@@ -100,7 +100,7 @@
         const res = await fetch("/api/dashboard/me?call_id=" + encodeURIComponent(cid), { cache: "no-store" });
         if (res.ok) {
           const d = await res.json();
-          const bd = d.board || {};
+          const bd = d.board_data || d.board || {};
           if (bd.affirmation) {
             document.getElementById("affirmationText").textContent = bd.affirmation;
             document.getElementById("affirmationCard").hidden = false;

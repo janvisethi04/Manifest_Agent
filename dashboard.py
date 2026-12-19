@@ -7,6 +7,7 @@ dashboard_auth.py for why the two can't share journey.py's one-way-hash cookie s
 
 import hashlib
 import logging
+import os
 import re
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -14,16 +15,19 @@ from fastapi.responses import FileResponse, RedirectResponse
 from google.genai import types
 from pydantic import BaseModel, Field
 
+import admin_overrides
 import board_jobs
 import board_poster
 import supabase_storage
-from dashboard_auth import COOKIE, SESSION_TTL_SECONDS, accept_dashboard_token, issue_session_token, revoke_dashboard_token
+from dashboard_auth import COOKIE, SESSION_TTL_SECONDS, accept_dashboard_token, issue_session_token, \
+    log_dashboard_access, revoke_dashboard_token
 from dashboard_capture import valid_email
 import dashboard_otp
 import gemini_fallback
 from memory import load_user_memory
 from miro_board import _poster_payload
 import prompts
+import rate_limits
 from recommendations import daily_practice
 
 router = APIRouter()
@@ -54,11 +58,17 @@ def require_coach_profile(request: Request) -> str:
     return profile_id
 
 
+def _apply_board_override(profile_id: str, call_id: str | None, board_data: dict) -> dict:
+    override = admin_overrides.get_board_override(profile_id, call_id)
+    if override and override.get("board_data"):
+        return override["board_data"]
+    return board_data
+
+
 def _board_data_for(profile_id: str) -> dict:
     job = board_jobs.latest_for_profile(profile_id) if board_jobs.enabled() else None
-    if job and job.get("board_data"):
-        return job["board_data"]
-    return load_user_memory(profile_id).get("board_data") or {}
+    base = job["board_data"] if job and job.get("board_data") else (load_user_memory(profile_id).get("board_data") or {})
+    return _apply_board_override(profile_id, None, base)
 
 
 def _user_slug(user_name: str | None) -> str:
@@ -80,6 +90,9 @@ def consume_coach_link(token: str, response: Response, request: Request):
     session_token = issue_session_token(profile_id)
     if not session_token:
         return RedirectResponse("/?link=expired")
+    latest_job = board_jobs.latest_for_profile(profile_id) if board_jobs.enabled() else None
+    log_dashboard_access(profile_id, call_id=(latest_job or {}).get("call_id"),
+                          source="coach_link", ip=request.client.host if request.client else None)
     slug = _user_slug(load_user_memory(profile_id).get("user_name"))
     redirect = RedirectResponse(f"/sanctuary/{slug}")
     # Always overwrite any existing dashboard session cookie — see dashboard_login_verify for why.
@@ -225,6 +238,7 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
                 board_data = job["board_data"]
         except Exception:
             pass
+    board_data = _apply_board_override(profile_id, call_id, board_data)
     recommendations = board_data.get("recommendations") or __import__("recommendations")._context_fallback_recs(board_data)
     db = _practice_db()
     try:
@@ -293,8 +307,13 @@ def dashboard_board_image(request: Request, call_id: str | None = None):
     """Renders the same poster the Miro board uses, straight from board_data — so the dashboard
     shows the actual vision board inline instead of only linking out to Miro."""
     profile_id = require_coach_profile(request)
+    override = admin_overrides.get_board_override(profile_id, call_id)
+    if override and override.get("png"):
+        return Response(override["png"], media_type="image/png", headers={"Cache-Control": "no-store"})
     matched = _all_boards_for(profile_id, call_id=call_id) if call_id else []
     board_data = matched[0]["board_data"] if matched else _board_data_for(profile_id)
+    if override and override.get("board_data"):
+        board_data = override["board_data"]
     if not board_data or board_data.get("generation_mode") == "privacy_hold":
         raise HTTPException(404, "Your board isn't ready yet.")
     (title_text, character_text, affirmation_text, cards, ritual_text, gift_text, grounding_text,
@@ -422,6 +441,9 @@ def dashboard_logout(request: Request, response: Response):
 @router.post("/api/dashboard/chat")
 def dashboard_chat(payload: ChatMessage, request: Request):
     profile_id = require_coach_profile(request)
+    client_ip = request.client.host if request.client else "unknown"
+    if rate_limits.chat_limited(profile_id, client_ip):
+        raise HTTPException(429, "You've reached the hourly limit for debrief chat. Please try again later.")
     profile = load_user_memory(profile_id)
     board_data = _board_data_for(profile_id)
     if not gemini_fallback.get_gemini_api_keys():
@@ -460,3 +482,139 @@ def dashboard_chat(payload: ChatMessage, request: Request):
     if not reply:
         raise HTTPException(502, "Hero couldn't respond just now. Please try again.")
     return {"reply": reply}
+
+
+# --- Admin API: bearer-key-protected endpoints for the separate Admin Dashboard app to actually
+# edit a user's board/practice/recommendations, replacing the previous "admin can only impersonate
+# the user's own dashboard controls, and can't touch the board at all" situation. ---
+
+def require_admin_key(request: Request) -> None:
+    import hmac
+    expected = os.environ.get("MANIFEST_ADMIN_API_KEY", "")
+    header = request.headers.get("authorization", "")
+    given = header[7:] if header.lower().startswith("bearer ") else ""
+    if not expected or not given or not hmac.compare_digest(expected.encode(), given.encode()):
+        raise HTTPException(401, "Invalid or missing admin API key.")
+
+
+class AdminBoardOverride(BaseModel):
+    call_id: str | None = None
+    png_base64: str | None = Field(default=None, max_length=8_000_000)
+    board_data: dict | None = None
+
+
+@router.put("/api/admin/board/{profile_id}")
+def admin_set_board(profile_id: str, payload: AdminBoardOverride, request: Request):
+    require_admin_key(request)
+    if not payload.png_base64 and payload.board_data is None:
+        raise HTTPException(400, "Provide png_base64 and/or board_data to override.")
+    import base64
+    png = base64.b64decode(payload.png_base64) if payload.png_base64 else None
+    admin_overrides.set_board_override(profile_id, payload.call_id, png=png, board_data=payload.board_data)
+    log_dashboard_access(profile_id, call_id=payload.call_id, source="admin_board_edit",
+                          ip=request.client.host if request.client else None)
+    return {"ok": True, "profile_id": profile_id, "call_id": payload.call_id}
+
+
+@router.delete("/api/admin/board/{profile_id}")
+def admin_clear_board(profile_id: str, request: Request, call_id: str | None = None):
+    require_admin_key(request)
+    admin_overrides.clear_board_override(profile_id, call_id)
+    log_dashboard_access(profile_id, call_id=call_id, source="admin_board_clear",
+                          ip=request.client.host if request.client else None)
+    return {"ok": True}
+
+
+class AdminPractice(BaseModel):
+    title: str = Field(max_length=140)
+    duration: str = Field(default="5 min", max_length=24)
+
+
+@router.post("/api/admin/practice/{profile_id}")
+def admin_add_practice(profile_id: str, payload: AdminPractice, request: Request):
+    require_admin_key(request)
+    title = payload.title.strip()
+    if not title:
+        raise HTTPException(400, "Practice title is required.")
+    import uuid, time
+    pid = "custom_" + uuid.uuid4().hex[:10]
+    db = _practice_db()
+    try:
+        db.execute("INSERT INTO custom_practices(id, profile_id, title, duration, created_at) VALUES(?,?,?,?,?)",
+                   (pid, profile_id, title, payload.duration.strip(), int(time.time())))
+        db.commit()
+    finally:
+        db.close()
+    log_dashboard_access(profile_id, source="admin_practice_add", ip=request.client.host if request.client else None)
+    return {"id": pid, "title": title, "duration": payload.duration.strip(), "checked": False}
+
+
+@router.delete("/api/admin/practice/{profile_id}/{item_id}")
+def admin_delete_practice(profile_id: str, item_id: str, request: Request):
+    require_admin_key(request)
+    db = _practice_db()
+    try:
+        if item_id.startswith("custom_"):
+            db.execute("DELETE FROM custom_practices WHERE id=? AND profile_id=?", (item_id, profile_id))
+        else:
+            db.execute("INSERT OR IGNORE INTO dismissed_practice_items(profile_id, item_id) VALUES(?,?)",
+                       (profile_id, item_id))
+        db.commit()
+    finally:
+        db.close()
+    log_dashboard_access(profile_id, source="admin_practice_delete", ip=request.client.host if request.client else None)
+    return {"deleted": item_id}
+
+
+@router.post("/api/admin/recommendations/{profile_id}")
+def admin_add_recommendation(profile_id: str, payload: CustomRecommendation, request: Request):
+    require_admin_key(request)
+    title = payload.title.strip()
+    url = payload.url.strip()
+    if not title or not url:
+        raise HTTPException(400, "Title and link are required.")
+    import uuid, time
+    rid = "custom_" + uuid.uuid4().hex[:10]
+    db = _practice_db()
+    try:
+        db.execute("INSERT INTO custom_recommendations(id, profile_id, title, url, why_it_fits, created_at) VALUES(?,?,?,?,?,?)",
+                   (rid, profile_id, title, url, payload.why_it_fits.strip(), int(time.time())))
+        db.commit()
+    finally:
+        db.close()
+    log_dashboard_access(profile_id, source="admin_recommendation_add", ip=request.client.host if request.client else None)
+    return {"id": rid, "title": title, "url": url, "why_it_fits": payload.why_it_fits.strip()}
+
+
+@router.delete("/api/admin/recommendations/{profile_id}/{reco_key}")
+def admin_delete_recommendation(profile_id: str, reco_key: str, request: Request):
+    require_admin_key(request)
+    db = _practice_db()
+    try:
+        if reco_key.startswith("custom_"):
+            db.execute("DELETE FROM custom_recommendations WHERE id=? AND profile_id=?", (reco_key, profile_id))
+        else:
+            db.execute("INSERT OR IGNORE INTO dismissed_recommendations(profile_id, reco_key) VALUES(?,?)",
+                       (profile_id, reco_key))
+        db.commit()
+    finally:
+        db.close()
+    log_dashboard_access(profile_id, source="admin_recommendation_delete", ip=request.client.host if request.client else None)
+    return {"dismissed": reco_key}
+
+
+@router.get("/api/admin/dashboard-data/{profile_id}")
+def admin_dashboard_data(profile_id: str, request: Request, call_id: str | None = None):
+    """Read-only snapshot the admin UI can load before editing: current board_data (after any
+    existing override), daily practice, recommendations, and the list of available sessions."""
+    require_admin_key(request)
+    board_data = _board_data_for(profile_id) if not call_id else _apply_board_override(
+        profile_id, call_id, next((b["board_data"] for b in _all_boards_for(profile_id, call_id=call_id)), {})
+    )
+    return {
+        "profile_id": profile_id,
+        "board_data": board_data,
+        "daily_practice": _merged_daily_practice(profile_id, board_data),
+        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", "")}
+                   for b in _all_boards_for(profile_id)],
+    }

@@ -132,13 +132,17 @@ export function useNoteEditor(key: string, profile: JourneyState | null, apply: 
     redraw(count => count + 1);
   }
 
+  function requireAnswer(text: string) {
+    setNotice({ text, error: true, key });
+  }
+
   const normalText = changed ? "Unsaved changes"
     : hasResponse ? (savedText ? "Answer saved" : "Voice note saved")
     : Object.hasOwn(profile?.notes ?? {}, key) ? "Skipped" : "";
   const status = notice?.key === key ? notice : { text: normalText, error: false };
 
   return { answer, setAnswer, changed, status, busy, recording, isLocked, draft, save, record, reset,
-    hasResponse, hasRecording: hasResponse && !savedText };
+    hasResponse, hasRecording: hasResponse && !savedText, requireAnswer };
 }
 
 export function ReflectionNote({ editor, prompt }: { editor: ReturnType<typeof useNoteEditor>; prompt: string }) {

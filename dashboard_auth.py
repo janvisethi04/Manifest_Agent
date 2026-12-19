@@ -34,7 +34,27 @@ def _state():
             created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS dashboard_tokens_profile ON dashboard_tokens(profile_id, created)")
+        db.execute("""CREATE TABLE IF NOT EXISTS admin_access_logs (
+            id INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, call_id TEXT,
+            source TEXT NOT NULL, ip TEXT, created INTEGER NOT NULL
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS admin_access_logs_profile ON admin_access_logs(profile_id, created)")
         yield db
+
+
+def log_dashboard_access(profile_id: str, *, call_id: str | None = None, source: str = "coach_link",
+                          ip: str | None = None) -> None:
+    """Audit-log a dashboard open reached via a minted token (/coach/{token}) — covers both the
+    user's own 7-day email link and any admin-minted link, since both consume the same endpoint.
+    There is no way from the token alone to tell "the user" from "an admin impersonating the
+    user" apart — this log at least gives a timestamped trail of every such open so that can be
+    reviewed after the fact, which previously did not exist at all."""
+    now = int(time.time())
+    with _state() as db:
+        db.execute(
+            "INSERT INTO admin_access_logs(profile_id,call_id,source,ip,created) VALUES(?,?,?,?,?)",
+            (profile_id, call_id, source, ip, now),
+        )
 
 
 def _digest(value: str) -> str:
