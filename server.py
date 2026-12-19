@@ -999,6 +999,25 @@ async def voice_ws(websocket: WebSocket):
         call_id = profile["journey_call_id"]
     else:
         await asyncio.to_thread(save_journey_call_id, user_id, call_id)
+    # journey.py only ever captures the entry/per-question dashboard events once, the first
+    # time each happens (start_journey's entry capture, or save_typed_answer/skip_note's
+    # progress capture) — if any of those calls silently failed (e.g. the dashboard was
+    # down, or this profile predates that logic existing at all), there's no other retry
+    # path: "Start new session" in the browser only resets client-side UI state, it never
+    # re-POSTs /api/journey or re-PUTs /api/journey/notes/*, so journey_call_id and
+    # journey_notes are already fully populated by the time /ws/voice connects. Re-send a
+    # full entered_at + progress snapshot here, every time voice connects, so a session that
+    # never made it to the dashboard the first time still self-heals instead of permanently
+    # showing "Entered: Unknown" / "Left Here" for every question forever. Safe to repeat:
+    # entered_at uses coalesce() and questionnaire_progress merges with ||, both idempotent.
+    if capture_enabled() and notes:
+        skipped = profile.get("journey_skipped", {})
+        progress_snapshot = {prompt: ("skipped" if skipped.get(prompt) else "answered") for prompt in notes}
+        asyncio.create_task(capture(
+            "speech-to-speech", call_id, "journey",
+            enteredAt=profile.get("updated_at") or datetime.now(timezone.utc).isoformat(),
+            progress=progress_snapshot, email=profile.get("email") or None, leadId=profile.get("lead_id"),
+        ))
     # Resume from server-held turns. A reconnect hint carries no conversation evidence.
     try:
         init_raw = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
