@@ -134,6 +134,17 @@ def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: b
     return profile
 
 
+def save_lead_id(profile_id: str, lead_id: str) -> dict:
+    """Mints-once the Brevo outreach lead id a profile arrived with (from a ?lead= URL param),
+    so every later dashboard capture() call for this profile can carry it and link the
+    eventual agent_sessions row straight to its outreach_leads row."""
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        profile.setdefault("lead_id", lead_id)
+        _write_profile(profile_id, profile)
+    return profile
+
+
 def save_journey_call_id(profile_id: str, call_id: str) -> dict:
     """Mints-once the voice call_id that the journey entry/questionnaire capture events use, so
     the eventual /ws/voice session lands on the exact same agent_sessions row (same external_id)
