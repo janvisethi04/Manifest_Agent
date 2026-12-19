@@ -201,25 +201,25 @@ def _all_boards_for(profile_id: str, call_id: str | None = None):
     try:
         if call_id:
             rows = db.execute(
-                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND call_id=? AND state='ready' ORDER BY rowid DESC",
+                f"SELECT call_id, result, available_at FROM board_jobs WHERE profile_id IN ({placeholders}) AND call_id=? AND state='ready' ORDER BY rowid DESC",
                 (*pids, call_id),
             ).fetchall()
         else:
             rows = db.execute(
-                f"SELECT call_id, result FROM board_jobs WHERE profile_id IN ({placeholders}) AND state='ready' ORDER BY rowid DESC",
+                f"SELECT call_id, result, available_at FROM board_jobs WHERE profile_id IN ({placeholders}) AND state='ready' ORDER BY rowid DESC",
                 tuple(pids),
             ).fetchall()
     finally:
         db.close()
     out = []
-    for cid, res in rows:
+    for cid, res, avail in rows:
         if not res:
             continue
         try:
             r = json.loads(res)
             bd = r.get("board_data") or r
             if isinstance(bd, dict) and bd.get("generation_mode") != "privacy_hold":
-                out.append({"call_id": cid, "board_data": bd, "board_url": r.get("board_url") or bd.get("board_url") or ""})
+                out.append({"call_id": cid, "board_data": bd, "board_url": r.get("board_url") or bd.get("board_url") or "", "created_at": avail})
         except Exception:
             pass
     return out
@@ -260,7 +260,7 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
         "questionnaire": profile.get("questionnaire", {}),
         "board_data": {**board_data, "recommendations": visible_recs},
         "daily_practice": _merged_daily_practice(profile_id, board_data),
-        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"]} for b in _all_boards_for(profile_id)],
+        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"], "created_at": b.get("created_at")} for b in _all_boards_for(profile_id)],
     }
 
 
