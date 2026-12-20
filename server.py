@@ -664,9 +664,8 @@ def process_board_delivery(job: dict):
             </td>
           </tr>
           <tr>
-            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:18px 24px;">
-              <p style="margin:0 0 4px;color:#aaa5bb;font-size:13px;font-weight:600;">Converse AI</p>
-              <p style="margin:0;color:#746e88;font-size:11px;line-height:1.45;">Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</p>
+            <td class="email-footer" bgcolor="#120f22" style="background-color:#120f22;background-image:linear-gradient(#120f22,#120f22);padding:16px 24px;">
+              <p style="margin:0;color:#aaa5bb;font-size:13px;">Converse AI</p>
             </td>
           </tr>
         </table>
