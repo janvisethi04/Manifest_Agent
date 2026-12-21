@@ -134,6 +134,26 @@ def save_journey_note(profile_id: str, prompt: str, transcript: str, *, typed: b
     return profile
 
 
+def save_journey_skip_remaining(profile_id: str, prompts: set[str]) -> dict:
+    """Marks every prompt in `prompts` that hasn't already been answered/skipped as skipped,
+    in a single lock acquisition — so 'Skip to email' can't leave the journey half-skipped if
+    interrupted mid-way, unlike calling save_journey_note once per prompt."""
+    with profile_lock:
+        profile = load_user_memory(profile_id)
+        notes = profile.setdefault("journey_notes", {})
+        skipped_map = profile.setdefault("journey_skipped", {})
+        typed_notes = profile.setdefault("journey_typed", {})
+        for prompt in prompts:
+            if notes.get(prompt):
+                continue
+            notes[prompt] = False
+            skipped_map[prompt] = True
+            typed_notes.pop(prompt, None)
+            profile["questionnaire"].pop(prompt, None)
+        _write_profile(profile_id, profile)
+    return profile
+
+
 def save_lead_id(profile_id: str, lead_id: str) -> dict:
     """Mints-once the Brevo outreach lead id a profile arrived with (from a ?lead= URL param),
     so every later dashboard capture() call for this profile can carry it and link the

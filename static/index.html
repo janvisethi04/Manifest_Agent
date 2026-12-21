@@ -373,6 +373,7 @@
                 <div id="primingRecorder"></div>
                 <div class="modal-actions">
                   <button id="qBackBtn" type="button" class="btn-ghost">← Back</button>
+                  <button id="skipToEmailBtn" type="button" class="btn-ghost" hidden disabled>Skip to email →</button>
                   <button id="startCallFromModalBtn" type="submit" class="btn-call" disabled>Next →</button>
                 </div>
               </form>
@@ -586,6 +587,7 @@
     const roarStage = document.getElementById("roarStage");
     const roarContinueBtn = document.getElementById("roarContinueBtn");
     const qBackBtn = document.getElementById("qBackBtn");
+    const skipToEmailBtn = document.getElementById("skipToEmailBtn");
     const startCallFromModalBtn = document.getElementById("startCallFromModalBtn");
     const editOnboardingBtn = document.getElementById("editOnboardingBtn");
 
@@ -792,6 +794,8 @@
         qBackBtn.disabled = busy || reflectionPage === 0;
         const missingRequiredName = activeNote === "name" && !journeyNotes.name && !typedReply.value.trim();
         startCallFromModalBtn.disabled = busy || missingRequiredName;
+        skipToEmailBtn.hidden = activeNote !== "name";
+        skipToEmailBtn.disabled = busy || missingRequiredName;
         roarContinueBtn.disabled = busy;
       }
       journalFlip.hidden = isRoar;
@@ -1086,6 +1090,34 @@
       if (errorMessage) setRecordStatus(errorMessage, true);
       return !errorMessage;
     }
+
+    async function skipToEmail() {
+      if (managedPriming || journalSheet.inert || noteIsLocked() || activeNote !== "name") return;
+      const saved = await saveTypedDraft();
+      if (!saved) return;
+      noteBusy = true;
+      renderRecorder();
+      setRecordStatus("Skipping ahead…");
+      let errorMessage = "";
+      try {
+        const res = await fetch("/api/journey/skip-remaining", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not skip ahead. Try again.");
+        applyJourneyState(data);
+      } catch (error) {
+        errorMessage = error.message;
+      } finally {
+        noteBusy = false;
+      }
+      if (errorMessage) {
+        setRecordStatus(errorMessage, true);
+        renderRecorder();
+        return;
+      }
+      setRecordStatus("");
+      showEmailStep();
+    }
+    skipToEmailBtn.addEventListener("click", skipToEmail);
 
     function showRoar() {
       managedTransition?.cancel();

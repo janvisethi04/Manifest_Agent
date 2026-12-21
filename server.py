@@ -49,6 +49,7 @@ import rate_limits
 from dashboard import router as dashboard_router, _board_data_for
 from journey import COOKIE, browser_profile, require_browser_profile, router as journey_router
 from dashboard_capture import capture, capture_enabled, valid_email
+from questionnaire import usable_questionnaire
 import board_jobs
 import email_verification
 
@@ -478,6 +479,30 @@ def _upload_board_png_sync(board_data: dict, profile_id: str, call_id: str) -> N
         logger.warning("Auto Supabase PNG upload skipped (%s)", type(exc).__name__)
 
 
+_FILLER_PHRASES = (
+    "thank you", "nothing as such", "hello", "hi", "hey", "ok", "okay", "yes", "no",
+    "nothing", "bye", "thanks", "hm", "hmm", "uh", "um",
+)
+
+
+def _meaningful_word_count(transcript: list) -> int:
+    """Counts words in the user's spoken turns after stripping filler/greeting/exit phrases,
+    so a call that never gets past 'hi' / 'nothing as such' doesn't count as real context."""
+    text = " ".join(turn.get("text", "") for turn in transcript if turn.get("role") == "user").lower()
+    for phrase in sorted(_FILLER_PHRASES, key=len, reverse=True):
+        text = re.sub(rf"\b{re.escape(phrase)}\b", " ", text)
+    return len(re.findall(r"[^\W\d_]+", text, re.UNICODE))
+
+
+def has_minimum_context(questionnaire: dict, transcript: list) -> bool:
+    """At least one real context source: a non-empty reflection/roar answer, or >=5
+    meaningful (non-filler) words spoken in the call."""
+    answers = usable_questionnaire(
+        {key: value for key, value in (questionnaire or {}).items() if key not in ("user_name", "email")}
+    )
+    return bool(answers) or _meaningful_word_count(transcript) >= 5
+
+
 async def process_board_job(job: dict):
     try:
         profile = load_user_memory(job["profile_id"])
@@ -490,6 +515,10 @@ async def process_board_job(job: dict):
         transcript = snapshot["transcript"]
         if not any(turn.get("role") == "user" and turn.get("text") for turn in transcript):
             await asyncio.to_thread(board_jobs.fail_job, job, terminal=True)
+            return
+        if not has_minimum_context(snapshot.get("questionnaire"), transcript):
+            await asyncio.to_thread(board_jobs.fail_job, job, terminal=True)
+            await report_board_to_dashboard(job["call_id"], profile.get("email"), {"status": "failed"}, job["profile_id"])
             return
         result = await generate_board(BoardGeneratePayload(transcript=transcript), profile_id=job["profile_id"],
                                       allow_miro=False, profile_snapshot={**profile, **snapshot})

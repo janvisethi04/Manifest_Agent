@@ -15,7 +15,10 @@ import requests
 
 from dashboard_capture import capture, valid_email
 import email_verification
-from memory import load_user_memory, save_journey_call_id, save_journey_note, save_lead_id, save_onboarding_profile
+from memory import (
+    load_user_memory, save_journey_call_id, save_journey_note, save_journey_skip_remaining,
+    save_lead_id, save_onboarding_profile,
+)
 from questionnaire import usable_questionnaire
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
@@ -202,6 +205,23 @@ async def skip_note(prompt: str, request: Request):
     call_id = profile.get("journey_call_id")
     if call_id:
         await capture("speech-to-speech", call_id, "journey", progress={prompt: "skipped"}, leadId=profile.get("lead_id"))
+    return journey_state(updated)
+
+
+@router.post("/skip-remaining")
+async def skip_remaining(request: Request):
+    """Lets a user who typed just their name jump straight to email: marks every other
+    reflection prompt (plus roar_2027) as skipped in one atomic call. Name is mandatory and
+    is never touched here — it must already be saved via /notes/name(/text) first."""
+    profile_id, profile = require_browser_profile(request)
+    if not profile.get("user_name", "").strip():
+        raise HTTPException(422, "Please tell us your name — this one can't be skipped.")
+    remaining = {prompt for prompt in PROMPTS - {"name"} if not profile.get("journey_notes", {}).get(prompt)}
+    updated = await asyncio.to_thread(save_journey_skip_remaining, profile_id, remaining)
+    call_id = updated.get("journey_call_id")
+    if call_id and remaining:
+        await capture("speech-to-speech", call_id, "journey",
+                      progress={prompt: "skipped" for prompt in remaining}, leadId=updated.get("lead_id"))
     return journey_state(updated)
 
 
