@@ -1686,18 +1686,45 @@
       updateTranscriptScroll(true);
     }
 
+    function hasMinimumContextForSurprise() {
+      const hasQuestionnaireAnswer = Object.entries(journeyNotes || {}).some(
+        ([k, v]) => k !== "name" && typeof v === "string" && v.trim().length > 0
+      );
+      if (hasQuestionnaireAnswer) return true;
+      const fillers = new Set([
+        "hi", "hello", "hey", "ok", "okay", "yes", "no", "yeah", "yep", "nope",
+        "nothing", "nothing as such", "bye", "goodbye", "thanks", "thank you",
+        "hm", "hmm", "uh", "um"
+      ]);
+      let meaningfulWords = 0;
+      for (const turn of (sessionTranscript || [])) {
+        if (turn.role !== "user" || !turn.text) continue;
+        const cleaned = turn.text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+        if (!cleaned || fillers.has(cleaned)) continue;
+        for (const w of cleaned.split(/\s+/)) {
+          if (w && !fillers.has(w)) meaningfulWords++;
+        }
+      }
+      return meaningfulWords >= 5;
+    }
+
     async function renderManifestationBoard(completedCallId) {
       const userId = currentEmail || currentName;
       if (!userId || document.getElementById("sessionSurprise")) return;
 
+      const hasContext = hasMinimumContextForSurprise();
       const card = document.createElement("p");
       card.className = "board-card";
       card.id = "sessionSurprise";
       card.setAttribute("role", "status");
-      card.textContent = "You will get your surprise after 7 days.";
+      card.textContent = hasContext
+        ? "You will get your surprise after 7 days."
+        : "Thank you for visiting. Share a bit more next time to unlock your 2027 surprise.";
       const follow = isNearTranscriptBottom();
       messagesEl.appendChild(card);
       updateTranscriptScroll(follow);
+      if (!hasContext) return;
+
       manifestTrack(
         ['track', 'CompleteRegistration', { content_name: 'manifest_2027_session_end' }],
         ['event', 'session_completed', { event_category: 'hero_voice' }],
