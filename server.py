@@ -1036,9 +1036,13 @@ async def voice_ws(websocket: WebSocket):
                 collect_timing = init_msg.get("response_timing") is True
                 voice_name = init_msg.get("voice") or "Aoede"
                 if isinstance(init_msg.get("call_id"), str):
-                    call_id = str(UUID(init_msg["call_id"]))
+                    client_call_id = str(UUID(init_msg["call_id"]))
                     if type(init_msg.get("attempt")) is int:
                         attempt = max(1, min(init_msg["attempt"], 1_000_000))
+                    # Only override journey_call_id on an explicit resume or a repeat session
+                    # ("Start new session" after an earlier voice session already completed).
+                    if init_msg.get("resume") is True or profile.get("sessions") or not profile.get("journey_call_id"):
+                        call_id = client_call_id
                     progress = profile.get("voice_progress", {}).get(call_id, {})
                     continuing = bool(attempt > 1 and init_msg.get("resume") is True and progress)
                     if continuing:
