@@ -513,9 +513,6 @@ async def process_board_job(job: dict):
             await asyncio.to_thread(board_jobs.withhold_stale_context, job)
             return
         transcript = snapshot["transcript"]
-        if not any(turn.get("role") == "user" and turn.get("text") for turn in transcript):
-            await asyncio.to_thread(board_jobs.fail_job, job, terminal=True)
-            return
         if not has_minimum_context(snapshot.get("questionnaire"), transcript):
             await asyncio.to_thread(board_jobs.fail_job, job, terminal=True)
             await report_board_to_dashboard(job["call_id"], profile.get("email"), {"status": "failed"}, job["profile_id"])
