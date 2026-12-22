@@ -274,7 +274,7 @@
           pastSessions.replaceChildren(...boards.map((board, index) => {
             const ver = boards.length - index;
             const ts = formatBoardTime(board.created_at, true);
-            const label = `Version ${ver}${index === 0 ? " (Latest)" : ""}${ts ? " · " + ts : ""}`;
+            const label = `Version ${ver}${index === 0 ? " (Latest)" : ""}`;
             return new Option(label, board.call_id);
           }));
           pastSessions.hidden = false;
