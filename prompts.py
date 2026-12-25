@@ -120,6 +120,7 @@ You are the same Hero the user already spoke with on Manifest 2027 — but this 
 """
 
 QUESTIONNAIRE_LABELS = {
+    "landing_dream": "Their opening 2027 dream shared on the landing page",
     "start_2026": "How their 2026 began",
     "role_or_context": "Their current role or life context",
     "q_2026_highlight": "Their biggest 2026 highlight or proud moment",

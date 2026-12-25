@@ -1718,8 +1718,14 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
       });
       function activateJourney() {
         const line = landingInput?.value.trim();
-        if (line && !typedAnswers.q_2027_goal) {
-          typedDrafts.set("q_2027_goal", line);
+        if (line) {
+          typedAnswers.landing_dream = line;
+          journeyNotes.landing_dream = true;
+          fetch("/api/journey/notes/landing_dream/text", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: line }),
+          }).catch(() => {});
         }
         landingPageEl.hidden = true;
         document.body.classList.remove("showing-landing");

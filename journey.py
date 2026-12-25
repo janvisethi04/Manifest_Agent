@@ -37,6 +37,7 @@ PROMPTS = {
     "name", "start_2026", "role_or_context", "q_2026_highlight", "thankful_before_july",
     "ritual_2026", "gift_2026", "q_2027_goal", "q_2027_blocker", "q_priority", "roar_2027",
 }
+ALLOWED_NOTE_PROMPTS = PROMPTS | {"landing_dream"}
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mp4", "audio/m4a", "audio/wav"}
 TRANSCRIPTION_TIMEOUT = 34
@@ -197,7 +198,7 @@ def confirm_verification(payload: VerificationToken, request: Request):
 @router.delete("/notes/{prompt}")
 async def skip_note(prompt: str, request: Request):
     profile_id, profile = require_browser_profile(request)
-    if prompt not in PROMPTS:
+    if prompt not in ALLOWED_NOTE_PROMPTS:
         raise HTTPException(422, "This recording cannot be skipped.")
     updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, "", skipped=True)
     call_id = profile.get("journey_call_id")
@@ -257,7 +258,7 @@ async def transcribe_note(audio: bytes, mime: str, prompt: str) -> str:
 
 def require_answer_prompt(prompt: str, request: Request) -> str:
     profile_id, profile = require_browser_profile(request)
-    if prompt not in PROMPTS:
+    if prompt not in ALLOWED_NOTE_PROMPTS:
         raise HTTPException(404)
     if prompt == "roar_2027" and not (PROMPTS - {prompt}) <= profile.get("journey_notes", {}).keys():
         raise HTTPException(409, "Finish or skip each reflection before sharing your 2027 dream.")
