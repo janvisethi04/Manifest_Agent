@@ -1403,57 +1403,8 @@
       ++recordRequest;
       releaseRecording(true);
       notePlayback.pause();
-      if (!onboardingComplete) {
-        const landingPageEl = document.getElementById("landingPage");
-        const hasBoardParam = Boolean(new URLSearchParams(location.search).get("board"));
-        const hasAnyNotes = Object.keys(journeyNotes || {}).length > 0;
-        let savedPage = 0;
-        try {
-          const rawSaved = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
-          if (rawSaved !== null && !Number.isNaN(Number(rawSaved))) savedPage = Number(rawSaved);
-        } catch (_) {}
-        if (landingPageEl && !hasBoardParam && !hasAnyNotes && savedPage === 0) {
-          landingPageEl.hidden = false;
-        } else {
-          openSetup();
-        }
-      }
-    }
-
-    (function initLandingPage() {
-      const landingPageEl = document.getElementById("landingPage");
-      const landingForm = document.getElementById("landingStartForm");
-      const landingInput = document.getElementById("landingDreamInput");
-      if (!landingPageEl || !landingForm) return;
-      const chips = [...landingPageEl.querySelectorAll("[data-landing-fill]")];
-      chips.forEach((chip) => {
-        chip.addEventListener("click", () => {
-          const active = chip.getAttribute("aria-pressed") === "true";
-          chips.forEach((c) => c.setAttribute("aria-pressed", "false"));
-          if (active) {
-            if (landingInput.value === chip.dataset.landingFill) landingInput.value = "";
-            return;
-          }
-          chip.setAttribute("aria-pressed", "true");
-          landingInput.value = chip.dataset.landingFill || "";
-          landingInput.focus();
-        });
-      });
-      landingInput?.addEventListener("input", () => {
-        chips.forEach((c) => {
-          if (landingInput.value !== c.dataset.landingFill) c.setAttribute("aria-pressed", "false");
-        });
-      });
-      landingForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const line = landingInput?.value.trim();
-        if (line && !typedAnswers.q_2027_goal) {
-          typedDrafts.set("q_2027_goal", line);
-        }
-        landingPageEl.hidden = true;
-        openSetup();
-      });
-    })(););
+      if (!onboardingComplete) openSetup();
+    });
     window.addEventListener("pagehide", () => {
       managedTransition?.cancel();
       managedBoard?.cancel();
@@ -1733,8 +1684,57 @@
       } catch (_) {
         // Keep the single email entry available when the status check is offline.
       }
-      if (!onboardingComplete) openSetup();
+      if (!onboardingComplete) {
+        const landingPageEl = document.getElementById("landingPage");
+        const hasBoardParam = Boolean(new URLSearchParams(location.search).get("board"));
+        const hasAnyNotes = Object.keys(journeyNotes || {}).length > 0;
+        let savedPage = 0;
+        try {
+          const rawSaved = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
+          if (rawSaved !== null && !Number.isNaN(Number(rawSaved))) savedPage = Number(rawSaved);
+        } catch (_) {}
+        if (landingPageEl && !hasBoardParam && !hasAnyNotes && savedPage === 0) {
+          landingPageEl.hidden = false;
+        } else {
+          openSetup();
+        }
+      }
     }
+
+    (function initLandingPage() {
+      const landingPageEl = document.getElementById("landingPage");
+      const landingForm = document.getElementById("landingStartForm");
+      const landingInput = document.getElementById("landingDreamInput");
+      if (!landingPageEl || !landingForm) return;
+      const chips = [...landingPageEl.querySelectorAll("[data-landing-fill]")];
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const active = chip.getAttribute("aria-pressed") === "true";
+          chips.forEach((c) => c.setAttribute("aria-pressed", "false"));
+          if (active) {
+            if (landingInput.value === chip.dataset.landingFill) landingInput.value = "";
+            return;
+          }
+          chip.setAttribute("aria-pressed", "true");
+          landingInput.value = chip.dataset.landingFill || "";
+          landingInput.focus();
+        });
+      });
+      landingInput?.addEventListener("input", () => {
+        chips.forEach((c) => {
+          if (landingInput.value !== c.dataset.landingFill) c.setAttribute("aria-pressed", "false");
+        });
+      });
+      landingForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const line = landingInput?.value.trim();
+        if (line && !typedAnswers.q_2027_goal) {
+          typedDrafts.set("q_2027_goal", line);
+        }
+        landingPageEl.hidden = true;
+        openSetup();
+      });
+    })();
 
     function hideEmpty() {
       if (emptyState) emptyState.style.display = "none";
