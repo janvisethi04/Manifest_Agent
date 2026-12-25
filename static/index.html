@@ -1972,9 +1972,10 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
     }
 
     function hasMinimumContextForSurprise() {
-      const hasQuestionnaireAnswer = Object.entries(journeyNotes || {}).some(
-        ([k, v]) => k !== "name" && typeof v === "string" && v.trim().length > 0
-      );
+      const hasQuestionnaireAnswer =
+        Object.entries(journeyNotes || {}).some(([k, v]) => k !== "name" && v === true) ||
+        Object.entries(typedAnswers || {}).some(([k, v]) => k !== "name" && typeof v === "string" && v.trim().length > 0) ||
+        Object.entries(recordedAnswers || {}).some(([k, v]) => k !== "name" && typeof v === "string" && v.trim().length > 0);
       if (hasQuestionnaireAnswer) return true;
       const fillers = new Set([
         "hi", "hello", "hey", "ok", "okay", "yes", "no", "yeah", "yep", "nope",
