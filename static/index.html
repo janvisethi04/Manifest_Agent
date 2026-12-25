@@ -537,7 +537,7 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
 
             <div id="stepQuestions" hidden>
               <form id="questionnaireForm">
-                <div class="reflection-progress">
+                <div class="reflection-progress" hidden>
                   <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
                 </div>
                 <div data-reflection-page="name" hidden>
@@ -846,7 +846,7 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
         reflectionPage = index;
       try { localStorage.setItem("manifest_ref_page_" + (currentEmail || "default"), String(index)); } catch (_) {}
         reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-        journalProgress.textContent = `Question ${index + 1}`;
+        journalProgress.textContent = "";
         startCallFromModalBtn.textContent = index < reflectionPages.length - 1
           ? "Next →" : "Continue →";
       }
