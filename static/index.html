@@ -540,11 +540,11 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
                 <div class="reflection-progress" hidden>
                   <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
                 </div>
-                <div data-reflection-page="name" hidden>
+                <div data-reflection-page="name">
                   <h3 class="priming-title">What should we call you?</h3>
                   <p class="modal-sub">Your first name, or the name you'd love your 2027 self to go by.</p>
                 </div>
-                <div data-reflection-page="role_or_context">
+                <div data-reflection-page="role_or_context" hidden>
                   <h3 class="priming-title">Give us the quick snapshot of your life right now—what’s your main world today?</h3>
                   <p class="modal-sub">A quick glimpse of the world you're navigating and the reality you're ready to outgrow.</p>
                 </div>
@@ -781,7 +781,7 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
     const emailError = document.getElementById("emailError");
     const emailNextBtn = document.getElementById("emailNextBtn");
     const questionnaireForm = document.getElementById("questionnaireForm");
-    const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")].filter((page) => page.dataset.reflectionPage !== "name");
+    const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")];
     const journalProgress = document.getElementById("journalProgress");
     const primingRecorder = document.getElementById("primingRecorder");
     const roarRecorder = document.getElementById("roarRecorder");
@@ -1170,7 +1170,7 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
     typedReply.addEventListener("input", () => {
       clearTimeout(clearNoteTimer);
       const key = activeNote;
-      if (!key || key === "name") return;
+      if (!key) return;
       if (!typedReply.value.trim()) {
         clearNoteTimer = setTimeout(() => {
           if (!typedReply.value.trim() && activeNote === key) {
