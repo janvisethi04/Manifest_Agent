@@ -1676,7 +1676,7 @@ body.showing-landing > img[alt="Converse AI"]{display:none!important}
       if (!onboardingComplete) {
         const landingPageEl = document.getElementById("landingPage");
         const hasBoardParam = Boolean(new URLSearchParams(location.search).get("board"));
-        const hasAnyNotes = Object.keys(journeyNotes || {}).length > 0;
+        const hasAnyNotes = Object.values(journeyNotes || {}).some(Boolean);
         let savedPage = 0;
         try {
           const rawSaved = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
