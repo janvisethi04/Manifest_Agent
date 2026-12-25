@@ -199,8 +199,6 @@ async def skip_note(prompt: str, request: Request):
     profile_id, profile = require_browser_profile(request)
     if prompt not in PROMPTS:
         raise HTTPException(422, "This recording cannot be skipped.")
-    if prompt == "name":
-        raise HTTPException(422, "Please tell us your name — this one can't be skipped.")
     updated = await asyncio.to_thread(save_journey_note, profile_id, prompt, "", skipped=True)
     call_id = profile.get("journey_call_id")
     if call_id:
@@ -210,13 +208,10 @@ async def skip_note(prompt: str, request: Request):
 
 @router.post("/skip-remaining")
 async def skip_remaining(request: Request):
-    """Lets a user who typed just their name jump straight to email: marks every other
-    reflection prompt (plus roar_2027) as skipped in one atomic call. Name is mandatory and
-    is never touched here — it must already be saved via /notes/name(/text) first."""
+    """Lets a user jump straight to email from the first reflection: marks every remaining
+    reflection prompt (plus roar_2027) as skipped in one atomic call. Name is optional."""
     profile_id, profile = require_browser_profile(request)
-    if not profile.get("user_name", "").strip():
-        raise HTTPException(422, "Please tell us your name — this one can't be skipped.")
-    remaining = {prompt for prompt in PROMPTS - {"name"} if not profile.get("journey_notes", {}).get(prompt)}
+    remaining = {prompt for prompt in PROMPTS if not profile.get("journey_notes", {}).get(prompt)}
     updated = await asyncio.to_thread(save_journey_skip_remaining, profile_id, remaining)
     call_id = updated.get("journey_call_id")
     if call_id and remaining:

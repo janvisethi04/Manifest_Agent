@@ -328,13 +328,8 @@
               <form id="questionnaireForm">
                 <div class="reflection-progress">
                   <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
-                  <div class="reflection-stars" aria-hidden="true"></div>
                 </div>
-                <div data-reflection-page="name">
-                  <h3 class="priming-title">What should we call you?</h3>
-                  <p class="modal-sub">Your first name, or the name you'd love your 2027 self to go by.</p>
-                </div>
-                <div data-reflection-page="role_or_context" hidden>
+                <div data-reflection-page="role_or_context">
                   <h3 class="priming-title">Give us the quick snapshot of your life right now—what’s your main world today?</h3>
                   <p class="modal-sub">A quick glimpse of the world you're navigating and the reality you're ready to outgrow.</p>
                 </div>
@@ -636,7 +631,7 @@
         reflectionPage = index;
       try { localStorage.setItem("manifest_ref_page_" + (currentEmail || "default"), String(index)); } catch (_) {}
         reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-        journalProgress.textContent = index ? `Reflection ${index} of ${reflectionPages.length - 1}` : "Before you reflect";
+        journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length}`;
         startCallFromModalBtn.textContent = index < reflectionPages.length - 1
           ? "Next →" : "Continue →";
       }
@@ -792,10 +787,9 @@
       if (managedPriming) managedPriming.setAvailability(busy, roarCanContinue());
       else {
         qBackBtn.disabled = busy || reflectionPage === 0;
-        const missingRequiredName = activeNote === "name" && !journeyNotes.name && !typedReply.value.trim();
-        startCallFromModalBtn.disabled = busy || missingRequiredName;
-        skipToEmailBtn.hidden = activeNote !== "name";
-        skipToEmailBtn.disabled = busy || missingRequiredName;
+        startCallFromModalBtn.disabled = busy;
+        skipToEmailBtn.hidden = reflectionPage !== 0;
+        skipToEmailBtn.disabled = busy;
         roarContinueBtn.disabled = busy;
       }
       journalFlip.hidden = isRoar;
@@ -1092,9 +1086,11 @@
     }
 
     async function skipToEmail() {
-      if (managedPriming || journalSheet.inert || noteIsLocked() || activeNote !== "name") return;
-      const saved = await saveTypedDraft();
-      if (!saved) return;
+      if (managedPriming || journalSheet.inert || noteIsLocked() || reflectionPage !== 0) return;
+      if (typedReply.value.trim()) {
+        const saved = await saveTypedDraft();
+        if (!saved) return;
+      }
       noteBusy = true;
       renderRecorder();
       setRecordStatus("Skipping ahead…");
