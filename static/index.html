@@ -91,7 +91,7 @@
       z-index: 2;
       max-width: 1060px;
       margin: 0 auto;
-      padding: 76px 22px 56px;
+      padding: 76px 22px 96px;
       color: #f4efe6;
       font-family: Inter, system-ui, -apple-system, sans-serif;
     }
@@ -340,7 +340,7 @@
     </div>
     <div class="ml-cards">
       <div class="ml-card">
-        <h3>1. 9 Gentle Reflections (or Skip)</h3>
+        <h3>1. Quick Reflections (or Skip)</h3>
         <p>Answer a few short questions about your 2026 and 2027—or click <em>Skip to email</em> anytime to talk straight to Hero.</p>
       </div>
       <div class="ml-card">
@@ -856,7 +856,7 @@
         reflectionPage = index;
       try { localStorage.setItem("manifest_ref_page_" + (currentEmail || "default"), String(index)); } catch (_) {}
         reflectionPages.forEach((page, i) => { page.hidden = i !== index; });
-        journalProgress.textContent = `Question ${index + 1} of ${reflectionPages.length}`;
+        journalProgress.textContent = `Question ${index + 1}`;
         startCallFromModalBtn.textContent = index < reflectionPages.length - 1
           ? "Next →" : "Continue →";
       }
