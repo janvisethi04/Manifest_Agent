@@ -85,6 +85,182 @@
     }
     manifestTrack(null, null, { event: 'page_visit', page_path: location.pathname });
   </script>
+  <style>
+    .manifest-landing {
+      position: relative;
+      z-index: 2;
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 76px 22px 56px;
+      color: #f4efe6;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    .manifest-landing[hidden] { display: none !important; }
+    .ml-hero {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+      align-items: center;
+      background: rgba(8, 24, 34, 0.72);
+      border: 1px solid rgba(244, 213, 141, 0.22);
+      border-radius: 24px;
+      padding: 28px 24px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    @media (min-width: 900px) {
+      .ml-hero {
+        grid-template-columns: 1.1fr 0.9fr;
+        padding: 40px 38px;
+        gap: 38px;
+      }
+    }
+    .ml-eyebrow {
+      margin: 0 0 10px;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #f4d58d;
+      font-weight: 600;
+    }
+    .ml-hero h1 {
+      margin: 0 0 14px;
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: clamp(34px, 4.4vw, 52px);
+      line-height: 1.06;
+      font-weight: 400;
+      color: #fbf7ef;
+    }
+    .ml-hero h1 em {
+      font-style: italic;
+      color: #f4d58d;
+    }
+    .ml-lede {
+      margin: 0 0 18px;
+      font-size: 15.5px;
+      line-height: 1.6;
+      color: rgba(244, 239, 230, 0.84);
+    }
+    .ml-predictions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin: 0 0 20px;
+    }
+    @media (min-width: 640px) {
+      .ml-predictions { grid-template-columns: repeat(3, 1fr); }
+    }
+    .ml-pred-pill {
+      background: rgba(244, 213, 141, 0.07);
+      border: 1px solid rgba(244, 213, 141, 0.2);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: rgba(244, 239, 230, 0.88);
+    }
+    .ml-pred-pill strong {
+      display: block;
+      color: #f4d58d;
+      font-size: 12px;
+      margin-bottom: 3px;
+    }
+    .ml-art {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(244, 213, 141, 0.22);
+      background: #06131c;
+    }
+    .ml-art img {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: cover;
+    }
+    .ml-form label {
+      display: block;
+      font-size: 13px;
+      color: rgba(244, 239, 230, 0.78);
+      margin-bottom: 8px;
+    }
+    .ml-textarea {
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 14px;
+      border: 1px solid rgba(244, 213, 141, 0.28);
+      background: rgba(5, 16, 25, 0.75);
+      color: #fbf7ef;
+      padding: 12px 14px;
+      font: inherit;
+      font-size: 14.5px;
+      resize: vertical;
+      margin-bottom: 12px;
+    }
+    .ml-textarea:focus {
+      outline: none;
+      border-color: #f4d58d;
+    }
+    .ml-cta {
+      width: 100%;
+      justify-content: center;
+      font-size: 16px;
+      padding: 14px 22px;
+      cursor: pointer;
+    }
+    .ml-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .ml-chip {
+      border: 1px solid rgba(244, 213, 141, 0.24);
+      background: rgba(244, 213, 141, 0.08);
+      color: #f4efe6;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .ml-chip[aria-pressed="true"] {
+      background: rgba(244, 213, 141, 0.22);
+      border-color: #f4d58d;
+      color: #f4d58d;
+    }
+    .ml-fine {
+      margin: 10px 0 0;
+      font-size: 12px;
+      color: rgba(244, 239, 230, 0.62);
+    }
+    .ml-cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 22px;
+    }
+    @media (min-width: 760px) {
+      .ml-cards { grid-template-columns: repeat(3, 1fr); }
+    }
+    .ml-card {
+      background: rgba(8, 24, 34, 0.64);
+      border: 1px solid rgba(244, 213, 141, 0.18);
+      border-radius: 16px;
+      padding: 18px 18px;
+      backdrop-filter: blur(10px);
+    }
+    .ml-card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: #f4d58d;
+      font-weight: 600;
+    }
+    .ml-card p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: rgba(244, 239, 230, 0.8);
+    }
+  </style>
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
@@ -132,6 +308,51 @@
       <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
     </symbol>
   </svg>
+
+    <section id="landingPage" class="manifest-landing" aria-labelledby="landingTitle" hidden>
+    <div class="ml-hero">
+      <div class="ml-copy">
+        <p class="ml-eyebrow">2027 · The Year of Infinite Dreams</p>
+        <h1 id="landingTitle">2027: The Year of <em>Infinite Dreams</em></h1>
+        <p class="ml-lede">
+          Major 2027 predictions point to a rare wave of positive shifts—faster breakthroughs in health, AI tools giving people back their time, and calmer, more intentional ways to build what matters. There are real reasons to be optimistic about 2027. Which dream are you choosing to live?
+        </p>
+        <div class="ml-predictions">
+          <div class="ml-pred-pill"><strong>More Time Back</strong>AI &amp; smarter workflows freeing space for deep life &amp; creativity.</div>
+          <div class="ml-pred-pill"><strong>Healthier Rhythms</strong>Breakthroughs in wellbeing &amp; mindful daily routines.</div>
+          <div class="ml-pred-pill"><strong>Bold New Chapters</strong>A hopeful year to launch, heal, and reshape your path.</div>
+        </div>
+        <form id="landingStartForm" class="ml-form" autocomplete="off">
+          <label for="landingDreamInput">Start with one line (optional) — or jump straight into your reflection.</label>
+          <textarea id="landingDreamInput" class="ml-textarea" rows="2" maxlength="280" placeholder="In 2027, I…"></textarea>
+          <button id="landingActivateBtn" type="submit" class="btn-call ml-cta">Activate my journey →</button>
+          <div class="ml-chips" role="group" aria-label="Or begin with where you are">
+            <button type="button" class="ml-chip" data-landing-fill="I have zero clarity about 2027">Zero clarity about 2027</button>
+            <button type="button" class="ml-chip" data-landing-fill="I feel stuck after 2026">Stuck after 2026</button>
+            <button type="button" class="ml-chip" data-landing-fill="I need a fresh start">Need a fresh start</button>
+          </div>
+          <p class="ml-fine">100% Free · Private · No name required · ~5 mins with Hero</p>
+        </form>
+      </div>
+      <div class="ml-art">
+        <img src="/static/manifest-lotus-art.webp" alt="Glowing lotus opening on still water under a starlit sky" />
+      </div>
+    </div>
+    <div class="ml-cards">
+      <div class="ml-card">
+        <h3>1. 9 Gentle Reflections (or Skip)</h3>
+        <p>Answer a few short questions about your 2026 and 2027—or click <em>Skip to email</em> anytime to talk straight to Hero.</p>
+      </div>
+      <div class="ml-card">
+        <h3>2. 1:1 Voice Call with Hero</h3>
+        <p>Speak freely in English or Hinglish. Hero listens deeply and helps turn vague hopes into clear direction.</p>
+      </div>
+      <div class="ml-card">
+        <h3>3. Personal 2027 Surprise</h3>
+        <p>Share your email near the end and receive a deeply personal 2027 keepsake in 7 days.</p>
+      </div>
+    </div>
+  </section>
 
   <main id="heroExperience" class="page-shell" hidden inert>
     <div class="ambience-row">
@@ -328,6 +549,10 @@
               <form id="questionnaireForm">
                 <div class="reflection-progress">
                   <p id="journalProgress" class="journal-progress" aria-live="polite"></p>
+                </div>
+                <div data-reflection-page="name" hidden>
+                  <h3 class="priming-title">What should we call you?</h3>
+                  <p class="modal-sub">Your first name, or the name you'd love your 2027 self to go by.</p>
                 </div>
                 <div data-reflection-page="role_or_context">
                   <h3 class="priming-title">Give us the quick snapshot of your life right now—what’s your main world today?</h3>
@@ -566,7 +791,7 @@
     const emailError = document.getElementById("emailError");
     const emailNextBtn = document.getElementById("emailNextBtn");
     const questionnaireForm = document.getElementById("questionnaireForm");
-    const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")];
+    const reflectionPages = [...questionnaireForm.querySelectorAll("[data-reflection-page]")].filter((page) => page.dataset.reflectionPage !== "name");
     const journalProgress = document.getElementById("journalProgress");
     const primingRecorder = document.getElementById("primingRecorder");
     const roarRecorder = document.getElementById("roarRecorder");
@@ -1178,8 +1403,57 @@
       ++recordRequest;
       releaseRecording(true);
       notePlayback.pause();
-      if (!onboardingComplete) openSetup();
-    });
+      if (!onboardingComplete) {
+        const landingPageEl = document.getElementById("landingPage");
+        const hasBoardParam = Boolean(new URLSearchParams(location.search).get("board"));
+        const hasAnyNotes = Object.keys(journeyNotes || {}).length > 0;
+        let savedPage = 0;
+        try {
+          const rawSaved = localStorage.getItem("manifest_ref_page_" + (currentEmail || "default"));
+          if (rawSaved !== null && !Number.isNaN(Number(rawSaved))) savedPage = Number(rawSaved);
+        } catch (_) {}
+        if (landingPageEl && !hasBoardParam && !hasAnyNotes && savedPage === 0) {
+          landingPageEl.hidden = false;
+        } else {
+          openSetup();
+        }
+      }
+    }
+
+    (function initLandingPage() {
+      const landingPageEl = document.getElementById("landingPage");
+      const landingForm = document.getElementById("landingStartForm");
+      const landingInput = document.getElementById("landingDreamInput");
+      if (!landingPageEl || !landingForm) return;
+      const chips = [...landingPageEl.querySelectorAll("[data-landing-fill]")];
+      chips.forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const active = chip.getAttribute("aria-pressed") === "true";
+          chips.forEach((c) => c.setAttribute("aria-pressed", "false"));
+          if (active) {
+            if (landingInput.value === chip.dataset.landingFill) landingInput.value = "";
+            return;
+          }
+          chip.setAttribute("aria-pressed", "true");
+          landingInput.value = chip.dataset.landingFill || "";
+          landingInput.focus();
+        });
+      });
+      landingInput?.addEventListener("input", () => {
+        chips.forEach((c) => {
+          if (landingInput.value !== c.dataset.landingFill) c.setAttribute("aria-pressed", "false");
+        });
+      });
+      landingForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const line = landingInput?.value.trim();
+        if (line && !typedAnswers.q_2027_goal) {
+          typedDrafts.set("q_2027_goal", line);
+        }
+        landingPageEl.hidden = true;
+        openSetup();
+      });
+    })(););
     window.addEventListener("pagehide", () => {
       managedTransition?.cancel();
       managedBoard?.cancel();
