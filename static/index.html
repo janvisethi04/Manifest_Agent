@@ -162,14 +162,14 @@ html{-webkit-text-size-adjust:100%}
 #landingPage .know li::before{content:"✦";position:absolute;left:0;color:var(--gold)}
 
 #landingPage .close{text-align:center;padding:36px 0 120px}
-.close #landingPage .btn{max-width:380px;margin:18px auto 0}
+#landingPage .close .btn{max-width:380px;margin:18px auto 0}
 #landingPage footer{padding:0 0 110px;text-align:center;font-size:12px;color:var(--muted)}
 
 /* sticky CTA */
 #landingPage .sticky{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 16px calc(10px + env(safe-area-inset-bottom));
   background:linear-gradient(180deg,rgba(5,13,22,0),rgba(5,13,22,.92) 35%);transform:translateY(110%);transition:transform .25s ease}
 #landingPage .sticky.show{transform:none}
-.sticky #landingPage .btn{max-width:520px;margin:0 auto;min-height:52px}
+#landingPage .sticky .btn{max-width:520px;margin:0 auto;min-height:52px}
 
 /* mock sheet */
 dialog.sheet{border:1px solid var(--border-strong);border-radius:22px;padding:0;background:#081723;color:var(--text);width:min(440px,calc(100vw - 24px));box-shadow:0 30px 80px rgba(0,0,0,.7)}
