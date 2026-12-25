@@ -211,6 +211,7 @@ dialog.sheet::backdrop{background:rgba(2,8,15,.72);backdrop-filter:blur(4px)}
 }
 @media (prefers-reduced-motion:reduce){#landingPage .sticky{transition:none}}
 
+#landingPage > .ambience-row{position:fixed!important;inset:auto max(20px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto!important;margin:0;z-index:30}
 #landingPage[hidden]{display:none!important}
 body.showing-landing > img[alt="Converse AI"]{display:none!important}
 body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBackdrop{display:none!important}
@@ -337,6 +338,17 @@ body.showing-landing > p[style*="z-index:9998"],body.showing-landing #cosmicBack
   </section>
 
   <footer>Built by Converse AI. Hero is an AI companion designed for personal 2027 reflection; outputs are for inspiration only.</footer>
+</div>
+
+<div class="ambience-row">
+  <button class="ambience-toggle" data-ambience-toggle data-state="off" type="button" aria-label="Background sound" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3z"/>
+      <path data-sound-waves d="M16 9a4 4 0 010 6m3-9a8 8 0 010 12"/>
+      <path data-sound-off d="m16 10 5 5m0-5-5 5"/>
+    </svg>
+    <span data-ambience-label>Sound off</span>
+  </button>
 </div>
 
 <div class="sticky" id="landingSticky" aria-hidden="true">
