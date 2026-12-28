@@ -72,6 +72,35 @@ def _board_data_for(profile_id: str) -> dict:
     return _apply_board_override(profile_id, None, base)
 
 
+def _board_status_and_data_for(profile_id: str) -> tuple[str, dict]:
+    """Distinguishes a genuinely in-flight board (board_status="preparing") from one that will
+    never show up (board_status="none" — no job at all, or the job failed/was withheld/produced
+    only a privacy_hold board) from a real, renderable board (board_status="ready"). Collapsing
+    all of these into "still being prepared" (the previous behavior) misled users whose session
+    never had enough context to generate a board, or whose job outright failed."""
+    if not board_jobs.enabled():
+        base = load_user_memory(profile_id).get("board_data") or {}
+        if not base or base.get("generation_mode") == "privacy_hold":
+            return "none", {}
+        return "ready", _apply_board_override(profile_id, None, base)
+    job = board_jobs.latest_job_for_profile(profile_id)
+    if not job:
+        # No board_jobs row — either a legacy/manually-saved board (pre-dates the board_jobs
+        # queue, e.g. memory.save_board_result) or no board at all.
+        base = load_user_memory(profile_id).get("board_data") or {}
+        if not base or base.get("generation_mode") == "privacy_hold":
+            return "none", {}
+        return "ready", _apply_board_override(profile_id, None, base)
+    if job["state"] in ("queued", "working"):
+        return "preparing", {}
+    if job["state"] == "ready":
+        board_data = job.get("board_data") or {}
+        if board_data and board_data.get("generation_mode") != "privacy_hold":
+            return "ready", _apply_board_override(profile_id, None, board_data)
+        return "none", {}
+    return "none", {}  # failed
+
+
 def _user_slug(user_name: str | None) -> str:
     """A cosmetic, URL-safe first-name slug for the /sanctuary/{slug} vanity path — purely
     presentational, never a lookup key or credential. Access is still gated entirely by the
@@ -249,19 +278,21 @@ def dashboard_me(request: Request, response: Response, call_id: str | None = Non
     response.headers["Cache-Control"] = "no-store"
     profile_id = require_coach_profile(request)
     profile = load_user_memory(profile_id)
-    board_data = _board_data_for(profile_id)
+    board_status, board_data = _board_status_and_data_for(profile_id)
     if call_id:
         matched = _all_boards_for(profile_id, call_id=call_id)
         if matched and isinstance(matched[0].get("board_data"), dict):
             board_data = matched[0]["board_data"]
+            board_status = "ready"
     board_data = _apply_board_override(profile_id, call_id, board_data)
-    visible_recs = _visible_recommendations(profile_id, board_data)
+    visible_recs = _visible_recommendations(profile_id, board_data) if board_status == "ready" else []
     return {
         "user_name": profile.get("user_name", ""),
         "questionnaire": profile.get("questionnaire", {}),
+        "board_status": board_status,
         "board_data": {**board_data, "recommendations": visible_recs},
-        "daily_practice": _merged_daily_practice(profile_id, board_data),
-        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"], "created_at": b.get("created_at")} for b in _all_boards_for(profile_id)],
+        "daily_practice": _merged_daily_practice(profile_id, board_data) if board_status == "ready" else [],
+        "boards": [{"call_id": b["call_id"], "character_name": b["board_data"].get("character_name", ""), "board_url": b["board_url"], "created_at": b.get("created_at")} for b in _all_boards_for(profile_id)] if board_status == "ready" else [],
     }
 
 

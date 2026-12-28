@@ -21,6 +21,7 @@ import board_jobs
 import email_verification
 import memory
 import server
+import supabase_storage
 
 
 class PrivateDeliveryTests(unittest.TestCase):
@@ -253,3 +254,34 @@ class PrivateDeliveryTests(unittest.TestCase):
             self.assertEqual(board_jobs.claim_job()["call_id"], pending)
             self.assertIsNone(board_jobs.claim_job(mail=True))
             self.assertTrue(email_verification.verified(self.profile, "owner@example.test"))
+
+    def test_delivery_is_withheld_when_participant_was_deleted_from_admin_dashboard(self):
+        """A participant/session deleted from Manifest_Agent_Dashboard (Supabase) after the
+        local board_jobs row already finished must never still receive the delayed 7-day
+        surprise email — the mail worker has to check Supabase before every send, not just once
+        at enqueue time, since the deletion can happen any time in that 7-day window."""
+        self.verify()
+        board_jobs.enqueue(self.profile, self.call)
+        board_jobs.finish_board(board_jobs.claim_job(), {"board_data": {"title": "Private vision"}})
+        mail = board_jobs.claim_job(mail=True)
+        with patch.object(supabase_storage, "session_deleted", return_value=True) as deleted, \
+             patch.object(email_verification, "send_email") as send:
+            server.process_board_delivery(mail)
+            deleted.assert_called_once_with(self.call)
+            send.assert_not_called()
+        self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "withheld")
+        self.assertIsNone(board_jobs.claim_job(mail=True))
+
+    def test_delivery_proceeds_normally_when_participant_still_exists(self):
+        """Control case for the above: a session Supabase still knows about must keep sending
+        normally, so the new deleted-participant check can't accidentally withhold everyone."""
+        self.verify()
+        board_jobs.enqueue(self.profile, self.call)
+        board_jobs.finish_board(board_jobs.claim_job(), {"board_data": {"title": "Private vision"}})
+        mail = board_jobs.claim_job(mail=True)
+        provider_id = str(uuid4())
+        with patch.object(supabase_storage, "session_deleted", return_value=False), \
+             patch.object(email_verification, "send_email", return_value=provider_id) as send:
+            server.process_board_delivery(mail)
+            send.assert_called_once()
+        self.assertEqual(board_jobs.read(self.profile, self.call)["delivery_status"], "submitted")

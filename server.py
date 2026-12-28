@@ -52,6 +52,7 @@ from dashboard_capture import capture, capture_enabled, valid_email
 from questionnaire import usable_questionnaire
 import board_jobs
 import email_verification
+import supabase_storage
 
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("hero-live")
@@ -587,6 +588,9 @@ def process_board_delivery(job: dict):
             return
         if os.getenv("MANIFEST_REQUIRE_EMAIL_VERIFICATION") == "1" and not email_verification.verified(job["profile_id"], email):
             board_jobs.wait_for_verification(job)
+            return
+        if supabase_storage.session_deleted(job["call_id"]):
+            board_jobs.withhold_delivery(job)
             return
         result = board_jobs.read(job["profile_id"], job["call_id"])
         revision = result.get("context_revision")

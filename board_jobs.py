@@ -106,6 +106,24 @@ def latest_for_profile(profile_id: str) -> dict | None:
         return status
 
 
+def latest_job_for_profile(profile_id: str) -> dict | None:
+    """Most recent board job for a profile in ANY state (queued/working/ready/failed) — unlike
+    latest_for_profile() (which only ever returns a completed 'ready' job), this lets callers
+    tell "a board is genuinely still queued/working" apart from "no board exists at all" or
+    "the job failed/was withheld", instead of collapsing all three into the same None."""
+    with _db() as db:
+        row = db.execute(
+            "SELECT * FROM board_jobs WHERE profile_id=? ORDER BY available_at DESC LIMIT 1",
+            (profile_id,),
+        ).fetchone()
+        if not row:
+            return None
+        status = {"state": row["state"], "delivery_status": row["mail_state"], "call_id": row["call_id"]}
+        if row["result"]:
+            status.update(json.loads(row["result"]))
+        return status
+
+
 def claim_job(*, mail: bool = False) -> dict | None:
     now = int(time.time())
     state, attempt, available, claim = (

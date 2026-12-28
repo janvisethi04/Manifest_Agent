@@ -43,3 +43,34 @@ def upload_board_png(png_bytes: bytes, *, profile_id: str, call_id: str | None) 
     except Exception as exc:  # noqa: BLE001 - upload is best-effort, never breaks the response
         logger.warning("Supabase board-image upload raised %s", type(exc).__name__)
         return None
+
+
+def session_deleted(call_id: str) -> bool:
+    """True only when the Admin Dashboard's Supabase project is configured and a direct,
+    service-role read confirms the participant/session behind this call_id no longer exists
+    there (agent_sessions.external_id == call_id), or its board_status is 'failed'/'blocked' —
+    i.e. an admin deleted the test participant (or the board was never a real success) from
+    Manifest_Agent_Dashboard after the local board job finished but before the 7-day surprise
+    email went out. Deliberately defaults to False (never withhold) whenever Supabase isn't
+    configured or the check itself fails, so a network hiccup can't silently block every
+    legitimate surprise email."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return False
+    try:
+        resp = requests.get(
+            f"{SUPABASE_URL}/rest/v1/agent_sessions",
+            params={"external_id": f"eq.{call_id}", "select": "id,board_status"},
+            headers={
+                "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        rows = resp.json()
+    except Exception as exc:  # noqa: BLE001 - never block a real delivery over a flaky check
+        logger.warning("Supabase session-deleted check raised %s", type(exc).__name__)
+        return False
+    if not rows:
+        return True
+    return rows[0].get("board_status") in ("failed", "blocked")

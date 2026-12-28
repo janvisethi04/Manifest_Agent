@@ -86,6 +86,13 @@
       ).format(dt);
     }
 
+    function showPreparing() {
+      boardImageWrap.hidden = true;
+      boardLink.hidden = true;
+      boardSkeleton.hidden = true;
+      boardStatus.textContent = "Your board is still being prepared. Check back soon.";
+    }
+
     function renderBoard(callId) {
       boardImageWrap.hidden = true;
       boardLink.hidden = true;
@@ -254,6 +261,11 @@
         const response = await fetch("/api/dashboard/me", { cache: "no-store" });
         if (!response.ok) throw new Error();
         const data = await response.json();
+        const boardStatus = data.board_status || "ready";
+        if (boardStatus !== "ready" && boardStatus !== "preparing") {
+          document.getElementById("noBoardCard").hidden = false;
+          return;
+        }
         const boardData = data.board_data || {};
         const name = (data.user_name || "").trim();
         if (name) {
@@ -279,7 +291,11 @@
           }));
           pastSessions.hidden = false;
         }
-        renderBoard();
+        if (boardStatus === "preparing") {
+          showPreparing();
+        } else {
+          renderBoard();
+        }
         renderPractice(data.daily_practice || []);
         renderRecommendations(boardData.recommendations || []);
         addMessage("hero", name ? `Hi ${name}. What would you like to reflect on today?` : "Hi. What would you like to reflect on today?");
