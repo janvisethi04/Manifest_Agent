@@ -2427,6 +2427,104 @@ def _wrap_claude_svg(svg: str) -> str:
     </style></head><body>{svg}</body></html>"""
 
 
+def _build_fallback_svg(board_data: Dict[str, Any]) -> str:
+    """Pure-SVG editorial poster fallback when Playwright/Chromium is unavailable (e.g. Render Python runtime)."""
+    import textwrap
+
+    user_name = _clean_board_text(str(board_data.get("user_name") or "")) or "Your 2027"
+    character_name = _clean_board_text(str(board_data.get("character_name") or ""))
+    affirmation = _clean_board_text(str(board_data.get("affirmation") or ""))
+    ritual = _clean_board_text(str(board_data.get("ritual") or ""))
+    gift = _clean_board_text(str(board_data.get("gift") or ""))
+    mantra = _clean_board_text(str(board_data.get("mantra") or ""))
+    iam_lines = [_clean_board_text(str(x)) for x in (board_data.get("iam_lines") or []) if _clean_board_text(str(x))]
+    letting_go = [_clean_board_text(str(x)) for x in (board_data.get("letting_go") or []) if _clean_board_text(str(x))]
+    sections = [
+        (
+            _clean_board_text(str(s.get("heading") or "")),
+            _clean_board_text(str(s.get("content") or "")),
+        )
+        for s in (board_data.get("dynamic_sections") or [])
+        if isinstance(s, dict) and (_clean_board_text(str(s.get("heading") or "")) or _clean_board_text(str(s.get("content") or "")))
+    ]
+
+    palette = ["#e3dac9", "#d9e3db", "#e8d6cd", "#dad9e8", "#e6dfd0", "#d4e0e6"]
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" viewBox="0 0 {POSTER_WIDTH} {POSTER_HEIGHT}">',
+        f'<rect width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" fill="{BG}"/>',
+        # Header banner
+        f'<rect x="36" y="28" width="{POSTER_WIDTH - 72}" height="146" rx="20" fill="#2b241c"/>',
+        f'<text x="72" y="66" fill="#d9c8b4" font-family="sans-serif" font-size="14" font-weight="700" letter-spacing="3">MANIFEST 2027 · VISION BOARD</text>',
+        f'<text x="72" y="114" fill="#efe6d6" font-family="serif" font-size="38" font-weight="700">{escape(user_name[:42])}</text>',
+    ]
+    if character_name:
+        parts.append(f'<text x="72" y="148" fill="#e2a87e" font-family="sans-serif" font-size="18" font-weight="600">{escape(character_name[:64])}</text>')
+
+    # Affirmation pill on right of header
+    if affirmation:
+        aff_lines = textwrap.wrap(f'"{affirmation}"', width=44)[:3]
+        parts.append(f'<rect x="760" y="46" width="628" height="110" rx="14" fill="#3a3127"/>')
+        for idx, line in enumerate(aff_lines):
+            parts.append(
+                f'<text x="784" y="{82 + idx * 28}" fill="#f7efe3" font-family="serif" font-size="20" font-style="italic">{escape(line)}</text>'
+            )
+
+    # Bento grid of up to 6 cards
+    grid_cards = sections[:6]
+    cols = 3
+    card_w = 444
+    card_h = 224
+    gap_x = 26
+    gap_y = 22
+    start_x = 36
+    start_y = 198
+    for idx, (heading, content) in enumerate(grid_cards):
+        col = idx % cols
+        row = idx // cols
+        cx = start_x + col * (card_w + gap_x)
+        cy = start_y + row * (card_h + gap_y)
+        fill = palette[idx % len(palette)]
+        parts.append(f'<rect x="{cx}" y="{cy}" width="{card_w}" height="{card_h}" rx="18" fill="{fill}"/>')
+        parts.append(f'<text x="{cx + 24}" y="{cy + 40}" fill="{ACCENT}" font-family="sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">{escape(heading.upper()[:34])}</text>')
+        wrapped = textwrap.wrap(content, width=38)[:5]
+        for l_idx, line in enumerate(wrapped):
+            parts.append(f'<text x="{cx + 24}" y="{cy + 78 + l_idx * 27}" fill="{INK}" font-family="sans-serif" font-size="19">{escape(line)}</text>')
+
+    # Footer strip (Ritual / Gift / Mantra / I AM / Letting Go)
+    fy = 674
+    parts.append(f'<rect x="36" y="{fy}" width="{POSTER_WIDTH - 72}" height="114" rx="16" fill="#e5dac7"/>')
+    footer_items = []
+    if mantra:
+        footer_items.append(("MANTRA", mantra))
+    if ritual:
+        footer_items.append(("DAILY RITUAL", ritual))
+    if gift:
+        footer_items.append(("2026 GIFT", gift))
+    if iam_lines:
+        footer_items.append(("I AM", " · ".join(iam_lines[:3])))
+    if letting_go:
+        footer_items.append(("LETTING GO", " · ".join(letting_go[:3])))
+    if not footer_items:
+        footer_items.append(("2027 VISION", affirmation or "Focused, grounded, and moving forward."))
+
+    col_w = (POSTER_WIDTH - 104) // max(1, min(3, len(footer_items)))
+    for idx, (label, val) in enumerate(footer_items[:3]):
+        fx = 60 + idx * col_w
+        parts.append(f'<text x="{fx}" y="{fy + 34}" fill="{ACCENT}" font-family="sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">{escape(label)}</text>')
+        for l_idx, line in enumerate(textwrap.wrap(val, width=34)[:2]):
+            parts.append(f'<text x="{fx}" y="{fy + 62 + l_idx * 24}" fill="{INK}" font-family="sans-serif" font-size="16">{escape(line)}</text>')
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def _render_poster_resvg(board_data: Dict[str, Any]) -> bytes:
+    import resvg_py
+
+    svg = _build_fallback_svg(board_data)
+    return resvg_py.svg_to_bytes(svg_string=svg, width=POSTER_WIDTH * 2, height=POSTER_HEIGHT * 2)
+
+
 def render_board_poster(
     *, title_text: str, character_text: str, affirmation_text: str, cards: List[Tuple[str, str]],
     ritual_text: str = "", gift_text: str = "", grounding_text: str = "",
@@ -2464,36 +2562,40 @@ def render_board_poster(
     # generate just because the CLI call didn't come back clean.
     # Bypassed 300s+ Claude raw-SVG timeout
     html = _build_html(board_data)
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        try:
-            page = browser.new_page(
-                viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
-                device_scale_factor=2,
-            )
-            page.set_content(html, wait_until="load")
-            # set_content's "load" doesn't wait for @font-face downloads, so without this the
-            # screenshot races the font and silently falls back to a serif font for the title.
-            page.evaluate("document.fonts.ready")
-            # Auto-shrinks any card/affirmation text that would otherwise overflow and get clipped
-            # by its own overflow:hidden — must run after fonts are ready (accurate text metrics)
-            # and before the screenshot.
-            page.evaluate(_AUTOFIT_JS)
-            # Fit each drawing after fonts and card copy have settled. Some
-            # motifs extend beyond their declared viewBox, even at "meet".
-            page.evaluate("""() => {
-              for (const svg of document.querySelectorAll('article.card > svg')) {
-                const card = svg.parentElement;
-                const text = card.querySelector('.card-pad');
-                const space = card.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom;
-                svg.style.height = Math.max(0, Math.min(card.clientHeight * 0.56, space - 8)) + 'px';
-                svg.style.bottom = '4px';
-                const box = svg.getBBox();
-                const pad = Math.max(8, Math.max(box.width, box.height) * 0.04);
-                svg.setAttribute('viewBox', [box.x-pad, box.y-pad, box.width+2*pad, box.height+2*pad].join(' '));
-                svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-              }
-            }""")
-            return page.screenshot(type="png", full_page=False)
-        finally:
-            browser.close()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            try:
+                page = browser.new_page(
+                    viewport={"width": POSTER_WIDTH, "height": POSTER_HEIGHT},
+                    device_scale_factor=2,
+                )
+                page.set_content(html, wait_until="load")
+                # set_content's "load" doesn't wait for @font-face downloads, so without this the
+                # screenshot races the font and silently falls back to a serif font for the title.
+                page.evaluate("document.fonts.ready")
+                # Auto-shrinks any card/affirmation text that would otherwise overflow and get clipped
+                # by its own overflow:hidden — must run after fonts are ready (accurate text metrics)
+                # and before the screenshot.
+                page.evaluate(_AUTOFIT_JS)
+                # Fit each drawing after fonts and card copy have settled. Some
+                # motifs extend beyond their declared viewBox, even at "meet".
+                page.evaluate("""() => {
+                  for (const svg of document.querySelectorAll('article.card > svg')) {
+                    const card = svg.parentElement;
+                    const text = card.querySelector('.card-pad');
+                    const space = card.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom;
+                    svg.style.height = Math.max(0, Math.min(card.clientHeight * 0.56, space - 8)) + 'px';
+                    svg.style.bottom = '4px';
+                    const box = svg.getBBox();
+                    const pad = Math.max(8, Math.max(box.width, box.height) * 0.04);
+                    svg.setAttribute('viewBox', [box.x-pad, box.y-pad, box.width+2*pad, box.height+2*pad].join(' '));
+                    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                  }
+                }""")
+                return page.screenshot(type="png", full_page=False)
+            finally:
+                browser.close()
+    except Exception as exc:
+        logger.warning("Playwright board render failed (%s: %s); falling back to resvg SVG renderer", type(exc).__name__, str(exc)[:180])
+        return _render_poster_resvg(board_data)
