@@ -2450,7 +2450,7 @@ def _build_fallback_svg(board_data: Dict[str, Any]) -> str:
 
     palette = ["#e3dac9", "#d9e3db", "#e8d6cd", "#dad9e8", "#e6dfd0", "#d4e0e6"]
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" viewBox="0 0 {POSTER_WIDTH} {POSTER_HEIGHT}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{POSTER_WIDTH * 2}" height="{POSTER_HEIGHT * 2}" viewBox="0 0 {POSTER_WIDTH} {POSTER_HEIGHT}">',
         f'<rect width="{POSTER_WIDTH}" height="{POSTER_HEIGHT}" fill="{BG}"/>',
         # Header banner
         f'<rect x="36" y="28" width="{POSTER_WIDTH - 72}" height="146" rx="20" fill="#2b241c"/>',
@@ -2522,7 +2522,11 @@ def _render_poster_resvg(board_data: Dict[str, Any]) -> bytes:
     import resvg_py
 
     svg = _build_fallback_svg(board_data)
-    return resvg_py.svg_to_bytes(svg_string=svg, width=POSTER_WIDTH * 2, height=POSTER_HEIGHT * 2)
+    font_dirs = [str(ASSETS_DIR)] if ASSETS_DIR.exists() else None
+    try:
+        return resvg_py.svg_to_bytes(svg_string=svg, font_dirs=font_dirs)
+    except TypeError:
+        return resvg_py.svg_to_bytes(svg_string=svg)
 
 
 def render_board_poster(
