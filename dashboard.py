@@ -345,6 +345,10 @@ def _render_board_image_for(profile_id: str, call_id: str | None) -> bytes:
     override = admin_overrides.get_board_override(profile_id, call_id)
     if override and override.get("png"):
         return override["png"]
+    if not (override and override.get("board_data")):
+        cached_png = supabase_storage.download_board_png(profile_id=profile_id, call_id=call_id)
+        if cached_png:
+            return cached_png
     matched = _all_boards_for(profile_id, call_id=call_id) if call_id else []
     board_data = matched[0]["board_data"] if matched else _board_data_for(profile_id)
     if override and override.get("board_data"):
@@ -360,7 +364,7 @@ def _render_board_image_for(profile_id: str, call_id: str | None) -> bytes:
             iam_lines=iam_lines, letting_go=letting_go, mantra_text=mantra_text,
         )
     except Exception as exc:
-        logger.warning("Dashboard board-image render failed: %s", type(exc).__name__)
+        logger.warning("Dashboard board-image render failed: %s: %s", type(exc).__name__, str(exc)[:200])
         raise HTTPException(503, "Your board couldn't be rendered right now.") from exc
     supabase_storage.upload_board_png(png, profile_id=profile_id, call_id=call_id)
     return png

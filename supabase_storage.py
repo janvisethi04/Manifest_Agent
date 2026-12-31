@@ -15,15 +15,42 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 SUPABASE_BUCKET = os.environ.get("SUPABASE_BOARD_BUCKET", "vision-boards")
 
 
+def _board_object_path(profile_id: str, call_id: str | None) -> str:
+    safe_profile = "".join(c for c in (profile_id or "unknown") if c.isalnum() or c in "-_") or "unknown"
+    safe_call = "".join(c for c in (call_id or "latest") if c.isalnum() or c in "-_") or "latest"
+    return f"{safe_profile}/{safe_call}.png"
+
+
+def download_board_png(*, profile_id: str, call_id: str | None) -> bytes | None:
+    """Fetch a previously rendered PNG from Supabase Storage so /api/dashboard/board-image
+    doesn't have to launch Chromium on every view (and survives ephemeral disk resets)."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        return None
+    object_path = _board_object_path(profile_id, call_id)
+    try:
+        resp = requests.get(
+            f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{object_path}",
+            headers={
+                "apikey": SUPABASE_SERVICE_ROLE_KEY,
+                "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+            },
+            timeout=10,
+        )
+        if resp.status_code == 200 and resp.content:
+            return resp.content
+        return None
+    except Exception as exc:  # noqa: BLE001 - cache miss falls back to rendering
+        logger.warning("Supabase board-image download raised %s", type(exc).__name__)
+        return None
+
+
 def upload_board_png(png_bytes: bytes, *, profile_id: str, call_id: str | None) -> str | None:
     """Uploads the PNG to the vision-boards bucket, overwriting any prior copy for this
     call_id/profile_id so repeated dashboard views don't pile up duplicate files. Returns the
     public URL on success, None on any failure (logged, never raised)."""
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         return None
-    safe_profile = "".join(c for c in (profile_id or "unknown") if c.isalnum() or c in "-_") or "unknown"
-    safe_call = "".join(c for c in (call_id or "latest") if c.isalnum() or c in "-_") or "latest"
-    object_path = f"{safe_profile}/{safe_call}.png"
+    object_path = _board_object_path(profile_id, call_id)
     try:
         resp = requests.post(
             f"{SUPABASE_URL}/storage/v1/object/{SUPABASE_BUCKET}/{object_path}",
